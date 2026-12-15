@@ -1,0 +1,23 @@
+{
+  "name": "prism-holo-pack-frieren",
+  "version": "1.0.0",
+  "description": "PixiJS WebGL tactile holographic booster-pack tearing and 3D collector card showcase inspired by prism-holo-pack, featuring Sousou no Frieren cards.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 4180",
+    "dev:pb": "server\\bin\\pocketbase.exe serve --http 127.0.0.1:8090 --dir server\\pb_data --migrationsDir server\\pb_migrations --publicDir dist",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4180"
+  },
+  "dependencies": {
+    "@fontsource/cinzel": "^5.3.1",
+    "@fontsource/cinzel-decorative": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "pixi.js": "^8.9.2",
+    "pocketbase": "^0.29.0"
+  },
+  "devDependencies": {
+    "vite": "^6.2.0",
+    "vite-plugin-pwa": "^2.0.0"
+  }
+}

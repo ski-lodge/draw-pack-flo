@@ -1,0 +1,696 @@
+/**
+ * 独立全屏 3D 典藏赏卡展台（参考 chainsaw-holo 独立图鉴架构，完全与抽卡结果页解耦）
+ * - 共享同一 PixiJS WebGL2 上下文与已缓存高清卡面贴图（零额外显存、切卡 0ms 响应）
+ * - 专属展台氛围层：卡牌主题呼吸光晕、展台接触投影与悬浮微尘星芒
+ * - 支持自由拖拽 3D 旋转、自动巡航（Auto-Orbit）、180° 翻看星盘卡背、实时全息/细闪/反光参数调节
+ * - 底部已收藏卡牌胶片切换条 + 左右键快速切卡 + 一键返回典藏册或抽卡台
+ */
+
+import { Container, Graphics, Mesh, MeshGeometry } from 'pixi.js';
+import { FOIL_VARIANTS, RARITY_META } from '../cards-config.js';
+import { clamp, rand, SpringValue } from '../physics.js';
+import { CARD_ASPECT, Card3DView } from './card-renderer.js';
+import { createGlowDiscShader, hexToRgbNorm } from './shaders.js';
+import { getOrBakeCardFrontTexture } from '../textures.js';
+import { getOrLoadLiveMedia } from './live-media.js';
+import { GAME_CONFIG } from '../config/game-config.js';
+import { getRarityCrestSvg, UI_ICONS } from '../ui/icons.js';
+
+function createDiscQuad() {
+  return new MeshGeometry({
+    positions: new Float32Array([-0.5, -0.5, 0.5, -0.5, 0.5, 0.5, -0.5, 0.5]),
+    uvs: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]),
+    indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
+  });
+}
+
+export class GalleryStudioController {
+  constructor({
+    rootEl,
+    isCoarsePointer = false,
+    prefersReducedMotion = false,
+    sound,
+    getActivePack,
+    getBinderState,
+    getProfile,
+    onToggleFavorite,
+    onSublimateFoil,
+    onBackToBinder,
+    onBackToPack,
+  }) {
+    this.rootEl = rootEl;
+    this.isCoarsePointer = isCoarsePointer;
+    this.prefersReducedMotion = prefersReducedMotion;
+    this.sound = sound;
+    this.getActivePack = getActivePack;
+    this.getBinderState = getBinderState;
+    this.getProfile = getProfile;
+    this.onToggleFavorite = onToggleFavorite;
+    this.onSublimateFoil = onSublimateFoil;
+    this.onBackToBinder = onBackToBinder;
+    this.onBackToPack = onBackToPack;
+
+    // PixiJS 独立展台场景层
+    this.container = new Container();
+    this.container.visible = false;
+
+    this.auraGeom = createDiscQuad();
+    this.auraShader = createGlowDiscShader(false);
+    this.auraShader.resources.glowUniforms.uniforms.uFalloff = 1.9;
+    this.auraMesh = new Mesh({ geometry: this.auraGeom, shader: this.auraShader });
+    this.auraMesh.cullable = false;
+
+    this.shadowGeom = createDiscQuad();
+    this.shadowShader = createGlowDiscShader(false);
+    this.shadowShader.resources.glowUniforms.uniforms.uFalloff = 2.3;
+    this.shadowMesh = new Mesh({ geometry: this.shadowGeom, shader: this.shadowShader });
+    this.shadowMesh.cullable = false;
+
+    this.moteGfx = new Graphics();
+    this.moteGfx.blendMode = 'add';
+
+    this.cardLayer = new Container();
+    this.container.addChild(this.auraMesh, this.shadowMesh, this.moteGfx, this.cardLayer);
+
+    // 展台微尘星芒粒子
+    this.motes = Array.from({ length: isCoarsePointer ? 18 : 34 }, () => this._spawnMote(true));
+
+    // DOM 句柄
+    const $ = (s) => rootEl.querySelector(s);
+    this.titleEl = $('#galleryCardName');
+    this.traitEl = $('#galleryCardTrait');
+    this.metaEl = $('#galleryCardMeta');
+    this.backBinderBtn = $('#galleryBackBinderBtn');
+    this.backPackBtn = $('#galleryBackPackBtn');
+    this.favBtn = $('#galleryFavBtn');
+    this.panelToggleBtn = $('#galleryPanelToggle');
+    this.panelEl = $('#galleryPanel');
+    this.orbitBtn = $('#galleryOrbitBtn');
+    this.flipBackBtn = $('#galleryFlipBtn');
+    this.variantGroup = $('#galleryVariantGroup');
+    this.sublimateBtn = $('#gallerySublimateBtn');
+    this.dockEl = $('#galleryDock');
+    this.prevBtn = $('#galleryPrevBtn');
+    this.nextBtn = $('#galleryNextBtn');
+    this.stageHitEl = $('#galleryHitLayer');
+
+    this.slHolo = $('#slGalleryHolo');
+    this.slGlitter = $('#slGalleryGlitter');
+    this.slGlare = $('#slGalleryGlare');
+    this.valHolo = $('#valGalleryHolo');
+    this.valGlitter = $('#valGalleryGlitter');
+    this.valGlare = $('#valGalleryGlare');
+
+    // 状态与弹簧
+    this.active = false;
+    this.vw = window.innerWidth;
+    this.vh = window.innerHeight;
+    this.cardView = null;
+    this.unlockedDefs = [];
+    this.activeIdx = 0;
+
+    this.autoOrbit = !prefersReducedMotion;
+    this.showBack = false;
+    this.variantKey = 'none'; // 'none' | 'reverse' | 'prism'
+    this.holo = 1.0;
+    this.glitter = 1.0;
+    this.glare = 1.0;
+
+    this.curAuraRgb = [0.45, 0.78, 0.62];
+    this.targetAuraRgb = [0.45, 0.78, 0.62];
+
+    this.pointerIn = false;
+    this.dragging = false;
+    this.nx = 0;
+    this.ny = 0;
+    this.dragBaseX = 0;
+    this.dragBaseY = 0;
+    this.dragOffX = 0;
+    this.dragOffY = 0;
+
+    this.rotX = new SpringValue(0, 0.36, 0.16);
+    this.rotY = new SpringValue(0, 0.36, 0.16);
+    this.rotZ = new SpringValue(0, 0.42, 0.14);
+    this.flipSpring = new SpringValue(0, 0.48, 0.22);
+    this.scaleSpring = new SpringValue(0.86, 0.45, 0.22);
+
+    this._bindEvents();
+  }
+
+  _spawnMote(initial = false) {
+    return {
+      x: Math.random(),
+      y: initial ? Math.random() : 1.04 + Math.random() * 0.14,
+      r: rand(1.2, 3.0),
+      vy: rand(0.01, 0.024),
+      vx: rand(-0.004, 0.004),
+      phase: rand(0, Math.PI * 2),
+      alpha: rand(0.18, 0.48),
+      star: Math.random() < 0.34,
+    };
+  }
+
+  _bindEvents() {
+    this.backBinderBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.sound.call('click');
+      this.close();
+      this.onBackToBinder?.();
+    });
+
+    this.backPackBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.sound.call('click');
+      this.close();
+      this.onBackToPack?.();
+    });
+
+    this.panelToggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.sound.call('click');
+      const collapsed = this.panelEl.classList.toggle('collapsed');
+      this.panelToggleBtn.classList.toggle('active', !collapsed);
+      this.panelToggleBtn.setAttribute('aria-expanded', String(!collapsed));
+    });
+
+    this.orbitBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.sound.call('click');
+      this.autoOrbit = !this.autoOrbit;
+      this._syncControlsUI();
+    });
+
+    this.flipBackBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.sound.call('cardFlip', this.unlockedDefs[this.activeIdx]?.rarity || 'rare', 2);
+      this.showBack = !this.showBack;
+      this.flipSpring.to = this.showBack ? 180 : 0;
+      this._syncControlsUI();
+    });
+
+    this.variantGroup.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-variant]');
+      if (!btn) return;
+      e.stopPropagation();
+      this.sound.call('click');
+      this.variantKey = btn.dataset.variant;
+      const foilVariant = FOIL_VARIANTS.find((v) => v.key === this.variantKey) || null;
+      this.cardView?.setFoilVariant(foilVariant);
+      this._syncControlsUI();
+    });
+
+    this.favBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const def = this.unlockedDefs[this.activeIdx];
+      if (!def) return;
+      this.onToggleFavorite?.(def);
+      this._buildDock();
+      this._syncActiveCardMeta();
+      this._syncControlsUI();
+    });
+
+    this.sublimateBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const def = this.unlockedDefs[this.activeIdx];
+      if (!def || this.variantKey === 'none') return;
+      const ok = this.onSublimateFoil?.(def, this.variantKey);
+      if (ok) {
+        this._syncActiveCardMeta();
+        this._syncControlsUI();
+      }
+    });
+
+    const bindSlider = (input, outEl, key) => {
+      input.addEventListener('input', () => {
+        this[key] = parseFloat(input.value);
+        outEl.textContent = `${Math.round(this[key] * 100)}%`;
+        this.cardView?.setMaterialTuning({ holo: this.holo, glitter: this.glitter, glare: this.glare });
+      });
+    };
+    bindSlider(this.slHolo, this.valHolo, 'holo');
+    bindSlider(this.slGlitter, this.valGlitter, 'glitter');
+    bindSlider(this.slGlare, this.valGlare, 'glare');
+
+    this.prevBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.sound.call('click');
+      this.selectByIndex(this.activeIdx - 1);
+    });
+
+    this.nextBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.sound.call('click');
+      this.selectByIndex(this.activeIdx + 1);
+    });
+
+    this.dockEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('.gallery-dock-card');
+      if (!btn) return;
+      e.stopPropagation();
+      const idx = Number(btn.dataset.idx);
+      if (Number.isFinite(idx)) {
+        this.sound.call('click');
+        this.selectByIndex(idx);
+      }
+    });
+
+    const updateNorm = (e) => {
+      this.nx = clamp((e.clientX / Math.max(1, this.vw)) * 2 - 1, -1, 1);
+      this.ny = clamp((e.clientY / Math.max(1, this.vh)) * 2 - 1, -1, 1);
+    };
+
+    this.stageHitEl.addEventListener('pointerenter', (e) => {
+      if (e.pointerType === 'mouse') {
+        this.pointerIn = true;
+        updateNorm(e);
+      }
+    });
+
+    this.stageHitEl.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      try {
+        this.stageHitEl.setPointerCapture(e.pointerId);
+      } catch {}
+      this.dragging = true;
+      this.pointerIn = true;
+      this.dragBaseX = e.clientX;
+      this.dragBaseY = e.clientY;
+      this.dragOffX = 0;
+      this.dragOffY = 0;
+      updateNorm(e);
+    });
+
+    this.stageHitEl.addEventListener('pointermove', (e) => {
+      updateNorm(e);
+      if (this.dragging) {
+        this.dragOffX = clamp((e.clientX - this.dragBaseX) / 160, -1.5, 1.5);
+        this.dragOffY = clamp((e.clientY - this.dragBaseY) / 160, -1.2, 1.2);
+      }
+    });
+
+    const endDrag = () => {
+      this.dragging = false;
+      this.dragOffX = 0;
+      this.dragOffY = 0;
+    };
+    this.stageHitEl.addEventListener('pointerup', endDrag);
+    this.stageHitEl.addEventListener('pointercancel', endDrag);
+    this.stageHitEl.addEventListener('pointerleave', () => {
+      this.pointerIn = false;
+      endDrag();
+    });
+  }
+
+  _syncControlsUI() {
+    this.orbitBtn.classList.toggle('active', this.autoOrbit);
+    this.orbitBtn.setAttribute('aria-pressed', String(this.autoOrbit));
+    this.flipBackBtn.classList.toggle('active', this.showBack);
+    this.flipBackBtn.setAttribute('aria-pressed', String(this.showBack));
+
+    const def = this.unlockedDefs[this.activeIdx];
+    const activePack = this.getActivePack();
+    const binderState = this.getBinderState();
+    const rec = def ? binderState.owned[def.id] : null;
+    const prof = this.getProfile?.();
+
+    if (this.favBtn && def) {
+      const isFav =
+        prof?.favoriteCard?.packId === activePack.id &&
+        prof?.favoriteCard?.cardId === def.id;
+      this.favBtn.classList.toggle('is-fav', isFav);
+      this.favBtn.setAttribute('aria-pressed', String(isFav));
+      this.favBtn.innerHTML = `${isFav ? UI_ICONS.heartSolid : UI_ICONS.heart}<span>${isFav ? '本命守护中' : '设为本命'}</span>`;
+    }
+
+    this.variantGroup.querySelectorAll('[data-variant]').forEach((btn) => {
+      const vKey = btn.dataset.variant;
+      const vObj = FOIL_VARIANTS.find((v) => v.key === vKey);
+      const owned = vObj ? Boolean(rec?.foils?.includes(vObj.label)) : true;
+      btn.classList.toggle('active', vKey === this.variantKey);
+      btn.classList.toggle('owned-craft', owned && vKey !== 'none');
+    });
+
+    if (this.sublimateBtn && def) {
+      if (this.variantKey === 'none') {
+        this.sublimateBtn.hidden = true;
+      } else {
+        const vObj = FOIL_VARIANTS.find((v) => v.key === this.variantKey);
+        const alreadyOwned = Boolean(vObj && rec?.foils?.includes(vObj.label));
+        const cost = GAME_CONFIG.stardust.foilUpgradeCost;
+        this.sublimateBtn.hidden = false;
+        this.sublimateBtn.disabled = alreadyOwned;
+        this.sublimateBtn.classList.toggle('owned', alreadyOwned);
+        this.sublimateBtn.innerHTML = alreadyOwned
+          ? `✓ 已永久点亮【${vObj.label}】`
+          : `${UI_ICONS.stardust}<span>${cost} 星尘永久点亮【${vObj?.label || '异画'}】</span>`;
+      }
+    }
+
+    this.slHolo.value = String(this.holo);
+    this.valHolo.textContent = `${Math.round(this.holo * 100)}%`;
+    this.slGlitter.value = String(this.glitter);
+    this.valGlitter.textContent = `${Math.round(this.glitter * 100)}%`;
+    this.slGlare.value = String(this.glare);
+    this.valGlare.textContent = `${Math.round(this.glare * 100)}%`;
+  }
+
+  _computeCardWidth() {
+    // 预留顶部标题安全区 (~156px) 与底部胶片条安全区 (~120px)，并计入 z=110 处约 1.09x 透视放大
+    const availH = Math.max(220, (this.vh - 298) / 1.09);
+    const availW = Math.max(180, (this.vw - 72) * 0.68);
+    return Math.min(310, availW, availH * CARD_ASPECT);
+  }
+
+  _buildDock() {
+    const binderState = this.getBinderState();
+    const activePack = this.getActivePack();
+    this.unlockedDefs = activePack.cards.filter((c) => Boolean(binderState.owned[c.id]));
+    if (!this.unlockedDefs.length) {
+      this.dockEl.innerHTML = '';
+      return;
+    }
+
+    const prof = this.getProfile?.();
+    this.dockEl.innerHTML = this.unlockedDefs
+      .map((def, idx) => {
+        const rec = binderState.owned[def.id];
+        const isFav =
+          prof?.favoriteCard?.packId === activePack.id &&
+          prof?.favoriteCard?.cardId === def.id;
+        const isCur = idx === this.activeIdx;
+        const cropPct = `${Math.round((def.cropY ?? 0.35) * 100)}%`;
+        return `<button
+          type="button"
+          class="gallery-dock-card rarity-${def.rarity}${isCur ? ' active' : ''}"
+          data-idx="${idx}"
+          title="NO. ${def.serial} · ${def.name}"
+          style="--crop-y:${cropPct}"
+        >
+          <img src="${def.thumb}" alt="${def.name}" loading="lazy" decoding="async">
+          ${def.isLive ? '<span class="gallery-dock-live">LIVE</span>' : isFav ? '<span class="gallery-dock-fav">♥</span>' : ''}
+          <span class="gallery-dock-mark">${def.rarityMark}</span>
+          ${rec?.count > 1 ? `<span class="gallery-dock-cnt">x${rec.count}</span>` : ''}
+        </button>`;
+      })
+      .join('');
+
+    const navDisabled = this.unlockedDefs.length <= 1;
+    this.prevBtn.disabled = navDisabled;
+    this.nextBtn.disabled = navDisabled;
+  }
+
+  open(cardId) {
+    this._buildDock();
+    if (!this.unlockedDefs.length) return false;
+
+    const foundIdx = cardId ? this.unlockedDefs.findIndex((c) => c.id === cardId) : 0;
+    this.activeIdx = foundIdx >= 0 ? foundIdx : 0;
+
+    this.active = true;
+    this.container.visible = true;
+    this.rootEl.hidden = false;
+
+    this.showBack = false;
+    this.flipSpring.x = this.flipSpring.to = this.flipSpring.v = 0;
+    this.scaleSpring.x = 0.84;
+    this.scaleSpring.to = 1.0;
+    this.scaleSpring.v = 0;
+    this.holo = 1.0;
+    this.glitter = 1.0;
+    this.glare = 1.0;
+
+    this.selectByIndex(this.activeIdx, { spinKick: true });
+    return true;
+  }
+
+  close() {
+    if (!this.active) return;
+    this.active = false;
+    this.container.visible = false;
+    this.rootEl.hidden = true;
+    this.dragging = false;
+    this.pointerIn = false;
+    if (this.cardView) {
+      this.cardView.destroy();
+      this.cardView = null;
+      this.cardLayer.removeChildren();
+    }
+  }
+
+  handleKeyDown(e) {
+    if (!this.active) return false;
+    if (e.key === 'Escape') {
+      this.sound.call('click');
+      this.close();
+      this.onBackToBinder?.();
+      return true;
+    }
+    if (e.key === 'ArrowLeft') {
+      this.sound.call('click');
+      this.selectByIndex(this.activeIdx - 1);
+      return true;
+    }
+    if (e.key === 'ArrowRight') {
+      this.sound.call('click');
+      this.selectByIndex(this.activeIdx + 1);
+      return true;
+    }
+    return false;
+  }
+
+  selectByIndex(idx, { spinKick = true } = {}) {
+    if (!this.unlockedDefs.length) return;
+    const len = this.unlockedDefs.length;
+    this.activeIdx = ((idx % len) + len) % len;
+    const def = this.unlockedDefs[this.activeIdx];
+    const binderState = this.getBinderState();
+    const rec = binderState.owned[def.id];
+
+    // 默认使用玩家已解锁的第一种异画工艺，同时允许在调参栏自由切换预览
+    const firstFoilLabel = rec?.foils?.[0] || null;
+    const matchedVariant = FOIL_VARIANTS.find((f) => f.label === firstFoilLabel) || null;
+    this.variantKey = matchedVariant ? matchedVariant.key : 'none';
+    this.showBack = false;
+    this.flipSpring.to = 0;
+
+    if (this.cardView) {
+      this.cardView.destroy();
+      this.cardLayer.removeChildren();
+    }
+
+    const cardW = this._computeCardWidth();
+    const activePack = this.getActivePack();
+    this.cardView = new Card3DView(def, {
+      foilVariant: matchedVariant,
+      packBrand: activePack.brand,
+      isCoarsePointer: this.isCoarsePointer,
+      cardW,
+      vw: this.vw,
+      vh: this.vh,
+    });
+    this.cardView.setMaterialTuning({ holo: this.holo, glitter: this.glitter, glare: this.glare });
+    this.cardLayer.addChild(this.cardView.container);
+
+    // 静默预热相邻两张卡贴图及 LIVE 动态媒体，切卡更顺滑
+    if (len > 1) {
+      const nextDef = this.unlockedDefs[(this.activeIdx + 1) % len];
+      const prevDef = this.unlockedDefs[(this.activeIdx - 1 + len) % len];
+      getOrBakeCardFrontTexture(nextDef).catch(() => {});
+      getOrBakeCardFrontTexture(prevDef).catch(() => {});
+      if (nextDef.liveMedia) getOrLoadLiveMedia(nextDef).catch(() => {});
+      if (prevDef.liveMedia) getOrLoadLiveMedia(prevDef).catch(() => {});
+    }
+
+    this._syncActiveCardMeta();
+
+    // 设置展台呼吸光晕色调
+    const meta = RARITY_META[def.rarity];
+    hexToRgbNorm(meta.rank >= 2 ? meta.auraHex : 0x4ca87a, this.targetAuraRgb);
+
+    // 高亮底部胶片项并滚动居中
+    const items = this.dockEl.querySelectorAll('.gallery-dock-card');
+    items.forEach((el, i) => {
+      const isCur = i === this.activeIdx;
+      el.classList.toggle('active', isCur);
+      if (isCur) {
+        el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      }
+    });
+
+    if (spinKick && !this.prefersReducedMotion) {
+      this.rotY.v += (Math.random() < 0.5 ? 1 : -1) * 185;
+      this.rotX.v -= 42;
+      this.scaleSpring.x = 0.9;
+      this.scaleSpring.to = 1.0;
+    }
+
+    this._syncControlsUI();
+  }
+
+  _syncActiveCardMeta() {
+    const def = this.unlockedDefs[this.activeIdx];
+    if (!def) return;
+    const binderState = this.getBinderState();
+    const rec = binderState.owned[def.id];
+    this.titleEl.textContent = def.name;
+    this.titleEl.dataset.rarity = def.rarity;
+    this.traitEl.textContent = def.trait;
+
+    const countLabel = rec ? `已收录 ×${rec.count}` : '';
+    const foilsLabel = rec?.foils?.length ? ` · ${rec.foils.join('/')}` : '';
+    const liveSuffix = def.isLive ? ' · LIVE 实况' : '';
+    this.metaEl.innerHTML = `${getRarityCrestSvg(def.rarity, 15)}<span>NO. ${def.serial} · ${def.rarityLabel}${liveSuffix}${foilsLabel}${countLabel ? ' · ' + countLabel : ''}</span>`;
+    this.metaEl.dataset.rarity = def.rarity;
+  }
+
+  resize(vw, vh) {
+    this.vw = vw;
+    this.vh = vh;
+    const cardW = this._computeCardWidth();
+    const cardH = cardW / CARD_ASPECT;
+
+    this._setQuad(this.auraGeom, Math.min(vw, vh) * 0.92, Math.min(vw, vh) * 0.92);
+    this._setQuad(this.shadowGeom, cardW * 1.38, cardW * 0.28);
+
+    if (this.cardView) {
+      this.cardView.resize(vw, vh, cardW);
+    }
+    this._cardH = cardH;
+  }
+
+  _setQuad(geom, w, h) {
+    const p = geom.positions;
+    const hw = w * 0.5, hh = h * 0.5;
+    p[0] = -hw; p[1] = -hh;
+    p[2] = hw;  p[3] = -hh;
+    p[4] = hw;  p[5] = hh;
+    p[6] = -hw; p[7] = hh;
+    geom.getBuffer('aPosition').update();
+  }
+
+  update(dt, clockSec, dayMix) {
+    if (!this.active) return;
+
+    const motion = this.prefersReducedMotion ? 0 : 1;
+
+    if (this.dragging) {
+      this.rotY.to = this.dragOffX * 38;
+      this.rotX.to = -this.dragOffY * 26;
+      this.rotZ.to = -this.dragOffX * 3.5;
+    } else if (this.pointerIn && !this.autoOrbit) {
+      this.rotY.to = this.nx * 24;
+      this.rotX.to = -this.ny * 16;
+      this.rotZ.to = -this.nx * 2.0;
+    } else if (this.pointerIn && this.autoOrbit) {
+      this.rotY.to = this.nx * 20 + Math.sin(clockSec * 1.15) * 6.0 * motion;
+      this.rotX.to = -this.ny * 14 + Math.sin(clockSec * 2.1) * 3.0 * motion;
+      this.rotZ.to = -this.nx * 1.8;
+    } else if (this.autoOrbit) {
+      this.rotY.to = Math.sin(clockSec * 1.25) * 18.5 * motion;
+      this.rotX.to = Math.cos(clockSec * 0.88) * 10.5 * motion;
+      this.rotZ.to = Math.sin(clockSec * 0.88) * 2.0 * motion;
+    } else {
+      this.rotY.to = 0;
+      this.rotX.to = 0;
+      this.rotZ.to = 0;
+    }
+
+    const substeps = Math.max(1, Math.ceil(dt * 240));
+    const h = dt / substeps;
+    for (let i = 0; i < substeps; i++) {
+      this.rotX.step(h);
+      this.rotY.step(h);
+      this.rotZ.step(h);
+      this.flipSpring.step(h);
+      this.scaleSpring.step(h);
+    }
+
+    // 展台柔和光晕色平滑过渡（LIVE RARE 在极光青与流彩粉之间缓步呼吸）
+    const activeDef = this.unlockedDefs[this.activeIdx];
+    if (activeDef?.rarity === 'live' && motion) {
+      const w = 0.5 + 0.5 * Math.sin(clockSec * 1.45);
+      this.targetAuraRgb[0] = 0.04 * (1 - w) + 0.92 * w;
+      this.targetAuraRgb[1] = 0.94 * (1 - w) + 0.38 * w;
+      this.targetAuraRgb[2] = 0.84 * (1 - w) + 0.90 * w;
+    }
+    const lerp = Math.min(1, dt * 5);
+    for (let i = 0; i < 3; i++) {
+      this.curAuraRgb[i] += (this.targetAuraRgb[i] - this.curAuraRgb[i]) * lerp;
+    }
+
+    const cardCenterY = 18 + Math.sin(clockSec * 1.55) * 6 * motion;
+    const screenCardY = this.vh * 0.4 + (this.vh * 0.1 + cardCenterY) * (1400 / 1290);
+    const cardH = (this._computeCardWidth() / CARD_ASPECT) * (1400 / 1290);
+
+    // 1. 呼吸光晕
+    const breathe = 0.92 + 0.08 * Math.sin(clockSec * 1.4) * motion;
+    this.auraMesh.position.set(this.vw * 0.5 + this.rotY.x * 0.9, screenCardY - this.rotX.x * 0.6);
+    this.auraMesh.scale.set(breathe, breathe);
+    const ac = this.auraShader.resources.glowUniforms.uniforms.uGlowColor;
+    ac[0] = this.curAuraRgb[0];
+    ac[1] = this.curAuraRgb[1];
+    ac[2] = this.curAuraRgb[2];
+    ac[3] = dayMix > 0.5 ? 0.24 : 0.36;
+
+    // 2. 底部接触投影
+    const floorY = Math.min(this.vh - 118, screenCardY + cardH * 0.54 + 14);
+    const shScale = clamp(1 - Math.sin(clockSec * 1.55) * 0.05 * motion, 0.85, 1.15);
+    this.shadowMesh.position.set(this.vw * 0.5 + this.rotY.x * 0.6, floorY);
+    this.shadowMesh.scale.set(shScale, shScale);
+    const sc = this.shadowShader.resources.glowUniforms.uniforms.uGlowColor;
+    sc[0] = dayMix * 0.1;
+    sc[1] = dayMix * 0.09;
+    sc[2] = dayMix * 0.11;
+    sc[3] = dayMix > 0.5 ? 0.28 : 0.72;
+
+    // 3. 悬浮展台微尘星芒
+    this.moteGfx.clear();
+    const tintInt =
+      (Math.round(this.curAuraRgb[0] * 255) << 16) |
+      (Math.round(this.curAuraRgb[1] * 255) << 8) |
+      Math.round(this.curAuraRgb[2] * 255);
+    const moteAlphaScale = dayMix > 0.5 ? 0.55 : 0.95;
+
+    for (const m of this.motes) {
+      if (motion) {
+        m.y -= m.vy * dt;
+        m.x += (m.vx + Math.sin(clockSec * 0.75 + m.phase) * 0.004) * dt;
+        if (m.y < -0.05) Object.assign(m, this._spawnMote(false));
+        if (m.x < -0.05) m.x = 1.05;
+        if (m.x > 1.05) m.x = -0.05;
+      }
+      const tw = 0.4 + 0.6 * Math.sin(clockSec * 2.0 + m.phase);
+      const px = (m.x + this.rotY.x * 0.0007 * m.r) * this.vw;
+      const py = (m.y - this.rotX.x * 0.0007 * m.r) * this.vh;
+      const a = m.alpha * tw * moteAlphaScale;
+      if (m.star) {
+        const r = m.r * 2.2;
+        const c = r * 0.22;
+        this.moteGfx
+          .poly([px, py - r, px + c, py - c, px + r, py, px + c, py + c, px, py + r, px - c, py + c, px - r, py, px - c, py - c], true)
+          .fill({ color: 0xffffff, alpha: a });
+      } else {
+        this.moteGfx.circle(px, py, m.r * 2.1).fill({ color: tintInt, alpha: a * 0.28 });
+        this.moteGfx.circle(px, py, m.r * 0.9).fill({ color: 0xffffff, alpha: a * 0.8 });
+      }
+    }
+
+    // 4. 更新独立 3D 卡牌变换
+    if (this.cardView) {
+      this.cardView.updateTransform({
+        x: 0,
+        y: cardCenterY,
+        z: 110,
+        rx: this.rotX.x,
+        ry: this.rotY.x,
+        rz: this.rotZ.x,
+        scale: this.scaleSpring.x,
+        flipDeg: this.flipSpring.x,
+        settled: true,
+        revealed: true,
+        hovered: this.pointerIn || this.dragging,
+        clockSec,
+      });
+    }
+  }
+}

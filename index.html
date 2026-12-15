@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="zh-CN" data-studio-light="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070b09">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="description" content="PRISM NFC 玩具联名全息典藏拆包台 — 每日补给、星尘工坊、心愿定轨、本命守护卡、6 阶极光工艺图鉴与跨设备云存档。">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230d1511'/><path d='M16 4 19.2 12.8 28 16 19.2 19.2 16 28 12.8 19.2 4 16 12.8 12.8Z' fill='%2332ad62'/></svg>">
+  <title>PRISM · 全息典藏多系列拆包台</title>
+  <link rel="stylesheet" href="src/styles.css">
+</head>
+<body>
+  <h1 class="sr-only">PRISM 多 IP 全息典藏拆包与 NFC 联名互动展台</h1>
+
+  <!-- 顶部导航栏：左侧视图/卡包切换/等级说明 + 居中金属浮雕字标 + 右侧星尘工坊/头衔云账号/灯光/音效 -->
+  <header class="top-bar">
+    <div class="top-left-cluster">
+      <nav class="mode-switch" aria-label="视图切换">
+        <button class="mode-tab active" id="navPackBtn" type="button">抽卡台</button>
+        <button class="mode-tab" id="navGalleryBtn" type="button">赏卡展台</button>
+      </nav>
+
+      <button
+        class="pack-switch-pill"
+        id="packSwitchBtn"
+        type="button"
+        aria-haspopup="dialog"
+        aria-controls="packModal"
+        title="切换 IP 与卡包系列"
+      >
+        <i class="pack-switch-dot" id="packSwitchDot" aria-hidden="true"></i>
+        <span class="pack-switch-text" id="packSwitchLabel">芙莉莲 · S01</span>
+        <span class="pack-switch-caret" aria-hidden="true">▾</span>
+      </button>
+
+      <button
+        class="pack-switch-pill codex-trigger-pill"
+        id="codexBtn"
+        type="button"
+        aria-haspopup="dialog"
+        aria-controls="codexModal"
+        title="查看 6 阶稀有度、闪膜光学工艺与保底概率说明"
+      >
+        <svg class="v-icon" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true">
+          <path d="M3.5 4.2c2.2-.6 4.5-.2 6.5 1.1 2-1.3 4.3-1.7 6.5-1.1v11.4c-2.2-.5-4.5-.1-6.5 1.1-2-1.2-4.3-1.6-6.5-1.1V4.2Z" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+          <path d="M10 5.3v11.4" stroke="currentColor" stroke-width="1.3"/>
+        </svg>
+        <span class="codex-pill-text">等级说明</span>
+      </button>
+    </div>
+
+    <div class="brand-stage-crest" id="brandCrest" aria-label="PRISM Archive">
+      <svg class="brand-wordmark" viewBox="0 0 320 44" width="236" height="33" aria-hidden="true">
+        <defs>
+          <linearGradient id="brandFoilDark" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#ffffff"/>
+            <stop offset="38%" stop-color="#f5e6be"/>
+            <stop offset="68%" stop-color="#c9a85d"/>
+            <stop offset="100%" stop-color="#fff4d2"/>
+          </linearGradient>
+          <linearGradient id="brandFoilDay" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#19211d"/>
+            <stop offset="55%" stop-color="#35463e"/>
+            <stop offset="100%" stop-color="#111714"/>
+          </linearGradient>
+          <linearGradient id="brandDiamondGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#00f5d4"/>
+            <stop offset="52%" stop-color="#32ad62"/>
+            <stop offset="100%" stop-color="#ffd454"/>
+          </linearGradient>
+        </defs>
+        <path class="brand-diamond" d="M24 7 27.6 18.2 38.5 22 27.6 25.8 24 37 20.4 25.8 9.5 22 20.4 18.2Z"/>
+        <text class="brand-word-main" id="brandWordMain" x="50" y="29">PRISM</text>
+        <line class="brand-sep" x1="168" y1="12" x2="168" y2="32"/>
+        <text class="brand-word-sub" id="brandWordSub" x="182" y="27">FRIEREN</text>
+      </svg>
+    </div>
+
+    <div class="utility-cluster">
+      <button class="util-btn ach-btn" id="achBtn" type="button" aria-haspopup="dialog" aria-controls="achModal" title="星尘工坊 · 藏家头衔成就 · 签语手札">
+        <span class="dust-inline">
+          <svg class="v-icon icon-gold" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true">
+            <path d="M10 2.2 12.1 7.9 17.8 10 12.1 12.1 10 17.8 7.9 12.1 2.2 10 7.9 7.9Z" fill="currentColor" fill-opacity="0.3" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+          </svg>
+          <b id="stardustTopVal">0</b>
+        </span>
+        <i class="mini-v-sep" aria-hidden="true"></i>
+        <span class="ach-inline">
+          <svg class="v-icon icon-emerald" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true">
+            <path d="M6 3.2h8v4.2a4 4 0 0 1-8 0V3.2Z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+            <path d="M6 4.6H3.8a1.6 1.6 0 0 0 0 3.2c.5 0 1.2.4 1.6 1.1M14 4.6h2.2a1.6 1.6 0 0 1 0 3.2c-.5 0-1.2.4-1.6 1.1M10 11.5v3.3M6.8 16.6h6.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+          <span class="util-label" id="achCountLabel">0/18</span>
+        </span>
+      </button>
+
+      <button class="util-btn account-btn" id="accountBtn" type="button" aria-haspopup="dialog" aria-controls="authModal" title="藏家头衔与云端跨设备账号">
+        <i class="sync-dot" id="syncDot" data-status="guest" aria-hidden="true"></i>
+        <span class="rank-crest-slot" id="topRankCrest" aria-hidden="true"></span>
+        <span class="util-label" id="accountLabel">登录同步</span>
+      </button>
+
+      <button class="util-btn mode-btn" id="themeModeBtn" type="button" aria-label="切换舞台灯光模式">
+        <svg class="icon-mode" viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
+          <g class="icon-darkroom" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+            <path d="M10 2.5v2.2M6 4.2l1.2 1.8M14 4.2l-1.2 1.8"/>
+            <path d="M5.2 15.5h9.6L12.6 8H7.4z" fill="currentColor" fill-opacity="0.18"/>
+          </g>
+          <g class="icon-daylight" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+            <circle cx="10" cy="10" r="3.4"/>
+            <path d="M10 2.4v2M10 15.6v2M2.4 10h2M15.6 10h2M4.6 4.6l1.4 1.4M14 14l1.4 1.4M15.4 4.6 14 6M6 14l-1.4 1.4"/>
+          </g>
+        </svg>
+        <span id="themeModeLabel">暗房聚光</span>
+      </button>
+
+      <button class="util-btn mute-btn" id="muteBtn" type="button" aria-label="静音切换" aria-pressed="false">
+        <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+          <path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4z" fill="currentColor"/>
+          <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <g class="icon-sound-on">
+              <path d="M15.5 9.2a4 4 0 0 1 0 5.6"/>
+              <path d="M18.2 6.8a7.5 7.5 0 0 1 0 10.4"/>
+            </g>
+            <g class="icon-sound-off">
+              <path d="m15.5 9.5 5 5m0-5-5 5"/>
+            </g>
+          </g>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- 本命守护卡日常时段陪伴寄语（选定本命卡后于空闲抽卡台温柔展示） -->
+  <button class="companion-whisper" id="companionWhisper" type="button" title="点击前往赏卡展台探望你的本命守护卡" hidden>
+    <img class="companion-avatar" id="companionAvatar" src="" alt="">
+    <span class="companion-copy">
+      <small id="companionKicker">本命守护 · 晨光寄语</small>
+      <span id="companionLine">早安呀，拆一包卡开启今天的小幸运吧。</span>
+    </span>
+  </button>
+
+  <!-- 高罕出货 & 心愿达成 & 成就解锁横幅 -->
+  <div class="pull-banner" id="pullBanner" data-tier="ultra" aria-live="polite" hidden>
+    <span class="banner-kicker" id="bannerKicker">PRISM ARCHIVE</span>
+    <strong class="banner-title" id="bannerTitle">欧皇全闪包降临</strong>
+  </div>
+
+  <!-- 每日首次抽卡鎏金命运签票 -->
+  <aside class="fortune-card" id="fortuneToast" role="status" aria-live="polite" hidden>
+    <div class="fortune-head">
+      <div class="fortune-head-left">
+        <span class="fortune-seal" id="fortuneSeal">晴风上吉签</span>
+        <span class="fortune-date" id="fortuneDate">今日首抽签票</span>
+      </div>
+      <button class="fortune-close" id="fortuneCloseBtn" type="button" aria-label="收起签票">×</button>
+    </div>
+    <p class="fortune-text" id="fortuneText">今天运气爆棚！想做的事，放手去做吧。</p>
+    <p class="fortune-todo" id="fortuneTodo">宜：推进一件酝酿已久的计划 · 把好运分给喜欢的人</p>
+  </aside>
+
+  <!-- PixiJS WebGL 全屏建筑光学玻璃三维舞台 -->
+  <main class="stage" id="stage">
+    <div class="pixi-mount" id="pixiMount"></div>
+    <button
+      class="sr-pack-btn"
+      id="packA11yBtn"
+      type="button"
+      aria-label="补充包（含 5 张典藏卡牌）。按住顶部封口横向拖动撕开包装，或按回车/点击直接拆包。"
+    ></button>
+  </main>
+
+  <!-- 底部手势提示、快捷道具胶囊与一体化控制台 -->
+  <div class="bottom-chrome" id="bottomChrome">
+    <div class="buff-quick-bar" id="buffBar" hidden></div>
+    <p class="gesture-hint" id="gestureHint">按住封口横向拖动撕开 · 可先摇包透视稀有度</p>
+
+    <footer class="console-dock" id="controlConsole" aria-label="抽卡与图鉴控制台">
+      <button class="console-item binder-trigger" id="binderBtn" type="button" aria-haspopup="dialog" aria-controls="binderModal">
+        <svg class="binder-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+          <rect x="3" y="2.5" width="14" height="15" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+          <path d="M6.8 2.5v15M10.2 7.2h3.8M10.2 10.4h2.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+        </svg>
+        <span class="console-meta">
+          <span class="console-kicker" id="binderKicker">典藏册</span>
+          <strong class="console-val" id="binderCount">0 / 33</strong>
+        </span>
+        <i class="binder-bar" aria-hidden="true"><i id="binderFill"></i></i>
+      </button>
+
+      <i class="console-sep" aria-hidden="true"></i>
+
+      <button class="console-item supply-meter" id="supplyBadge" type="button" title="每日自动补给 1 包（上限 20 包）· 点击打开星尘工坊兑换补给">
+        <svg class="v-icon supply-svg" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+          <rect x="4.2" y="2.4" width="11.6" height="15.2" rx="1.8" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5"/>
+          <path d="M4.2 5.4h11.6M4.2 14.8h11.6" stroke="currentColor" stroke-width="1.2" stroke-opacity="0.65"/>
+          <path d="M10 7.2 11.3 9.4 13.5 10.2 11.3 11 10 13.2 8.7 11 6.5 10.2 8.7 9.4Z" fill="currentColor"/>
+        </svg>
+        <span class="console-meta">
+          <span class="console-kicker">卡包库存</span>
+          <strong class="console-val" id="ticketCountText">4 / 20 包</strong>
+        </span>
+      </button>
+
+      <i class="console-sep" aria-hidden="true"></i>
+
+      <button class="console-item pity-meter" id="pityBadge" type="button" aria-live="polite" title="点击查看 6 阶稀有度概率与双档保底详细说明">
+        <span class="pity-pips" id="pityPipsWrap" aria-hidden="true">
+          <i class="pity-pip"></i>
+          <i class="pity-pip"></i>
+          <i class="pity-pip"></i>
+          <i class="pity-pip"></i>
+          <i class="pity-pip"></i>
+        </span>
+        <span class="console-meta">
+          <span class="console-kicker" id="hardPityText">大保底 0/15</span>
+          <strong class="console-val" id="pityText">5 包内小保底</strong>
+        </span>
+      </button>
+
+      <i class="console-sep" aria-hidden="true"></i>
+
+      <div class="console-actions" id="actionDock">
+        <button class="dock-btn secondary" id="shakeBtn" type="button">摇包验包</button>
+        <button class="dock-btn primary" id="flipAllBtn" type="button" hidden>一键翻开</button>
+        <button class="dock-btn regret" id="regretBtn" type="button" hidden title="消耗 1 张后悔卡，撤销本包并免费重拆一包">后悔重抽</button>
+        <button class="dock-btn primary" id="againBtn" type="button" hidden>再来一包</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- 独立全屏 3D 典藏赏卡展台 UI（支持本命守护绑定与星尘永久点亮异画） -->
+  <section class="gallery-view" id="galleryView" aria-label="典藏 3D 赏卡展台" hidden>
+    <div class="gallery-hit-layer" id="galleryHitLayer" aria-label="拖动旋转 3D 典藏卡牌"></div>
+
+    <div class="gallery-hud-top">
+      <div class="gallery-nav-left">
+        <button class="gallery-pill-btn" id="galleryBackBinderBtn" type="button">← 典藏册</button>
+        <button class="gallery-pill-btn ghost" id="galleryBackPackBtn" type="button">返回抽卡</button>
+      </div>
+      <div class="gallery-card-head">
+        <h2 class="gallery-card-name art-foil-heading" id="galleryCardName" data-rarity="secret">FRIEREN</h2>
+        <p class="gallery-card-trait" id="galleryCardTrait">千年大魔法使 · Sovereign Relic</p>
+        <span class="gallery-card-meta" id="galleryCardMeta">NO. 026/033 · SECRET RARE</span>
+      </div>
+      <div class="gallery-nav-right">
+        <button class="gallery-pill-btn gallery-fav-btn" id="galleryFavBtn" type="button" aria-pressed="false">设为本命</button>
+        <button class="gallery-pill-btn gallery-panel-toggle" id="galleryPanelToggle" type="button" aria-expanded="false">光学调参</button>
+      </div>
+    </div>
+
+    <aside class="gallery-panel collapsed" id="galleryPanel" aria-label="3D 材质与视角调参">
+      <div class="gallery-panel-sec">
+        <span class="gallery-sec-label">视角</span>
+        <div class="gallery-seg-row">
+          <button class="gallery-seg-btn active" id="galleryOrbitBtn" type="button" aria-pressed="true">自动巡航</button>
+          <button class="gallery-seg-btn" id="galleryFlipBtn" type="button" aria-pressed="false">查看卡背</button>
+        </div>
+      </div>
+
+      <div class="gallery-panel-sec">
+        <span class="gallery-sec-label">闪膜工艺预览与升华</span>
+        <div class="gallery-seg-row" id="galleryVariantGroup">
+          <button class="gallery-seg-btn active" type="button" data-variant="none">原版</button>
+          <button class="gallery-seg-btn" type="button" data-variant="reverse">逆闪</button>
+          <button class="gallery-seg-btn" type="button" data-variant="prism">棱镜</button>
+        </div>
+        <button class="gallery-sublimate-btn" id="gallerySublimateBtn" type="button" hidden></button>
+      </div>
+
+      <div class="gallery-panel-sec">
+        <span class="gallery-sec-label">光学折射微调</span>
+        <label class="gallery-slider-row">
+          <span class="gallery-slider-head"><span>全息折射</span><b id="valGalleryHolo">100%</b></span>
+          <input type="range" id="slGalleryHolo" min="0" max="1.6" step="0.05" value="1">
+        </label>
+        <label class="gallery-slider-row">
+          <span class="gallery-slider-head"><span>星尘细闪</span><b id="valGalleryGlitter">100%</b></span>
+          <input type="range" id="slGalleryGlitter" min="0" max="1.6" step="0.05" value="1">
+        </label>
+        <label class="gallery-slider-row">
+          <span class="gallery-slider-head"><span>清漆反光</span><b id="valGalleryGlare">100%</b></span>
+          <input type="range" id="slGalleryGlare" min="0" max="1.6" step="0.05" value="1">
+        </label>
+      </div>
+    </aside>
+
+    <nav class="gallery-dock-wrap" aria-label="已收录典藏卡牌切换条">
+      <button class="gallery-arrow-btn" id="galleryPrevBtn" type="button" aria-label="上一张">‹</button>
+      <div class="gallery-dock" id="galleryDock"></div>
+      <button class="gallery-arrow-btn" id="galleryNextBtn" type="button" aria-label="下一张">›</button>
+    </nav>
+  </section>
+
+  <!-- 典藏册弹窗（支持稀有度筛选、心愿单 60% 定轨、自选契约直接收录） -->
+  <div class="binder-modal" id="binderModal" role="dialog" aria-modal="true" aria-labelledby="binderTitle" hidden>
+    <div class="binder-backdrop" id="binderBackdrop"></div>
+    <section class="binder-sheet">
+      <header class="binder-head">
+        <div>
+          <p class="binder-sub" id="binderStatsText">已拆 0 包 · 累计收录 0 张</p>
+          <h2 class="binder-title art-foil-heading" id="binderTitle">PRISM · 葬送的芙莉莲典藏卡册</h2>
+        </div>
+        <div class="binder-actions">
+          <button class="binder-reset" id="binderOpenCodexBtn" type="button">等级与概率说明</button>
+          <button class="binder-close" id="closeBinderBtn" type="button" aria-label="关闭典藏卡册">关闭</button>
+        </div>
+      </header>
+      <div class="binder-toolbar">
+        <div class="binder-filter-tabs" id="binderFilterBar" role="tablist" aria-label="按稀有度筛选"></div>
+        <span class="binder-wish-hint" id="binderWishHint">点未拥有卡右上角「心愿」可开启同阶 60% 定轨</span>
+      </div>
+      <div class="selector-banner" id="selectorBanner" hidden></div>
+      <div class="binder-grid" id="binderGrid"></div>
+    </section>
+  </div>
+
+  <!-- 6 阶稀有度、闪膜光学工艺与双保底说明图鉴弹窗 -->
+  <div class="binder-modal codex-modal" id="codexModal" role="dialog" aria-modal="true" aria-labelledby="codexModalTitle" hidden>
+    <div class="binder-backdrop" id="codexModalBackdrop"></div>
+    <section class="binder-sheet codex-sheet">
+      <header class="binder-head">
+        <div>
+          <p class="binder-sub">六阶光学稀有度纹章 · 异画闪膜工艺 · 概率与双保底透明公示</p>
+          <h2 class="binder-title art-foil-heading" id="codexModalTitle">RARITY & CRAFT CODEX · 等级与工艺图鉴</h2>
+        </div>
+        <div class="binder-actions">
+          <button class="binder-close" id="closeCodexModalBtn" type="button" aria-label="关闭等级说明">关闭</button>
+        </div>
+      </header>
+      <div class="codex-scroll" id="codexBody"></div>
+    </section>
+  </div>
+
+  <!-- 多 IP / 多卡包展馆切换弹窗 -->
+  <div class="binder-modal pack-modal" id="packModal" role="dialog" aria-modal="true" aria-labelledby="packModalTitle" hidden>
+    <div class="binder-backdrop" id="packModalBackdrop"></div>
+    <section class="binder-sheet pack-sheet">
+      <header class="binder-head">
+        <div>
+          <p class="binder-sub" id="packModalStats">多 IP 独立图鉴存档 · 原生支持 Tier-6 LIVE 动态图</p>
+          <h2 class="binder-title art-foil-heading" id="packModalTitle">ARCHIVE VAULT · IP 与卡包展馆</h2>
+        </div>
+        <div class="binder-actions">
+          <button class="binder-close" id="closePackModalBtn" type="button" aria-label="关闭卡包切换">关闭</button>
+        </div>
+      </header>
+      <div class="pack-ip-tabs" id="packIpTabs" role="tablist" aria-label="按 IP 筛选卡包"></div>
+      <div class="pack-grid" id="packGrid"></div>
+    </section>
+  </div>
+
+  <!-- 藏家云端账号注册 / 登录弹窗 -->
+  <div class="binder-modal auth-modal" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authModalTitle" hidden>
+    <div class="binder-backdrop" id="authModalBackdrop"></div>
+    <section class="binder-sheet auth-sheet">
+      <header class="binder-head">
+        <div>
+          <p class="binder-sub" id="authModalSub">任何手机、平板或电脑登录同一账号均可同步图鉴与补给</p>
+          <h2 class="binder-title art-foil-heading" id="authModalTitle">CLOUD ARCHIVE · 藏家云端账号</h2>
+        </div>
+        <div class="binder-actions">
+          <button class="binder-close" id="closeAuthModalBtn" type="button" aria-label="关闭账号窗口">关闭</button>
+        </div>
+      </header>
+
+      <form class="auth-body" id="authForm">
+        <label class="auth-field">
+          <span>藏家账号（支持中文昵称 / 字母 / 数字，2~24位）</span>
+          <input type="text" id="authAccountInput" autocomplete="username" maxlength="24" placeholder="例如：阿泽 或 frieren01" required>
+        </label>
+        <label class="auth-field">
+          <span>登录密码（至少 6 位）</span>
+          <input type="password" id="authPasswordInput" autocomplete="current-password" minlength="6" maxlength="64" placeholder="请输入 6 位以上密码" required>
+        </label>
+        <p class="auth-feedback" id="authFeedback" hidden></p>
+        <div class="auth-btn-row">
+          <button class="dock-btn primary auth-submit-btn" id="authLoginBtn" type="submit">登录同步</button>
+          <button class="dock-btn secondary auth-submit-btn" id="authRegisterBtn" type="button">自主注册新账号</button>
+        </div>
+        <p class="auth-tip">提示：未登录时抽到的卡牌、星尘与签语会暂存在当前浏览器，注册新账号时将自动合并带入云端。</p>
+      </form>
+
+      <div class="auth-body" id="authProfileView" hidden>
+        <div class="auth-user-card" id="authUserCard"></div>
+        <div class="auth-stat-grid" id="authStatGrid"></div>
+        <div class="auth-btn-row">
+          <button class="dock-btn primary auth-submit-btn" id="authSyncNowBtn" type="button">立即同步云端</button>
+          <button class="dock-btn secondary auth-submit-btn" id="authLogoutBtn" type="button">退出登录</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- 星尘工坊 · 藏家头衔成就 · 签语手札 三合一典藏馆弹窗 -->
+  <div class="binder-modal ach-modal" id="achModal" role="dialog" aria-modal="true" aria-labelledby="achModalTitle" hidden>
+    <div class="binder-backdrop" id="achModalBackdrop"></div>
+    <section class="binder-sheet ach-sheet">
+      <header class="binder-head">
+        <div>
+          <p class="binder-sub" id="achModalSub">重复卡凝结星尘 · 晋升五阶藏家头衔 · 珍藏每日吉签手札</p>
+          <h2 class="binder-title art-foil-heading" id="achModalTitle">SANCTUARY · 星尘工坊与藏家手札</h2>
+        </div>
+        <div class="binder-actions">
+          <button class="binder-reset" id="openGiftLetterBtn" type="button">赠礼纪念信笺</button>
+          <button class="binder-close" id="closeAchModalBtn" type="button" aria-label="关闭工坊窗口">关闭</button>
+        </div>
+      </header>
+
+      <div class="sanctuary-tabs" id="sanctuaryTabs" role="tablist">
+        <button type="button" class="pack-ip-tab active" data-stab="workshop">星尘工坊</button>
+        <button type="button" class="pack-ip-tab" data-stab="milestones">头衔与成就</button>
+        <button type="button" class="pack-ip-tab" data-stab="fortunes">签语手札</button>
+      </div>
+
+      <div class="sanctuary-pane" id="paneWorkshop"></div>
+      <div class="sanctuary-pane" id="paneMilestones" hidden></div>
+      <div class="sanctuary-pane" id="paneFortunes" hidden></div>
+
+      <div class="dev-debug-bar" id="devDebugBar" hidden>
+        <span>开发调试（正式构建自动隐藏）：</span>
+        <button type="button" class="gallery-seg-btn" id="devSimNfcBtn">模拟每日 NFC 碰一碰</button>
+        <button type="button" class="gallery-seg-btn" id="devAddTicketsBtn">补给 +3 包</button>
+        <button type="button" class="gallery-seg-btn" id="devAddDustBtn">星尘 +150</button>
+        <button type="button" class="gallery-seg-btn" id="devForceGodBtn">装填欧皇包</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- NFC 实体玩具每日首次触碰随机奖励弹窗 -->
+  <div class="binder-modal nfc-modal" id="nfcModal" role="dialog" aria-modal="true" aria-labelledby="nfcModalTitle" hidden>
+    <div class="binder-backdrop" id="nfcModalBackdrop"></div>
+    <section class="binder-sheet nfc-sheet">
+      <span class="nfc-kicker">NFC TOY RESONANCE · 实体玩具每日共鸣</span>
+      <h2 class="binder-title art-foil-heading" id="nfcModalTitle">今日触碰好运降临</h2>
+      <div class="nfc-reward-box">
+        <div class="nfc-reward-icon" id="nfcRewardIcon" aria-hidden="true"></div>
+        <span class="nfc-reward-title" id="nfcRewardTitle">幸运加持</span>
+        <p class="nfc-reward-desc" id="nfcRewardDesc">下一包稀有卡概率大幅提升</p>
+      </div>
+      <button class="dock-btn primary nfc-claim-btn" id="closeNfcModalBtn" type="button">开心收下</button>
+    </section>
+  </div>
+
+  <!-- 专属赠礼纪念信笺弹窗 -->
+  <div class="binder-modal letter-modal" id="giftLetterModal" role="dialog" aria-modal="true" aria-labelledby="giftLetterTitle" hidden>
+    <div class="binder-backdrop" id="giftLetterBackdrop"></div>
+    <section class="binder-sheet letter-sheet">
+      <span class="letter-kicker" id="giftLetterKicker">GIFT KEEPSAKE · 专属赠礼手札</span>
+      <h2 class="binder-title art-foil-heading" id="giftLetterTitle">致打开这份礼物的你</h2>
+      <div class="letter-body" id="giftLetterBody"></div>
+      <p class="letter-sign" id="giftLetterSign">—— 祝天天开心 · 好运常伴</p>
+      <button class="dock-btn primary nfc-claim-btn" id="closeGiftLetterBtn" type="button">珍藏收好</button>
+    </section>
+  </div>
+
+  <p class="sr-only" id="liveStatus" aria-live="polite"></p>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
