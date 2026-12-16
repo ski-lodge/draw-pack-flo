@@ -3270,3 +3270,673 @@ html[data-studio-light="day"] .companion-copy small {
     padding: 10px 14px 0;
   }
 }
+
+
+/* =========================================================================
+ * 抽奖结果页高稀有度区分结算条（Pack Result Strip）
+ * ========================================================================= */
+.pack-result-strip {
+  pointer-events: auto;
+  width: min(920px, calc(100vw - 24px));
+  margin-bottom: 6px;
+  padding: 10px 14px;
+  border-radius: 18px;
+  background: rgba(10, 16, 14, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 0.35s ease, box-shadow 0.35s ease;
+}
+
+[data-studio-light="day"] .pack-result-strip {
+  background: rgba(255, 255, 255, 0.86);
+  border-color: rgba(15, 25, 20, 0.14);
+  box-shadow: 0 10px 28px rgba(15, 25, 20, 0.12);
+}
+
+.pack-result-strip[data-top-tier="ultra"] {
+  border-color: rgba(255, 198, 58, 0.58);
+  box-shadow: 0 14px 40px rgba(255, 186, 42, 0.22);
+}
+
+.pack-result-strip[data-top-tier="secret"] {
+  border-color: rgba(255, 102, 220, 0.65);
+  box-shadow: 0 14px 44px rgba(255, 102, 220, 0.25), 0 0 24px rgba(88, 224, 255, 0.18);
+}
+
+.pack-result-strip[data-top-tier="live"],
+.pack-result-strip[data-top-tier="god"] {
+  border-color: rgba(0, 245, 212, 0.72);
+  box-shadow: 0 14px 48px rgba(0, 245, 212, 0.26), 0 0 28px rgba(255, 102, 220, 0.22);
+}
+
+.result-strip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.result-headline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: rgba(244, 248, 246, 0.92);
+}
+
+[data-studio-light="day"] .result-headline {
+  color: #16201b;
+}
+
+.result-tier-pill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.result-tier-pill.tier-live,
+.result-tier-pill.tier-god {
+  background: linear-gradient(110deg, #00f5d4, #a78bfa, #ff66dc);
+  color: #091014;
+}
+
+.result-tier-pill.tier-secret {
+  background: linear-gradient(110deg, #ffd878, #ff66dc, #62e6ff);
+  color: #160918;
+}
+
+.result-tier-pill.tier-ultra {
+  background: linear-gradient(110deg, #fff1b3, #ffbe2e);
+  color: #2c1900;
+}
+
+.result-tier-pill.tier-holo {
+  background: linear-gradient(110deg, #8df4ff, #4c9dff);
+  color: #061826;
+}
+
+.result-tier-pill.tier-rare {
+  background: rgba(155, 140, 255, 0.24);
+  color: #d6ceff;
+  border: 1px solid rgba(155, 140, 255, 0.45);
+}
+
+.result-tier-pill.tier-common {
+  background: rgba(180, 195, 220, 0.16);
+  color: #c8d3e6;
+}
+
+.result-share-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 212, 92, 0.5);
+  background: linear-gradient(135deg, rgba(255, 206, 78, 0.22), rgba(0, 245, 212, 0.16));
+  color: #ffe8a3;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.16s ease, filter 0.16s ease;
+}
+
+[data-studio-light="day"] .result-share-btn {
+  color: #5b3c00;
+  border-color: rgba(186, 130, 12, 0.45);
+}
+
+.result-share-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.12);
+}
+
+.result-chip-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+}
+
+@media (max-width: 640px) {
+  .result-chip-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.result-chip {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 11px;
+  text-align: left;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  color: rgba(235, 242, 240, 0.88);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  overflow: hidden;
+}
+
+[data-studio-light="day"] .result-chip {
+  background: rgba(16, 26, 22, 0.04);
+  border-color: rgba(16, 26, 22, 0.11);
+  color: #1b2420;
+}
+
+.result-chip:hover {
+  transform: translateY(-2px);
+}
+
+.result-chip.r-common {
+  opacity: 0.78;
+}
+
+.result-chip.r-rare {
+  border-color: rgba(155, 140, 255, 0.38);
+  background: rgba(124, 107, 255, 0.10);
+}
+
+.result-chip.r-holo {
+  border-color: rgba(58, 216, 255, 0.52);
+  background: linear-gradient(135deg, rgba(58, 216, 255, 0.14), rgba(110, 134, 255, 0.12));
+  box-shadow: 0 0 12px rgba(58, 216, 255, 0.14);
+}
+
+.result-chip.r-ultra {
+  border-color: rgba(255, 198, 58, 0.78);
+  background: linear-gradient(135deg, rgba(255, 206, 78, 0.24), rgba(255, 152, 24, 0.12));
+  box-shadow: 0 0 18px rgba(255, 194, 48, 0.28);
+}
+
+.result-chip.r-secret {
+  border-color: rgba(255, 102, 220, 0.84);
+  background: linear-gradient(135deg, rgba(255, 102, 220, 0.24), rgba(88, 224, 255, 0.18));
+  box-shadow: 0 0 22px rgba(255, 102, 220, 0.34);
+}
+
+.result-chip.r-live {
+  border-color: rgba(0, 245, 212, 0.92);
+  background: linear-gradient(135deg, rgba(0, 245, 212, 0.26), rgba(167, 139, 250, 0.22), rgba(255, 102, 220, 0.22));
+  box-shadow: 0 0 24px rgba(0, 245, 212, 0.42);
+}
+
+.result-chip-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.result-chip-rarity {
+  text-transform: uppercase;
+}
+
+.result-chip.r-ultra .result-chip-rarity { color: #ffd45e; }
+.result-chip.r-secret .result-chip-rarity { color: #ff8de6; }
+.result-chip.r-live .result-chip-rarity { color: #3dffe5; }
+.result-chip.r-holo .result-chip-rarity { color: #6de2ff; }
+.result-chip.r-rare .result-chip-rarity { color: #b7abff; }
+
+[data-studio-light="day"] .result-chip.r-ultra .result-chip-rarity { color: #9c6200; }
+[data-studio-light="day"] .result-chip.r-secret .result-chip-rarity { color: #a81c8a; }
+[data-studio-light="day"] .result-chip.r-live .result-chip-rarity { color: #007d6d; }
+[data-studio-light="day"] .result-chip.r-holo .result-chip-rarity { color: #006d91; }
+
+.result-chip-name {
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.result-chip-sub {
+  font-size: 10px;
+  opacity: 0.78;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.result-foil-tag {
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+/* =========================================================================
+ * 隐藏探索式成就池（未解锁不可见 + 4 阶勋章等级）
+ * ========================================================================= */
+.ach-discovery-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(50, 173, 98, 0.12), rgba(0, 245, 212, 0.06));
+  border: 1px solid rgba(50, 173, 98, 0.28);
+  margin-bottom: 12px;
+}
+
+.ach-discovery-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ach-discovery-title {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.ach-discovery-note {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.78;
+  line-height: 1.5;
+}
+
+.ach-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.ach-filter-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ach-filter-pill.active {
+  background: rgba(50, 173, 98, 0.24);
+  border-color: rgba(50, 173, 98, 0.65);
+  color: #a9f5c8;
+}
+
+[data-studio-light="day"] .ach-filter-pill {
+  border-color: rgba(15, 25, 20, 0.15);
+  background: rgba(15, 25, 20, 0.04);
+}
+
+[data-studio-light="day"] .ach-filter-pill.active {
+  color: #0e592d;
+}
+
+.ach-mystery-empty {
+  padding: 28px 20px;
+  text-align: center;
+  border-radius: 16px;
+  border: 1px dashed rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 13px;
+  line-height: 1.7;
+  opacity: 0.85;
+}
+
+.ach-tier-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  margin-right: 5px;
+}
+
+.ach-item.tier-bronze { border-color: rgba(216, 166, 120, 0.36); }
+.ach-item.tier-bronze .ach-tier-badge { background: rgba(216, 166, 120, 0.22); color: #f0c9a2; }
+
+.ach-item.tier-silver { border-color: rgba(183, 212, 242, 0.44); }
+.ach-item.tier-silver .ach-tier-badge { background: rgba(183, 212, 242, 0.22); color: #dceeff; }
+
+.ach-item.tier-gold {
+  border-color: rgba(255, 209, 92, 0.56);
+  background: linear-gradient(135deg, rgba(255, 209, 92, 0.10), rgba(255, 255, 255, 0.03));
+}
+.ach-item.tier-gold .ach-tier-badge { background: rgba(255, 209, 92, 0.26); color: #ffe38f; }
+
+.ach-item.tier-aurora {
+  border-color: rgba(0, 245, 212, 0.68);
+  background: linear-gradient(135deg, rgba(0, 245, 212, 0.14), rgba(255, 102, 220, 0.10));
+}
+.ach-item.tier-aurora .ach-tier-badge {
+  background: linear-gradient(110deg, #00f5d4, #ff66dc);
+  color: #081214;
+}
+
+/* =========================================================================
+ * 好运分享系统面板（每周一次分享 + 48 小时使用冷却信箱）
+ * ========================================================================= */
+.share-layout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 14px;
+}
+
+.share-panel-card {
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+[data-studio-light="day"] .share-panel-card {
+  background: rgba(16, 26, 22, 0.035);
+  border-color: rgba(16, 26, 22, 0.12);
+}
+
+.share-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.share-panel-title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.share-quota-badge {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(50, 173, 98, 0.22);
+  color: #9bf2be;
+  border: 1px solid rgba(50, 173, 98, 0.45);
+}
+
+.share-quota-badge.used {
+  background: rgba(255, 190, 46, 0.18);
+  color: #ffd97d;
+  border-color: rgba(255, 190, 46, 0.42);
+}
+
+[data-studio-light="day"] .share-quota-badge {
+  color: #0f5f30;
+}
+
+[data-studio-light="day"] .share-quota-badge.used {
+  color: #8a5600;
+}
+
+.share-desc {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.78;
+  line-height: 1.55;
+}
+
+.share-select,
+.share-input {
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(8, 13, 12, 0.65);
+  color: inherit;
+  font-size: 12.5px;
+  font-family: inherit;
+}
+
+[data-studio-light="day"] .share-select,
+[data-studio-light="day"] .share-input {
+  background: #ffffff;
+  border-color: rgba(15, 25, 20, 0.18);
+  color: #16201b;
+}
+
+.share-code-box {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(0, 245, 212, 0.08);
+  border: 1px solid rgba(0, 245, 212, 0.34);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.share-code-text {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  word-break: break-all;
+  opacity: 0.9;
+  user-select: all;
+}
+
+.share-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.share-redeem-row {
+  display: flex;
+  gap: 8px;
+}
+
+.share-inbox-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.share-gift-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.share-gift-thumb {
+  width: 44px;
+  height: 62px;
+  object-fit: cover;
+  border-radius: 7px;
+  flex-shrink: 0;
+}
+
+.share-gift-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.share-gift-title {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.share-gift-meta {
+  font-size: 11px;
+  opacity: 0.76;
+}
+
+.share-gift-note {
+  font-size: 11.5px;
+  color: #ffe299;
+  opacity: 0.92;
+}
+
+[data-studio-light="day"] .share-gift-note {
+  color: #825300;
+}
+
+/* ---------------- 成就分栏（可见累计里程碑 + 星尘占卜隐藏线索 + 已发现隐藏池） ---------------- */
+.ach-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 14px 0 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.ach-section-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #f4ebd8;
+  letter-spacing: 0.04em;
+}
+.ach-section-sub {
+  font-size: 11px;
+  color: rgba(226, 232, 244, 0.62);
+}
+.ach-oracle-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(167, 139, 250, 0.14), rgba(0, 245, 212, 0.08));
+  border: 1px solid rgba(167, 139, 250, 0.34);
+  flex-wrap: wrap;
+}
+.ach-oracle-copy {
+  font-size: 12px;
+  color: rgba(238, 242, 255, 0.88);
+  line-height: 1.45;
+  flex: 1 1 210px;
+}
+.ach-clue-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.ach-clue-card {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(22, 18, 42, 0.72);
+  border: 1px dashed rgba(180, 152, 255, 0.42);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.ach-clue-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: #d6c4ff;
+}
+.ach-clue-text {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: rgba(242, 236, 255, 0.88);
+  font-style: italic;
+}
+.ach-item.visible-locked {
+  opacity: 0.92;
+  background: rgba(16, 20, 32, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.ach-visible-prog-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: rgba(224, 230, 244, 0.72);
+  margin-top: 4px;
+}
+.share-buff-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 8px;
+  margin: 8px 0 10px;
+}
+.share-buff-chip {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 11px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(16, 22, 34, 0.78);
+  color: #eef3ff;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.15s ease;
+}
+.share-buff-chip:hover {
+  border-color: rgba(255, 212, 84, 0.55);
+  transform: translateY(-1px);
+}
+.share-buff-chip.active {
+  border-color: #ffd454;
+  background: linear-gradient(135deg, rgba(255, 212, 84, 0.18), rgba(0, 245, 212, 0.08));
+  box-shadow: 0 0 0 1px rgba(255, 212, 84, 0.32);
+}
+.share-buff-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 212, 84, 0.14);
+  color: #ffd454;
+  flex-shrink: 0;
+}
+.share-buff-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.share-buff-meta strong {
+  font-size: 12.5px;
+  color: #fff6df;
+}
+.share-buff-meta span {
+  font-size: 11px;
+  color: rgba(220, 228, 244, 0.72);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

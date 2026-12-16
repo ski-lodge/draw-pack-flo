@@ -18,6 +18,8 @@ import { Application, Container } from 'pixi.js';
 import { PEEK_RARITY_NAMES, RARITY_META } from './cards-config.js';
 import {
   ACHIEVEMENTS,
+  ACHIEVEMENT_TIERS,
+  getAchievementHint,
   BUFF_META,
   COLLECTOR_RANKS,
   CRAFT_CODEX,
@@ -48,12 +50,16 @@ import { generatePackRoll, getPackTopRarity } from './gacha.js';
 import { getPackState, loadLocalProfile } from './game/profile.js';
 import {
   consumeRegretAndRollback,
+  divineHiddenAchievementClue,
+  getTodayObtainedBuffs,
+  recordDailyBuffObtained,
   createPrePullSnapshot,
   detectAndConsumeNfcUrl,
   exchangeStardustItem,
   formatRewardText,
   getCollectorRankInfo,
   getCompanionGreeting,
+  recordActivityStat,
   redeemSelectorForCard,
   settleDailyAndNfc,
   settlePackBurst,
@@ -62,8 +68,18 @@ import {
   toggleWishCard,
   unlockCardInProfile,
 } from './game/engine.js';
+import {
+  BUFF_DESC_MAP,
+  createWeeklyLuckyShare,
+  detectAndConsumeLuckyShareUrl,
+  encodeLuckyShareCode,
+  getRedeemCooldownMs,
+  getWeeklyShareStatus,
+  receiveLuckyShareToInbox,
+  redeemInboxLuckyCard,
+} from './game/lucky-share.js';
 import { createCloudSyncController } from './game/cloud-sync.js';
-import { todayKey } from './game/date-utils.js';
+import { detectFestivalToday, formatDurationCn, todayKey } from './game/date-utils.js';
 import { loadImage, prefetchIdleThumbs, preloadPackAssets } from './textures.js';
 import { FoilPackRenderer, PACK_ASPECT, StageBackdropRenderer } from './render/stage-pack.js';
 import { LightJetRenderer } from './render/light-jet.js';
@@ -181,12 +197,20 @@ const openGiftLetterBtn = $('#openGiftLetterBtn');
 const sanctuaryTabs = $('#sanctuaryTabs');
 const paneWorkshop = $('#paneWorkshop');
 const paneMilestones = $('#paneMilestones');
+const paneShare = $('#paneShare');
 const paneFortunes = $('#paneFortunes');
+const tabShareBtn = $('#tabShareBtn');
+const packResultStrip = $('#packResultStrip');
+const galleryShareBtn = $('#galleryShareBtn');
+const galleryFlipBtnEl = $('#galleryFlipBtn');
 const devDebugBar = $('#devDebugBar');
 const devSimNfcBtn = $('#devSimNfcBtn');
 const devAddTicketsBtn = $('#devAddTicketsBtn');
 const devAddDustBtn = $('#devAddDustBtn');
 const devForceGodBtn = $('#devForceGodBtn');
+const devSimShareBtn = $('#devSimShareBtn');
+const devResetShareBtn = $('#devResetShareBtn');
+const devSimFestBtn = $('#devSimFestBtn');
 
 const nfcModal = $('#nfcModal');
 const nfcModalBackdrop = $('#nfcModalBackdrop');
@@ -241,10 +265,19 @@ function applyStudioLight(mode, instant = false) {
 themeModeBtn.addEventListener('click', () => {
   sound.call('click');
   applyStudioLight(currentStudioLight === 'dark' ? 'day' : 'dark', false);
+  const achs = recordActivityStat(profile, 'themeSwitches', 1);
+  if (achs.length > 0) {
+    persistProfile();
+    updateHud();
+    announceNewAchievements(achs);
+  }
 });
 
 /* ---------- 玩家存档、云同步与当前卡包状态 ---------- */
 const nfcEntryInfo = detectAndConsumeNfcUrl();
+const luckyShareEntryCode = detectAndConsumeLuckyShareUrl();
+let activeAchCategory = 'all';
+let shareDraftTarget = null; // { packId, cardId, foilKey }
 let profile = loadLocalProfile(null);
 let activePack = getPackById(nfcEntryInfo.packParam || profile.activePackId);
 let activeIp = getIpForPack(activePack.id);
@@ -511,12 +544,14 @@ fortuneCloseBtn.addEventListener('click', () => {
 function announceNewAchievements(unlockedList) {
   if (!unlockedList || !unlockedList.length) return;
   const first = unlockedList[0];
+  const tierMeta = ACHIEVEMENT_TIERS[first.tier] || ACHIEVEMENT_TIERS.bronze;
   const rewardStr = formatRewardText(first.reward);
-  const moreStr = unlockedList.length > 1 ? ` 等 ${unlockedList.length} 项成就` : '';
+  const moreStr = unlockedList.length > 1 ? ` 等 ${unlockedList.length} 项隐藏成就` : '';
+  const bannerTier = first.tier === 'aurora' ? 'live' : first.tier === 'gold' ? 'secret' : 'ultra';
   showPullBanner(
-    'ACHIEVEMENT UNLOCKED · 里程碑达成',
-    `达成成就【${first.title}】${moreStr}${rewardStr ? ' · 奖励 ' + rewardStr : ''}`,
-    { durationMs: 3600, tier: 'ultra' }
+    `HIDDEN ACHIEVEMENT · 解锁${tierMeta.label}隐藏成就`,
+    `【${first.title}】${moreStr} — ${first.desc}${rewardStr ? ' · 奖励 ' + rewardStr : ''}`,
+    { durationMs: 4200, tier: bannerTier }
   );
 }
 
@@ -803,6 +838,13 @@ function shakePackPeek() {
     });
   }
 
+  const shakeAchs = recordActivityStat(profile, 'shakeCount', 1);
+  if (shakeAchs.length > 0) {
+    persistProfile();
+    updateHud();
+    announceNewAchievements(shakeAchs);
+  }
+
   const label = topRarity === 'live' ? PEEK_RARITY_NAMES.live : isGodPack ? '欧皇全闪气息' : PEEK_RARITY_NAMES[topRarity];
   gestureHint.textContent = `验包感应：封口透出【${label}】· 拖动顶部撕开`;
   gestureHint.classList.remove('hidden');
@@ -940,8 +982,121 @@ function flipCard(cardObj, { silentBanner = false } = {}) {
     }, 620);
   }
 
+  cardObj.lastPullMeta = { isNew, stardustGain, wishFulfilled };
+  renderPackResultStrip();
   updateDockButtons();
 }
+
+function renderPackResultStrip() {
+  if (!packResultStrip) return;
+  if (stageState !== 'spread' || !cards.length) {
+    packResultStrip.hidden = true;
+    return;
+  }
+  const revealedCards = cards.filter((c) => c.revealed);
+  if (!revealedCards.length) {
+    packResultStrip.hidden = true;
+    return;
+  }
+
+  const allRevealed = revealedCards.length === cards.length;
+  let topCard = revealedCards[0];
+  for (const c of revealedCards) {
+    if ((RARITY_META[c.def.rarity]?.rank || 1) > (RARITY_META[topCard.def.rarity]?.rank || 1)) {
+      topCard = c;
+    }
+  }
+  const topRar = topCard.def.rarity;
+  const isGod = Boolean(currentPackRoll?.isGodPack);
+  const topTierKey = isGod ? 'god' : topRar;
+  packResultStrip.dataset.topTier = topTierKey;
+
+  const headlineMap = {
+    god: '✦ 欧皇全闪包降临 · 五张全高罕',
+    live: '✦ 极光实况神迹出货 · TIER VI LIVE',
+    secret: '✦ 秘藏全幅精装降临 · TIER V SECRET',
+    ultra: '★ 皇家鎏金超稀有出货 · TIER IV ULTRA',
+    holo: '◆ 全息棱镜闪卡出货 · TIER III HOLO',
+    rare: '◇ 星轨微光稀有收获 · TIER II RARE',
+    common: '本包旅途典藏收获',
+  };
+
+  const ordered = [...cards].sort((a, b) => a.slot - b.slot);
+  const chipsHtml = ordered
+    .map((c) => {
+      if (!c.revealed) {
+        const rk = RARITY_META[c.def.rarity]?.rank || 1;
+        const hint = rk >= 4 ? '高罕悬念 · 待翻开' : '点击翻开';
+        return `<button type="button" class="result-chip r-hidden" data-result-slot="${c.slot}">
+          <span class="result-chip-top"><span class="result-chip-rarity">???</span></span>
+          <span class="result-chip-name">${hint}</span>
+          <span class="result-chip-sub">点击舞台卡牌翻开</span>
+        </button>`;
+      }
+      const meta = c.lastPullMeta || {};
+      const statusTxt = meta.wishFulfilled
+        ? '★ 心愿达成'
+        : meta.isNew
+          ? 'NEW 新收录'
+          : meta.stardustGain > 0
+            ? `+${meta.stardustGain} 星尘`
+            : '已收录';
+      const foilBadge = c.foilVariant ? `<span class="result-foil-tag">${c.foilVariant.label}</span>` : '';
+      return `<button type="button" class="result-chip r-${c.def.rarity}" data-result-slot="${c.slot}">
+        <span class="result-chip-top">
+          <span class="result-chip-rarity">${c.def.rarityLabel}</span>
+          ${foilBadge}
+        </span>
+        <span class="result-chip-name">${c.def.name}</span>
+        <span class="result-chip-sub">${statusTxt}</span>
+      </button>`;
+    })
+    .join('');
+
+  const shareQuota = getWeeklyShareStatus(profile);
+  const shareLabel = shareQuota.canShare ? '分享今日好运 Buff' : '查看好运分享';
+
+  packResultStrip.innerHTML = `
+    <div class="result-strip-head">
+      <div class="result-headline">
+        <span class="result-tier-pill tier-${topTierKey}">${isGod ? 'GOD PACK' : topCard.def.rarityLabel}</span>
+        <span>${headlineMap[topTierKey] || '本包拆卡结算'}${allRevealed ? '' : `（已翻 ${revealedCards.length}/${cards.length}）`}</span>
+      </div>
+      <button type="button" class="result-share-btn" data-share-top="${topCard.def.id}" data-share-foil="${topCard.foilVariant?.key || ''}">
+        ${UI_ICONS.share}
+        <span>${shareLabel}</span>
+      </button>
+    </div>
+    <div class="result-chip-row">${chipsHtml}</div>
+  `;
+  packResultStrip.hidden = false;
+}
+
+packResultStrip?.addEventListener('click', (e) => {
+  const shareBtn = e.target.closest('[data-share-top]');
+  if (shareBtn) {
+    e.stopPropagation();
+    shareDraftTarget = {
+      packId: activePack.id,
+      cardId: shareBtn.dataset.shareTop,
+      foilKey: shareBtn.dataset.shareFoil || '',
+    };
+    openAchModal('share');
+    return;
+  }
+  const chip = e.target.closest('[data-result-slot]');
+  if (!chip) return;
+  e.stopPropagation();
+  const slotNum = Number(chip.dataset.resultSlot);
+  const target = cards.find((c) => c.slot === slotNum);
+  if (!target) return;
+  if (!target.revealed) {
+    flipCard(target);
+  } else {
+    sound.call('click');
+    zoomedCard = zoomedCard === target ? null : target;
+  }
+});
 
 function scheduleCardAutoFlipIfCommon(c) {
   if (c.autoFlipScheduled) return;
@@ -961,6 +1116,7 @@ function clearStageCards() {
   cardsContainer.removeChildren();
   zoomedCard = null;
   kbFocusedSlot = -1;
+  if (packResultStrip) packResultStrip.hidden = true;
 }
 
 function placeCardsBehindPackFront() {
@@ -1733,11 +1889,16 @@ authLogoutBtn.addEventListener('click', async () => {
 
 /* ---------- 星尘工坊 · 头衔与成就 · 签语手札 三合一典藏馆 + 赠礼信笺 + NFC 弹窗 ---------- */
 function renderAchModal() {
+  const inboxCount = (profile.share?.inbox || []).length;
+  if (tabShareBtn) {
+    tabShareBtn.textContent = inboxCount > 0 ? `好运分享 (${inboxCount})` : '好运分享';
+  }
   sanctuaryTabs.querySelectorAll('[data-stab]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.stab === activeSanctuaryTab);
   });
   paneWorkshop.hidden = activeSanctuaryTab !== 'workshop';
   paneMilestones.hidden = activeSanctuaryTab !== 'milestones';
+  if (paneShare) paneShare.hidden = activeSanctuaryTab !== 'share';
   paneFortunes.hidden = activeSanctuaryTab !== 'fortunes';
 
   // 1. 星尘工坊
@@ -1777,7 +1938,7 @@ function renderAchModal() {
     <div class="workshop-grid">${shopCardsHtml}</div>
   `;
 
-  // 2. 五阶藏家头衔与 18 项里程碑成就
+  // 2. 五阶藏家头衔与 60 项隐藏探索式成就池（未解锁成就完全隐藏，达成后惊喜收录）
   const rankInfo = getCollectorRankInfo(profile);
   const ladderHtml = COLLECTOR_RANKS.map(
     (rk) => `<span class="rank-step-pill${rankInfo.current.level >= rk.level ? ' reached' : ''}">
@@ -1786,24 +1947,134 @@ function renderAchModal() {
     </span>`
   ).join('');
 
-  const achCardsHtml = ACHIEVEMENTS.map((ach) => {
-    const done = Boolean(profile.achievements[ach.id]);
-    const cur = Math.min(ach.goal, Number(profile.stats[ach.stat]) || 0);
-    const pct = Math.round((cur / ach.goal) * 100);
-    const rewardLabel = formatRewardText(ach.reward);
+  const unlockedAchs = ACHIEVEMENTS.filter((ach) => Boolean(profile.achievements[ach.id]))
+    .sort((a, b) => (Number(profile.achievements[b.id]) || 0) - (Number(profile.achievements[a.id]) || 0));
+  const unlockedPct = Math.round((unlockedAchs.length / Math.max(1, ACHIEVEMENTS.length)) * 100);
+  const unlockedGroups = ['全部', ...new Set(unlockedAchs.map((a) => a.group))];
+  if (!unlockedGroups.includes(activeAchCategory)) activeAchCategory = '全部';
 
-    return `<div class="ach-item${done ? ' done' : ''}">
-      <div class="ach-item-top">
-        <span class="ach-item-title"><i class="ach-item-group">${ach.group}</i>${ach.title}</span>
-        <span class="ach-item-reward">${done ? '已达成' : rewardLabel}</span>
+  const filteredAchs = activeAchCategory === '全部'
+    ? unlockedAchs
+    : unlockedAchs.filter((a) => a.group === activeAchCategory);
+
+  const filterPillsHtml = unlockedAchs.length > 0
+    ? `<div class="ach-filter-row">${unlockedGroups
+        .map(
+          (g) => `<button type="button" class="ach-filter-pill${g === activeAchCategory ? ' active' : ''}" data-ach-cat="${g}">${g}</button>`
+        )
+        .join('')}</div>`
+    : '';
+
+  const visibleAchs = ACHIEVEMENTS.filter((a) => Boolean(a.visible));
+  const hiddenAchs = ACHIEVEMENTS.filter((a) => !a.visible);
+  const unlockedVisibleCount = visibleAchs.filter((a) => Boolean(profile.achievements[a.id])).length;
+  const unlockedHiddenAchs = hiddenAchs
+    .filter((a) => Boolean(profile.achievements[a.id]))
+    .sort((a, b) => (Number(profile.achievements[b.id]) || 0) - (Number(profile.achievements[a.id]) || 0));
+
+  const hiddenGroups = Array.from(new Set(unlockedHiddenAchs.map((a) => a.group)));
+  if (activeAchCategory !== 'all' && !hiddenGroups.includes(activeAchCategory)) {
+    activeAchCategory = 'all';
+  }
+  const filteredHiddenAchs =
+    activeAchCategory === 'all'
+      ? unlockedHiddenAchs
+      : unlockedHiddenAchs.filter((a) => a.group === activeAchCategory);
+
+  const hiddenFilterHtml = hiddenGroups.length
+    ? `<div class="ach-filter-row">
+        <button type="button" class="ach-filter-pill${activeAchCategory === 'all' ? ' active' : ''}" data-ach-cat="all">全部已发现 (${unlockedHiddenAchs.length})</button>
+        ${hiddenGroups
+          .map((g) => {
+            const cnt = unlockedHiddenAchs.filter((a) => a.group === g).length;
+            return `<button type="button" class="ach-filter-pill${activeAchCategory === g ? ' active' : ''}" data-ach-cat="${g}">${g} (${cnt})</button>`;
+          })
+          .join('')}
+      </div>`
+    : '';
+
+  const revealedHintIds = Array.isArray(profile.revealedHints) ? profile.revealedHints : [];
+  const activeClues = revealedHintIds
+    .map((id) => hiddenAchs.find((a) => a.id === id))
+    .filter((ach) => ach && !profile.achievements[ach.id]);
+  const lockedHiddenRemaining = hiddenAchs.filter(
+    (a) => !profile.achievements[a.id] && !revealedHintIds.includes(a.id)
+  ).length;
+  const isOracleFree = profile.daily?.lastOracleDate !== todayKey();
+  const oracleCost = GAME_CONFIG.oracle?.clueCost || 15;
+  const todayFest = detectFestivalToday();
+
+  const cluesHtml = activeClues.length
+    ? `<div class="ach-section-head">
+        <span class="ach-section-title">🔮 已占卜的神秘线索（${activeClues.length} 条追踪中）</span>
+        <span class="ach-section-sub">达成对应条件后自动揭晓并移入隐藏池</span>
       </div>
-      <p class="ach-item-desc">${ach.desc}${done ? `（已领：${rewardLabel}）` : ''}</p>
-      <div class="ach-prog-row">
-        <div class="ach-prog-bar"><i style="width:${pct}%"></i></div>
-        <span class="ach-prog-num">${cur} / ${ach.goal}</span>
-      </div>
-    </div>`;
-  }).join('');
+      <div class="ach-clue-list">${activeClues
+        .map((ach) => {
+          const tierMeta = ACHIEVEMENT_TIERS[ach.tier] || ACHIEVEMENT_TIERS.bronze;
+          return `<article class="ach-clue-card">
+            <div class="ach-clue-head">
+              <span><span class="ach-tier-badge">${tierMeta.label}</span> · 线索分类：<b>${ach.group}</b></span>
+              <span>未知隐藏成就</span>
+            </div>
+            <p class="ach-clue-text">“${getAchievementHint(ach)}”</p>
+          </article>`;
+        })
+        .join('')}</div>`
+    : '';
+
+  const visibleMilestoneHtml = `
+    <div class="ach-section-head">
+      <span class="ach-section-title">📌 累计里程碑（公开目标 · ${unlockedVisibleCount} / ${visibleAchs.length}）</span>
+      <span class="ach-section-sub">仅展示长期累计类目标与奖励</span>
+    </div>
+    <div class="ach-grid-inner">${visibleAchs
+      .map((ach) => {
+        const done = Boolean(profile.achievements[ach.id]);
+        const curVal = Math.min(ach.goal, Number(profile.stats[ach.stat]) || 0);
+        const pct = Math.min(100, Math.round((curVal / Math.max(1, ach.goal)) * 100));
+        const rewardLabel = formatRewardText(ach.reward);
+        const tierMeta = ACHIEVEMENT_TIERS[ach.tier] || ACHIEVEMENT_TIERS.bronze;
+        return `<div class="ach-item ${done ? 'done' : 'visible-locked'} tier-${ach.tier || 'bronze'}">
+          <div class="ach-item-top">
+            <span class="ach-item-title"><span class="ach-tier-badge">${tierMeta.label}</span><i class="ach-item-group">${ach.group}</i>${ach.title}</span>
+            <span class="ach-item-reward">${done ? '✓ 已达成' : `奖励：${rewardLabel}`}</span>
+          </div>
+          <p class="ach-item-desc">${ach.desc}</p>
+          ${
+            done
+              ? ''
+              : `<div class="ach-visible-prog-row"><span>进度 ${curVal} / ${ach.goal}</span><span>${pct}%</span></div>
+                 <div class="ach-prog-bar"><i style="width:${pct}%"></i></div>`
+          }
+        </div>`;
+      })
+      .join('')}</div>`;
+
+  const hiddenBodyHtml =
+    unlockedHiddenAchs.length === 0
+      ? `<div class="ach-mystery-empty">
+          <strong>当前尚未发现任何隐藏成就（0 / ${hiddenAchs.length}）</strong><br>
+          欧气连击、异画闪膜、传统/现代节日拆包、摇包验包、3D 展台互动、午夜/清晨奇遇与好友好运分享均藏有隐藏成就。<br>
+          点击上方「星尘占卜」即可获取一条神秘诗意线索！
+        </div>`
+      : `<div class="ach-grid-inner">${filteredHiddenAchs
+          .map((ach) => {
+            const rewardLabel = formatRewardText(ach.reward);
+            const tierMeta = ACHIEVEMENT_TIERS[ach.tier] || ACHIEVEMENT_TIERS.bronze;
+            const ts = Number(profile.achievements[ach.id]) || 0;
+            const dateStr = ts ? new Date(ts).toLocaleDateString('zh-CN') : '';
+            return `<div class="ach-item done tier-${ach.tier || 'bronze'}">
+              <div class="ach-item-top">
+                <span class="ach-item-title"><span class="ach-tier-badge">${tierMeta.label}</span><i class="ach-item-group">${ach.group}</i>${ach.title}</span>
+                <span class="ach-item-reward">${dateStr || '已发现'}</span>
+              </div>
+              <p class="ach-item-desc">${ach.desc}${rewardLabel ? ` · 奖励已领：${rewardLabel}` : ''}</p>
+            </div>`;
+          })
+          .join('')}</div>`;
+
+  const hiddenPct = Math.round((unlockedHiddenAchs.length / Math.max(1, hiddenAchs.length)) * 100);
 
   paneMilestones.innerHTML = `
     <div class="rank-hero-card">
@@ -1817,15 +2088,142 @@ function renderAchModal() {
         <div class="rank-ladder-row">${ladderHtml}</div>
       </div>
     </div>
+    <div class="ach-discovery-hero">
+      <div class="ach-discovery-head">
+        <span class="ach-discovery-title">隐藏成就探索：<b>${unlockedHiddenAchs.length}</b> / ${hiddenAchs.length}（公开累计 ${unlockedVisibleCount}/${visibleAchs.length}${todayFest ? ` · 今日节日：${todayFest.name}` : ''}）</span>
+        <span class="ach-mini-pill">隐藏发现率 <b>${hiddenPct}%</b></span>
+      </div>
+      <div class="ach-prog-bar"><i style="width:${hiddenPct}%"></i></div>
+      <div class="ach-oracle-bar">
+        <div class="ach-oracle-copy">
+          <b>星尘占卜 · 隐藏线索玩法</b>：消耗星尘（每日首次免费）窥探一条未解锁隐藏成就的神秘提示，不直接剧透标题与条件。
+        </div>
+        <button type="button" class="dock-btn primary" id="divineClueBtn" ${lockedHiddenRemaining === 0 ? 'disabled' : ''}>
+          ${lockedHiddenRemaining === 0 ? '全部线索已占卜' : isOracleFree ? '✦ 今日免费占卜线索' : `✦ ${oracleCost} 星尘占卜线索`}
+        </button>
+      </div>
+    </div>
     <div class="ach-pill-row">
       <span class="ach-mini-pill">连续签到 <b>${profile.daily.loginStreak || 1}</b> 天</span>
-      <span class="ach-mini-pill">玩具触碰 <b>${profile.stats.nfcDays || 0}</b> 天</span>
-      <span class="ach-mini-pill">高罕连出 <b>${profile.stats.highStreak || 0}</b> 天</span>
-      <span class="ach-mini-pill">心愿达成 <b>${profile.stats.wishesFulfilled || 0}</b> 次</span>
-      <span class="ach-mini-pill">小保底 <b>${profile.stats.softPityCount || 0}</b> 次 · 大保底 <b>${profile.stats.hardPityCount || 0}</b> 次</span>
+      <span class="ach-mini-pill">累计拆包 <b>${profile.stats.packsOpened || 0}</b> 包</span>
+      <span class="ach-mini-pill">异画闪膜 <b>${profile.stats.foilHits || 0}</b> 张</span>
+      <span class="ach-mini-pill">节日足迹 <b>${profile.stats.distinctFestivals || 0}</b> 个</span>
+      <span class="ach-mini-pill">好运分享 <b>${profile.stats.luckShared || 0}</b> 次</span>
     </div>
-    <div class="ach-grid-inner">${achCardsHtml}</div>
+    ${cluesHtml}
+    ${visibleMilestoneHtml}
+    <div class="ach-section-head">
+      <span class="ach-section-title">✨ 已发现的隐藏成就池（${unlockedHiddenAchs.length} / ${hiddenAchs.length}）</span>
+      <span class="ach-section-sub">未解锁的惊喜/运气/节日成就完全保密</span>
+    </div>
+    ${hiddenFilterHtml}
+    ${hiddenBodyHtml}
   `;
+
+  // 2.5 好运分享系统面板（每周 1 次分享「当天获得的 Buff」+ 48 小时冷却使用收到的 Buff）
+  if (paneShare) {
+    const weekly = getWeeklyShareStatus(profile);
+    const cooldownMs = getRedeemCooldownMs(profile);
+    const todayBuffs = getTodayObtainedBuffs(profile);
+    const uniqueTodayBuffs = [];
+    const seenBuffKeys = new Set();
+    for (const item of todayBuffs) {
+      if (!seenBuffKeys.has(item.buff)) {
+        seenBuffKeys.add(item.buff);
+        uniqueTodayBuffs.push(item);
+      }
+    }
+    const selectedBuffKey =
+      (shareDraftTarget?.buff && seenBuffKeys.has(shareDraftTarget.buff) ? shareDraftTarget.buff : null) ||
+      uniqueTodayBuffs[0]?.buff ||
+      '';
+
+    const buffChoicesHtml = uniqueTodayBuffs
+      .map((item) => {
+        const meta = BUFF_META[item.buff];
+        const active = item.buff === selectedBuffKey ? ' active' : '';
+        return `<button type="button" class="share-buff-chip${active}" data-select-buff="${item.buff}">
+          <span class="share-buff-icon">${getBuffIconSvg(meta.iconKey)}</span>
+          <span class="share-buff-meta">
+            <strong>${meta.name} ×${item.amount}</strong>
+            <span>来源：${item.source}</span>
+          </span>
+        </button>`;
+      })
+      .join('');
+
+    const lastSent = weekly.lastShared;
+    const sentBuffMeta = lastSent && BUFF_META[lastSent.buff] ? BUFF_META[lastSent.buff] : BUFF_META.luck;
+    const sentBoxHtml = !weekly.canShare && lastSent
+      ? `<div class="share-code-box">
+          <div class="share-panel-head">
+            <strong>本周已分享【${sentBuffMeta.name} ×${lastSent.amount || 1}】</strong>
+            <span class="share-quota-badge used">${weekly.resetLabel} 后刷新</span>
+          </div>
+          <div class="share-code-text">${lastSent.shareUrl || lastSent.code}</div>
+          <div class="share-btn-row">
+            <button type="button" class="dock-btn primary" data-copy-share="url">复制分享链接</button>
+            <button type="button" class="dock-btn secondary" data-copy-share="code">复制好运口令</button>
+          </div>
+        </div>`
+      : '';
+
+    const inbox = profile.share?.inbox || [];
+    const inboxHtml = !inbox.length
+      ? `<div class="ach-mystery-empty" style="padding:18px 14px;">
+          信箱暂时空空的～ 打开好友发来的好运链接，或在上方粘贴 <code>PRISM-BUFF-...</code> 口令，就能收到好友传递来的今日好运 Buff！
+        </div>`
+      : `<div class="share-inbox-list">${inbox
+          .map((g) => {
+            const bMeta = BUFF_META[g.buff] || BUFF_META.luck;
+            const bDesc = BUFF_DESC_MAP[g.buff] || BUFF_DESC_MAP.luck;
+            const btnLabel = cooldownMs > 0 ? `冷却中 (${formatDurationCn(cooldownMs)})` : '激活使用';
+            return `<article class="share-gift-card">
+              <div class="share-buff-icon" style="width:46px;height:46px;border-radius:12px;">${getBuffIconSvg(bMeta.iconKey)}</div>
+              <div class="share-gift-info">
+                <span class="share-gift-title">${bMeta.name} ×${g.amount || 1}</span>
+                <span class="share-gift-meta">来自好友「${g.senderName}」· ${bDesc}</span>
+                ${g.note ? `<span class="share-gift-note">“${g.note}”</span>` : ''}
+              </div>
+              <button type="button" class="dock-btn primary" data-redeem-token="${g.tokenId}" ${cooldownMs > 0 ? 'disabled' : ''}>${btnLabel}</button>
+            </article>`;
+          })
+          .join('')}</div>`;
+
+    paneShare.innerHTML = `
+      <div class="share-layout">
+        <section class="share-panel-card">
+          <div class="share-panel-head">
+            <h3 class="share-panel-title">${UI_ICONS.share}分享今日好运 Buff</h3>
+            <span class="share-quota-badge${weekly.canShare ? '' : ' used'}">${weekly.canShare ? '本周可分享 1 / 1' : '本周已用完'}</span>
+          </div>
+          <p class="share-desc">每周一 00:00 刷新 1 次分享额度。可将你<b>当天获得的任意 Buff</b>（每日签到祝福、NFC 玩具奖励、成就或工坊兑换）分享一份给好友（不会扣除你自己的 Buff）。</p>
+          ${
+            weekly.canShare
+              ? uniqueTodayBuffs.length > 0
+                ? `<div class="share-buff-grid">${buffChoicesHtml}</div>
+                   <input class="share-input" id="shareNoteInput" type="text" maxlength="40" placeholder="写一句给好友的欧气祝福（可选）">
+                   <button type="button" class="dock-btn primary" id="createWeeklyShareBtn" data-buff-key="${selectedBuffKey}">${UI_ICONS.gift} 分享【${BUFF_META[selectedBuffKey]?.name || '今日 Buff'}】给好友</button>`
+                : `<p class="share-desc">今日尚未获得新的 Buff，完成每日签到、NFC 碰一碰、解锁成就或在星尘工坊兑换道具后，即可在这里把今日 Buff 分享给好友！</p>`
+              : sentBoxHtml
+          }
+        </section>
+
+        <section class="share-panel-card">
+          <div class="share-panel-head">
+            <h3 class="share-panel-title">${UI_ICONS.gift}好友好运 Buff 收件箱</h3>
+            <span class="share-quota-badge${cooldownMs > 0 ? ' used' : ''}">${cooldownMs > 0 ? `冷却剩余 ${formatDurationCn(cooldownMs)}` : '48h 冷却就绪'}</span>
+          </div>
+          <p class="share-desc">粘贴好友的分享链接或 <code>PRISM-BUFF-...</code> 口令收入信箱。每 <b>48 小时</b> 仅可激活使用 1 份好友分享的好运 Buff（额外附赠 +15 星尘）。</p>
+          <div class="share-redeem-row">
+            <input class="share-input" id="receiveShareInput" type="text" placeholder="粘贴好友分享链接或 PRISM-BUFF-... 口令">
+            <button type="button" class="dock-btn secondary" id="receiveShareBtn">收入信箱</button>
+          </div>
+          ${inboxHtml}
+        </section>
+      </div>
+    `;
+  }
 
   // 3. 签语手札归档
   const history = profile.fortuneHistory || [];
@@ -1898,6 +2296,156 @@ paneWorkshop.addEventListener('click', (e) => {
     `已消耗 ${res.item.cost} 星尘兑换【${res.item.title}】`,
     { durationMs: 2800, tier: 'ultra' }
   );
+  if (res.unlockedAchievements?.length > 0) {
+    setTimeout(() => announceNewAchievements(res.unlockedAchievements), 900);
+  }
+});
+
+paneMilestones.addEventListener('click', (e) => {
+  const divineBtn = e.target.closest('#divineClueBtn');
+  if (divineBtn) {
+    const res = divineHiddenAchievementClue(profile);
+    if (!res.ok) {
+      sound.call('boing');
+      showPullBanner('STARLIGHT ORACLE', res.message, { durationMs: 2600 });
+      return;
+    }
+    sound.call('cardFlip', 'secret', 2);
+    persistProfile({ immediate: true });
+    updateHud();
+    renderAchModal();
+    showPullBanner(
+      res.free ? 'FREE ORACLE CLUE · 今日免费星尘占卜' : `ORACLE CLUE · 消耗 ${res.cost} 星尘`,
+      `神秘线索（${res.achievement.group}）：「${res.hint}」`,
+      { durationMs: 4200, tier: 'secret' }
+    );
+    if (res.unlockedAchievements?.length > 0) {
+      setTimeout(() => announceNewAchievements(res.unlockedAchievements), 1200);
+    }
+    return;
+  }
+
+  const catBtn = e.target.closest('[data-ach-cat]');
+  if (!catBtn) return;
+  sound.call('click');
+  activeAchCategory = catBtn.dataset.achCat;
+  renderAchModal();
+});
+
+paneShare?.addEventListener('click', async (e) => {
+  const selectBuffBtn = e.target.closest('[data-select-buff]');
+  if (selectBuffBtn) {
+    sound.call('click');
+    shareDraftTarget = { buff: selectBuffBtn.dataset.selectBuff };
+    renderAchModal();
+    return;
+  }
+
+  const createBtn = e.target.closest('#createWeeklyShareBtn');
+  if (createBtn) {
+    const buffKey = createBtn.dataset.buffKey;
+    const noteEl = $('#shareNoteInput');
+    const senderName = cloudSync.getUser()?.displayName || '藏家好友';
+    const res = createWeeklyLuckyShare(profile, {
+      buff: buffKey,
+      senderName,
+      note: noteEl?.value || '',
+    });
+    if (!res.ok) {
+      sound.call('boing');
+      showPullBanner('LUCKY SHARE', res.message, { durationMs: 2800 });
+      return;
+    }
+    sound.call('cardFlip', 'ultra', 2);
+    persistProfile({ immediate: true });
+    updateHud();
+    renderAchModal();
+    renderPackResultStrip();
+    const bName = BUFF_META[res.record.buff]?.name || '好运 Buff';
+    showPullBanner(
+      'LUCKY BUFF SHARED · 今日好运已打包',
+      `已生成【${bName} ×${res.record.amount}】本周分享口令，快复制发给好友吧！`,
+      { durationMs: 3200, tier: 'ultra' }
+    );
+    if (res.unlockedAchievements?.length > 0) {
+      setTimeout(() => announceNewAchievements(res.unlockedAchievements), 1000);
+    }
+    return;
+  }
+
+  const copyBtn = e.target.closest('[data-copy-share]');
+  if (copyBtn) {
+    const mode = copyBtn.dataset.copyShare;
+    const last = profile.share?.lastSharedCard;
+    if (!last) return;
+    const text = mode === 'url' ? last.shareUrl || last.code : last.code;
+    try {
+      await navigator.clipboard.writeText(text);
+      sound.call('click');
+      showPullBanner('COPIED · 已复制', mode === 'url' ? '好运 Buff 分享链接已复制！' : '好运 Buff 口令已复制！', { durationMs: 2400 });
+    } catch {
+      showPullBanner('COPY TIP', '请手动长按选中上方链接或口令复制', { durationMs: 2400 });
+    }
+    return;
+  }
+
+  const recvBtn = e.target.closest('#receiveShareBtn');
+  if (recvBtn) {
+    const inp = $('#receiveShareInput');
+    const res = receiveLuckyShareToInbox(profile, inp?.value || '');
+    if (!res.ok) {
+      sound.call('boing');
+      showPullBanner('LUCKY SHARE', res.message, { durationMs: 2800 });
+      return;
+    }
+    sound.call('click');
+    persistProfile({ immediate: true });
+    updateHud();
+    renderAchModal();
+    const bName = BUFF_META[res.item.buff]?.name || '好运 Buff';
+    showPullBanner(
+      'BUFF RECEIVED · 收到好友好运 Buff',
+      `已将好友「${res.item.senderName}」分享的【${bName} ×${res.item.amount}】收入信箱！`,
+      { durationMs: 3000, tier: 'secret' }
+    );
+    return;
+  }
+
+  const redeemBtn = e.target.closest('[data-redeem-token]');
+  if (redeemBtn) {
+    const res = redeemInboxLuckyCard(profile, redeemBtn.dataset.redeemToken);
+    if (!res.ok) {
+      sound.call('boing');
+      showPullBanner('48H COOLDOWN', res.message, { durationMs: 2800 });
+      return;
+    }
+    sound.call('cardFlip', 'secret', 2);
+    persistProfile({ immediate: true });
+    updateHud();
+    renderAchModal();
+    showPullBanner(
+      'LUCKY BUFF ACTIVATED · 好友好运已生效',
+      `成功激活【${res.buffMeta.name} ×${res.amount}】· 附赠星尘 +${res.bonusStardust}`,
+      { durationMs: 3600, tier: 'secret' }
+    );
+    if (res.unlockedAchievements?.length > 0) {
+      setTimeout(() => announceNewAchievements(res.unlockedAchievements), 1100);
+    }
+  }
+});
+
+galleryShareBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  openAchModal('share');
+});
+
+galleryFlipBtnEl?.addEventListener('click', () => {
+  const achs = recordActivityStat(profile, 'galleryFlips', 1);
+  if (achs.length > 0) {
+    persistProfile();
+    updateHud();
+    announceNewAchievements(achs);
+  }
 });
 closeAchModalBtn.addEventListener('click', () => {
   sound.call('click');
@@ -1993,6 +2541,52 @@ if (GAME_CONFIG.debugTools) {
       playGodArmEffect();
     }
     updateHud();
+  });
+  devSimShareBtn?.addEventListener('click', () => {
+    sound.call('click');
+    const pool = ['luck', 'regret', 'selector', 'god'];
+    const pickBuff = pool[Math.floor(Math.random() * pool.length)];
+    const mockCode = encodeLuckyShareCode({
+      tokenId: `BUFF${Date.now().toString(36).slice(-5).toUpperCase()}`,
+      buff: pickBuff,
+      amount: 1,
+      source: '好友每日开运祝福',
+      senderName: '测试好友·芙莉莲',
+      note: `把今天领到的【${BUFF_META[pickBuff].name}】分你一份，48 小时冷却就绪即可激活！`,
+      createdAt: Date.now(),
+    });
+    receiveLuckyShareToInbox(profile, mockCode);
+    persistProfile();
+    updateHud();
+    activeSanctuaryTab = 'share';
+    renderAchModal();
+  });
+  devSimFestBtn?.addEventListener('click', () => {
+    sound.call('click');
+    const fests = [
+      { key: 'spring_festival', category: 'spring', name: '春节（模拟）' },
+      { key: 'valentine', category: 'love', name: '情人节（模拟）' },
+      { key: 'mid_autumn', category: 'moon', name: '中秋节（模拟）' },
+      { key: 'christmas', category: 'winter', name: '圣诞节（模拟）' },
+    ];
+    const curKey = window.__PRISM_DEBUG_FESTIVAL?.key;
+    const nextIdx = (fests.findIndex((f) => f.key === curKey) + 1) % fests.length;
+    window.__PRISM_DEBUG_FESTIVAL = fests[nextIdx];
+    renderAchModal();
+    showPullBanner(
+      'DEV FESTIVAL MODE · 节日模拟已开启',
+      `当前模拟节日：${fests[nextIdx].name} · 现在去拆一包即可触发节日隐藏成就！`,
+      { durationMs: 3200, tier: 'ultra' }
+    );
+  });
+  devResetShareBtn?.addEventListener('click', () => {
+    sound.call('click');
+    profile.share.lastSharedWeek = null;
+    profile.share.lastRedeemedAt = 0;
+    persistProfile();
+    updateHud();
+    renderAchModal();
+    showPullBanner('DEV RESET', '已重置本周分享额度与 48 小时领取冷却', { durationMs: 2200 });
   });
 }
 
@@ -2792,10 +3386,14 @@ function tick() {
         const tiltSign = c.revealed ? 1 : -1;
         const hoverPersp = PERSPECTIVE / Math.max(200, PERSPECTIVE - (f.z + 115));
         const maxHoverX = Math.max(0, (vw * 0.5 - 12) / hoverPersp - baseCardWidth * f.s * 0.52);
+        const revRank = c.revealed ? (RARITY_META[c.def.rarity]?.rank || 1) : 1;
+        const rarityLiftY = revRank >= 6 ? -24 : revRank >= 5 ? -17 : revRank >= 4 ? -11 : 0;
+        const rarityBoostZ = revRank >= 6 ? 56 : revRank >= 5 ? 38 : revRank >= 4 ? 22 : 0;
+        const rarityScaleMul = revRank >= 6 ? 1.13 : revRank >= 5 ? 1.09 : revRank >= 4 ? 1.05 : 1.0;
         p.x.to = active ? clamp(f.x, -maxHoverX, maxHoverX) : f.x;
-        p.s.to = f.s;
-        p.y.to = f.y + (active ? -18 : Math.sin(idleWave * 1.2) * 5 * motionScale);
-        p.z.to = f.z + (active ? 115 : 0);
+        p.s.to = f.s * rarityScaleMul;
+        p.y.to = f.y + rarityLiftY + (active ? -18 : Math.sin(idleWave * 1.2) * 5 * motionScale);
+        p.z.to = f.z + rarityBoostZ + (active ? 115 : 0);
         p.rz.to = (active ? f.rz * 0.3 : f.rz) + suspenseTremor;
         p.rx.to = active ? (0.5 - c.hy) * 32 : Math.cos(idleWave * 0.9) * 4 * motionScale;
         p.ry.to = active ? (c.hx - 0.5) * 36 * tiltSign : Math.sin(idleWave) * 8 * motionScale;
@@ -2845,6 +3443,26 @@ function tick() {
     if (openedByKeyboard) (flipAllBtn.hidden ? againBtn : flipAllBtn).focus();
   }
 
+  // 翻卡阶段根据当前已翻开的最高稀有度（或悬停的已翻开卡）驱动差异化背景粒子与光束氛围
+  if (stageState === 'spread' && cards.length) {
+    let topRar = null;
+    let topRank = 0;
+    for (const c of cards) {
+      if (!c.revealed) continue;
+      const rk = RARITY_META[c.def.rarity]?.rank || 1;
+      if (c.hovered && rk >= topRank) {
+        topRank = rk;
+        topRar = c.def.rarity;
+      } else if (rk > topRank) {
+        topRank = rk;
+        topRar = c.def.rarity;
+      }
+    }
+    vfxRenderer.setSpreadRarityAtmosphere(topRar);
+  } else {
+    vfxRenderer.setSpreadRarityAtmosphere(null);
+  }
+
   vfxRenderer.step({
     dt,
     vw,
@@ -2852,6 +3470,7 @@ function tick() {
     packH: packHeight,
     tearVertices,
     packLocalToStage,
+    clockSec,
   });
 }
 
@@ -2948,6 +3567,9 @@ async function bootstrap() {
         `已为【${def.name}】永久点亮【${res.variant.label}】光学闪膜！`,
         { durationMs: 3200, tier: 'secret' }
       );
+      if (res.unlockedAchievements?.length > 0) {
+        setTimeout(() => announceNewAchievements(res.unlockedAchievements), 1000);
+      }
       return true;
     },
     onBackToBinder: () => {
@@ -2962,6 +3584,7 @@ async function bootstrap() {
   packSceneLayer.addChild(
     packRenderer.auraContainer,
     packRenderer.backContainer,
+    vfxRenderer.bgContainer,
     lightJetRenderer.container,
     cardsContainer,
     packRenderer.frontContainer,
@@ -3007,6 +3630,25 @@ async function bootstrap() {
 
   if (dailyEvents.unlockedAchievements.length > 0 && !dailyEvents.nfcReward) {
     setTimeout(() => announceNewAchievements(dailyEvents.unlockedAchievements), 900);
+  }
+
+  if (luckyShareEntryCode) {
+    const shareRes = receiveLuckyShareToInbox(profile, luckyShareEntryCode);
+    if (shareRes.ok) {
+      persistProfile({ immediate: true });
+      updateHud();
+      const bName = BUFF_META[shareRes.item.buff]?.name || '好运 Buff';
+      setTimeout(() => {
+        openAchModal('share');
+        showPullBanner(
+          'LUCKY BUFF RECEIVED · 收到好友好运 Buff',
+          `好友「${shareRes.item.senderName}」分享了【${bName} ×${shareRes.item.amount}】给你！`,
+          { durationMs: 3600, tier: 'secret' }
+        );
+      }, 650);
+    } else if (shareRes.message) {
+      setTimeout(() => showPullBanner('LUCKY SHARE', shareRes.message, { durationMs: 3000 }), 700);
+    }
   }
 
   lastFrameMs = performance.now();

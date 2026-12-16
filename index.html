@@ -92,7 +92,7 @@
             <path d="M6 3.2h8v4.2a4 4 0 0 1-8 0V3.2Z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
             <path d="M6 4.6H3.8a1.6 1.6 0 0 0 0 3.2c.5 0 1.2.4 1.6 1.1M14 4.6h2.2a1.6 1.6 0 0 1 0 3.2c-.5 0-1.2.4-1.6 1.1M10 11.5v3.3M6.8 16.6h6.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
           </svg>
-          <span class="util-label" id="achCountLabel">0/18</span>
+          <span class="util-label" id="achCountLabel">0/73</span>
         </span>
       </button>
 
@@ -174,6 +174,7 @@
 
   <!-- 底部手势提示、快捷道具胶囊与一体化控制台 -->
   <div class="bottom-chrome" id="bottomChrome">
+    <section class="pack-result-strip" id="packResultStrip" aria-label="本包出货结算" hidden></section>
     <div class="buff-quick-bar" id="buffBar" hidden></div>
     <p class="gesture-hint" id="gestureHint">按住封口横向拖动撕开 · 可先摇包透视稀有度</p>
 
@@ -246,6 +247,7 @@
         <span class="gallery-card-meta" id="galleryCardMeta">NO. 026/033 · SECRET RARE</span>
       </div>
       <div class="gallery-nav-right">
+        <button class="gallery-pill-btn gallery-share-btn" id="galleryShareBtn" type="button" title="每周可将 1 张已拥有卡牌作为好运卡分享给好友">分享好运</button>
         <button class="gallery-pill-btn gallery-fav-btn" id="galleryFavBtn" type="button" aria-pressed="false">设为本命</button>
         <button class="gallery-pill-btn gallery-panel-toggle" id="galleryPanelToggle" type="button" aria-expanded="false">光学调参</button>
       </div>
@@ -411,12 +413,14 @@
 
       <div class="sanctuary-tabs" id="sanctuaryTabs" role="tablist">
         <button type="button" class="pack-ip-tab active" data-stab="workshop">星尘工坊</button>
-        <button type="button" class="pack-ip-tab" data-stab="milestones">头衔与成就</button>
+        <button type="button" class="pack-ip-tab" data-stab="milestones">隐藏成就池</button>
+        <button type="button" class="pack-ip-tab" data-stab="share" id="tabShareBtn">好运分享</button>
         <button type="button" class="pack-ip-tab" data-stab="fortunes">签语手札</button>
       </div>
 
       <div class="sanctuary-pane" id="paneWorkshop"></div>
       <div class="sanctuary-pane" id="paneMilestones" hidden></div>
+      <div class="sanctuary-pane" id="paneShare" hidden></div>
       <div class="sanctuary-pane" id="paneFortunes" hidden></div>
 
       <div class="dev-debug-bar" id="devDebugBar" hidden>
@@ -425,6 +429,8 @@
         <button type="button" class="gallery-seg-btn" id="devAddTicketsBtn">补给 +3 包</button>
         <button type="button" class="gallery-seg-btn" id="devAddDustBtn">星尘 +150</button>
         <button type="button" class="gallery-seg-btn" id="devForceGodBtn">装填欧皇包</button>
+        <button type="button" class="gallery-seg-btn" id="devSimShareBtn">模拟收到好友好运Buff</button>
+        <button type="button" class="gallery-seg-btn" id="devResetShareBtn">重置分享/48h冷却</button>
       </div>
     </section>
   </div>

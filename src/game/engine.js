@@ -4,20 +4,21 @@
  * - 每日首次 NFC 碰一碰随机奖励 & 首次触碰专属赠礼纪念信笺
  * - 重复卡自动凝结「星尘」+ 星尘工坊兑换 + 3D 展台异画闪膜永久升华
  * - 典藏册「心愿单定轨（60% 定向 UP）」+ 3D 展台「本命守护卡」时段陪伴寄语
- * - 24 支鎏金命运签票手札 & 5 阶藏家头衔晋升 & 18 项里程碑成就
+ * - 24 支鎏金命运签票手札 & 5 阶藏家头衔晋升 & 60 项隐藏探索式惊喜成就
  */
 
 import { FOIL_VARIANTS, RARITY_META } from '../cards-config.js';
 import {
   ACHIEVEMENTS,
   BUFF_META,
+  getAchievementHint,
   COLLECTOR_RANKS,
   COMPANION_LINES,
   GAME_CONFIG,
 } from '../config/game-config.js';
 import { getAllPacks, getPackById } from '../packs-registry.js';
 import { pickOne } from '../physics.js';
-import { daysBetween, todayKey } from './date-utils.js';
+import { currentLocalHour, daysBetween, detectFestivalToday, todayKey } from './date-utils.js';
 import { getPackState } from './profile.js';
 import { getPackTopRarity } from '../gacha.js';
 
@@ -89,6 +90,7 @@ function applyReward(profile, reward, { allowExceedCap = true } = {}) {
   const buffKey = reward.type === 'buff' ? reward.buff : reward.buff;
   if (buffKey && BUFF_META[buffKey]) {
     profile.buffs[buffKey] = (profile.buffs[buffKey] || 0) + (reward.amount || 1);
+    recordDailyBuffObtained(profile, buffKey, reward.amount || 1, reward.source || '奖励获得');
   }
 }
 
@@ -105,14 +107,16 @@ export function formatRewardText(reward) {
   return '';
 }
 
-/** 刷新派生统计项（集齐套数、跨系列探索数、本命绑定状态） */
+/** 刷新派生统计项（集齐套数、跨系列探索数、总收录独特卡数、本命绑定状态） */
 export function refreshDerivedStats(profile) {
   let completed = 0;
   let explored = 0;
+  let totalUnique = 0;
   for (const pack of getAllPacks()) {
     const st = profile.packs[pack.id];
     if (!st) continue;
     const ownedIds = Object.keys(st.owned);
+    totalUnique += ownedIds.length;
     if (ownedIds.length > 0) explored += 1;
     if (pack.cards.length > 0 && pack.cards.every((c) => ownedIds.includes(c.id))) {
       completed += 1;
@@ -120,13 +124,14 @@ export function refreshDerivedStats(profile) {
   }
   profile.stats.completedSets = Math.max(profile.stats.completedSets || 0, completed);
   profile.stats.packsExplored = Math.max(profile.stats.packsExplored || 0, explored);
+  profile.stats.totalUniqueCards = Math.max(profile.stats.totalUniqueCards || 0, totalUnique);
   profile.stats.hasFavorite = Math.max(
     profile.stats.hasFavorite || 0,
     profile.favoriteCard ? 1 : 0
   );
 }
 
-/** 检测新解锁成就并自动发放奖励 */
+/** 检测新解锁成就并自动发放奖励（未解锁前在 UI 完全隐藏，达成即惊喜弹出） */
 export function evaluateAchievements(profile) {
   refreshDerivedStats(profile);
   const newlyUnlocked = [];
@@ -149,6 +154,14 @@ export function evaluateAchievements(profile) {
   return newlyUnlocked;
 }
 
+/** 记录交互/奇遇行为计数并检测是否触发隐藏成就 */
+export function recordActivityStat(profile, statKey, delta = 1) {
+  if (!profile?.stats || !statKey) return [];
+  profile.stats[statKey] = (Number(profile.stats[statKey]) || 0) + delta;
+  profile.updatedAt = Date.now();
+  return evaluateAchievements(profile);
+}
+
 /** 计算当前藏家积分与 5 阶头衔晋升进度 */
 export function getCollectorRankInfo(profile) {
   let totalUniqueCards = 0;
@@ -164,7 +177,7 @@ export function getCollectorRankInfo(profile) {
     }
   }
   const achCount = Object.keys(profile.achievements || {}).length;
-  const score = totalUniqueCards * 2 + achCount * 5 + totalLiveCards * 4;
+  const score = totalUniqueCards * 2 + achCount * 4 + totalLiveCards * 4;
 
   let current = COLLECTOR_RANKS[0];
   let next = null;
@@ -198,7 +211,18 @@ export function getCompanionGreeting(profile) {
   const card = pack?.cards.find((c) => c.id === profile.favoriteCard.cardId);
   if (!card) return null;
 
-  const hour = new Date().getHours();
+  const hour = currentLocalHour();
+  const fest = detectFestivalToday();
+  if (fest) {
+    profile.stats.festivalPulls = (profile.stats.festivalPulls || 0) + 1;
+    if (fest.category === 'spring') profile.stats.festSpring = (profile.stats.festSpring || 0) + 1;
+    if (fest.category === 'love') profile.stats.festLove = (profile.stats.festLove || 0) + 1;
+    if (fest.category === 'moon') profile.stats.festMoon = (profile.stats.festMoon || 0) + 1;
+    if (fest.category === 'winter') profile.stats.festWinter = (profile.stats.festWinter || 0) + 1;
+    if (!Array.isArray(profile.festivalKeys)) profile.festivalKeys = [];
+    if (!profile.festivalKeys.includes(fest.key)) profile.festivalKeys.push(fest.key);
+    profile.stats.distinctFestivals = profile.festivalKeys.length;
+  }
   let bucket = 'evening';
   let periodLabel = '夜幕星语';
   if (hour >= 5 && hour < 12) {
@@ -209,7 +233,6 @@ export function getCompanionGreeting(profile) {
     periodLabel = '午后小憩';
   }
   const lines = COMPANION_LINES[bucket] || COMPANION_LINES.evening;
-  // 按日期稳定选择当日寄语，避免每刷新一次跳变
   const daySeed = todayKey().split('-').reduce((s, n) => s + Number(n), 0);
   const line = lines[daySeed % lines.length];
 
@@ -270,6 +293,12 @@ export function settleDailyAndNfc(profile, { isNfc = false } = {}) {
     events.dailyAdded = Math.max(0, profile.tickets - before);
     events.cappedAtMax = before >= maxStock;
     profile.daily.lastSupplyDate = today;
+    // 每日首次登录附赠今日开运 Buff（可自用，也可每周一次分享给好友）
+    const rDaily = Math.random();
+    const dailyBuffKey = rDaily < 0.72 ? 'luck' : rDaily < 0.94 ? 'regret' : 'selector';
+    profile.buffs[dailyBuffKey] = (profile.buffs[dailyBuffKey] || 0) + 1;
+    recordDailyBuffObtained(profile, dailyBuffKey, 1, '每日签到开运祝福');
+    events.dailyBuffReward = { buff: dailyBuffKey, amount: 1 };
     dirty = true;
   }
 
@@ -328,7 +357,7 @@ export function consumeRegretAndRollback(profile, snapshot) {
   return true;
 }
 
-/** 撕开卡包瞬间结算：扣减库存、推进大小保底、生成当日鎏金签票并归档至手札 */
+/** 撕开卡包瞬间结算：扣减库存、推进大小保底、记录奇遇时段、生成当日鎏金签票并归档至手札 */
 export function settlePackBurst(
   profile,
   packDef,
@@ -350,6 +379,14 @@ export function settlePackBurst(
   packState.packsOpened += 1;
   profile.stats.packsOpened = (profile.stats.packsOpened || 0) + 1;
 
+  // 时段奇遇统计（午夜 / 清晨拆包）
+  const hour = currentLocalHour();
+  if (hour >= 0 && hour < 5) {
+    profile.stats.nightPulls = (profile.stats.nightPulls || 0) + 1;
+  } else if (hour >= 5 && hour < 9) {
+    profile.stats.morningPulls = (profile.stats.morningPulls || 0) + 1;
+  }
+
   const topPackRarity = getPackTopRarity(packDef);
   const topPackRank = RARITY_META[topPackRarity]?.rank || 5;
   const hitSoftTier = packRoll.maxRank >= 4;
@@ -368,10 +405,25 @@ export function settlePackBurst(
   if (packRoll.isGodPack) {
     profile.stats.godPacks = (profile.stats.godPacks || 0) + 1;
   }
-  for (const { def } of packRoll.entries) {
-    if (def.rarity === 'live') profile.stats.liveHits = (profile.stats.liveHits || 0) + 1;
+
+  let highCountInPack = 0;
+  for (const { def, foilVariant } of packRoll.entries) {
+    if (def.rarity === 'holo') profile.stats.holoHits = (profile.stats.holoHits || 0) + 1;
+    if (def.rarity === 'ultra') profile.stats.ultraHits = (profile.stats.ultraHits || 0) + 1;
     if (def.rarity === 'secret') profile.stats.secretHits = (profile.stats.secretHits || 0) + 1;
+    if (def.rarity === 'live') profile.stats.liveHits = (profile.stats.liveHits || 0) + 1;
+    if ((RARITY_META[def.rarity]?.rank || 1) >= 4) highCountInPack += 1;
+    if (foilVariant) {
+      profile.stats.foilHits = (profile.stats.foilHits || 0) + 1;
+      if (foilVariant.key === 'prism') {
+        profile.stats.prismHits = (profile.stats.prismHits || 0) + 1;
+      }
+    }
   }
+  if (highCountInPack >= 2) {
+    profile.stats.doubleHighPacks = (profile.stats.doubleHighPacks || 0) + 1;
+  }
+
   if (hitSoftTier) {
     profile.stats.highHits = (profile.stats.highHits || 0) + 1;
     if (profile.stats.lastHighDate !== today) {
@@ -428,6 +480,7 @@ export function unlockCardInProfile(profile, packId, def, foilVariant) {
     entry.foils.push(foilVariant.label);
   }
   state.owned[def.id] = entry;
+  profile.stats.cardsFlipped = (profile.stats.cardsFlipped || 0) + 1;
 
   // 心愿单达成判定
   let wishFulfilled = false;
@@ -490,8 +543,10 @@ export function exchangeStardustItem(profile, shopItemId) {
   }
   profile.stardust -= item.cost;
   applyReward(profile, item, { allowExceedCap: true });
+  profile.stats.shopPurchases = (profile.stats.shopPurchases || 0) + 1;
   profile.updatedAt = Date.now();
-  return { ok: true, item };
+  const unlockedAchievements = evaluateAchievements(profile);
+  return { ok: true, item, unlockedAchievements };
 }
 
 /** 3D 赏卡展台：消耗星尘为已拥有卡牌永久点亮指定异画闪膜工艺 */
@@ -516,7 +571,8 @@ export function sublimateCardFoil(profile, packId, cardId, variantKey) {
   rec.foils.push(variant.label);
   profile.stats.foilUpgrades = (profile.stats.foilUpgrades || 0) + 1;
   profile.updatedAt = Date.now();
-  return { ok: true, variant };
+  const unlockedAchievements = evaluateAchievements(profile);
+  return { ok: true, variant, unlockedAchievements };
 }
 
 /** 使用 1 张「自选契约」直接解锁指定未拥有卡牌 */
@@ -541,4 +597,72 @@ export function redeemSelectorForCard(profile, packId, cardId) {
   profile.stats.selectorUsed = (profile.stats.selectorUsed || 0) + 1;
   const { unlockedAchievements, wishFulfilled } = unlockCardInProfile(profile, pack.id, def, null);
   return { ok: true, def, wishFulfilled, unlockedAchievements };
+}
+
+/** 记录今日获得的 Buff（供每周一次的「分享今日好运 Buff」功能使用） */
+export function recordDailyBuffObtained(profile, buffKey, amount = 1, source = '今日开运祝福') {
+  if (!buffKey || !BUFF_META[buffKey]) return;
+  const today = todayKey();
+  if (!profile.daily) profile.daily = {};
+  const list = Array.isArray(profile.daily.todayBuffs)
+    ? profile.daily.todayBuffs.filter((item) => item && item.date === today)
+    : [];
+  list.unshift({
+    buff: buffKey,
+    amount: Math.max(1, Number(amount) || 1),
+    source,
+    date: today,
+    obtainedAt: Date.now(),
+  });
+  profile.daily.todayBuffs = list.slice(0, 12);
+}
+
+/** 获取今天已获得的 Buff 列表（按最新获得排序） */
+export function getTodayObtainedBuffs(profile) {
+  const today = todayKey();
+  return Array.isArray(profile?.daily?.todayBuffs)
+    ? profile.daily.todayBuffs.filter((item) => item && item.date === today && BUFF_META[item.buff])
+    : [];
+}
+
+/** 星尘占卜：获取一条尚未解锁的隐藏成就线索（每日免费 1 次，之后 15 星尘） */
+export function divineHiddenAchievementClue(profile) {
+  const today = todayKey();
+  if (!Array.isArray(profile.revealedHints)) profile.revealedHints = [];
+  const revealedSet = new Set(profile.revealedHints);
+
+  const candidates = ACHIEVEMENTS.filter(
+    (ach) => !ach.visible && !profile.achievements[ach.id] && !revealedSet.has(ach.id)
+  );
+  if (!candidates.length) {
+    return { ok: false, reason: 'no_more_clues', message: '所有未解锁隐藏成就的线索都已占卜完毕！' };
+  }
+
+  const isFree = profile.daily?.lastOracleDate !== today;
+  const cost = isFree ? 0 : (GAME_CONFIG.oracle?.clueCost || 15);
+  if (!isFree && (profile.stardust || 0) < cost) {
+    return { ok: false, reason: 'not_enough_dust', message: `星尘不足，星尘占卜需要 ${cost} 星尘` };
+  }
+
+  if (isFree) {
+    profile.daily.lastOracleDate = today;
+  } else {
+    profile.stardust = Math.max(0, (profile.stardust || 0) - cost);
+  }
+
+  const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+  profile.revealedHints.unshift(chosen.id);
+  profile.stats.oracleUsed = (profile.stats.oracleUsed || 0) + 1;
+  const unlockedAchievements = evaluateAchievements(profile);
+  profile.updatedAt = Date.now();
+
+  return {
+    ok: true,
+    free: isFree,
+    cost,
+    achievement: chosen,
+    hint: getAchievementHint(chosen),
+    remainingHidden: candidates.length - 1,
+    unlockedAchievements,
+  };
 }

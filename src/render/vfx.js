@@ -29,6 +29,24 @@ export class VfxRenderer {
     this.solidGfx = new Graphics();
     this.container.addChild(this.glowGfx, this.solidGfx);
 
+    // 翻卡阶段背景分层光效容器（置于卡牌图层后方，按最高已翻开稀有度呈现不同背景粒子与光束）
+    this.bgContainer = new Container();
+    this.bgGlowGfx = new Graphics();
+    this.bgGlowGfx.blendMode = 'add';
+    this.bgContainer.addChild(this.bgGlowGfx);
+    this.spreadRarity = null;
+    this.spreadBlend = 0;
+    this.ambientParticles = Array.from({ length: isCoarsePointer ? 34 : 64 }, (_, i) => ({
+      x: Math.random(),
+      y: Math.random(),
+      vx: rand(-0.015, 0.015),
+      vy: rand(-0.045, -0.012),
+      r: rand(1.4, 4.2),
+      phase: rand(0, Math.PI * 2),
+      speed: rand(0.7, 1.6),
+      kind: i % 3, // 0: diamond/orb, 1: 4-point star, 2: streak
+    }));
+
     this.shockRings = [];
     this.sparkParticles = [];
     this.confettiBits = [];
@@ -122,7 +140,6 @@ export class VfxRenderer {
     if (this.prefersReducedMotion) return;
     const rarity = cardObj.def.rarity;
     const meta = RARITY_META[rarity];
-    if (meta.rank <= 1 && !cardObj.foilVariant) return;
 
     const [sx, sy, persp] = stageToScreen(cardObj.pose.x.x, cardObj.pose.y.x, cardObj.pose.z.x + 24, vw, vh);
     const baseRadius = packW * 0.34 * persp;
@@ -199,19 +216,56 @@ export class VfxRenderer {
         scaleMin: 0.7,
         scaleMax: 1.45,
       });
-    } else {
-      const col = meta.shockColor || '#5ce6ff';
-      this.pushShockRing({ x: sx, y: sy, r0: baseRadius * 0.35, r1: baseRadius * 1.75, age: 0, life: 0.42, color: col, width: 3 });
+    } else if (rarity === 'holo') {
+      ['#5ce6ff', '#a896ff'].forEach((col, i) => {
+        this.pushShockRing({
+          x: sx,
+          y: sy,
+          r0: baseRadius * 0.35,
+          r1: baseRadius * (1.85 + i * 0.32),
+          age: -i * 0.045,
+          life: 0.46,
+          color: col,
+          width: 3.4 - i * 0.6,
+        });
+      });
       this.emitScreenSparks(sx, sy, {
-        count: rarity === 'holo' ? 24 : 15,
-        colors: [col, '#ffffff'],
-        speedMin: 120,
-        speedMax: 400,
-        gravity: 620,
-        lifeMin: 0.3,
-        lifeMax: 0.6,
-        scaleMin: 0.6,
-        scaleMax: 1.2,
+        count: this.isCoarsePointer ? 18 : 30,
+        colors: ['#5ce6ff', '#a896ff', '#75ffe8', '#ffffff'],
+        speedMin: 140,
+        speedMax: 460,
+        gravity: 580,
+        lifeMin: 0.34,
+        lifeMax: 0.68,
+        scaleMin: 0.65,
+        scaleMax: 1.32,
+      });
+    } else if (rarity === 'rare') {
+      this.pushShockRing({ x: sx, y: sy, r0: baseRadius * 0.32, r1: baseRadius * 1.55, age: 0, life: 0.38, color: '#9c8cff', width: 2.6 });
+      this.emitScreenSparks(sx, sy, {
+        count: this.isCoarsePointer ? 12 : 18,
+        colors: ['#b5a8ff', '#7c6bff', '#ffffff'],
+        speedMin: 100,
+        speedMax: 320,
+        gravity: 600,
+        lifeMin: 0.28,
+        lifeMax: 0.54,
+        scaleMin: 0.55,
+        scaleMax: 1.05,
+      });
+    } else {
+      // Common：克制温和的象牙微尘脉冲，与高罕形成鲜明层级落差
+      this.pushShockRing({ x: sx, y: sy, r0: baseRadius * 0.28, r1: baseRadius * 1.15, age: 0, life: 0.3, color: '#d8ccb8', width: 1.4 });
+      this.emitScreenSparks(sx, sy, {
+        count: cardObj.foilVariant ? 14 : 6,
+        colors: cardObj.foilVariant ? ['#b8f2ff', '#ffe0a8', '#ffffff'] : ['#e8dfd0', '#cfc4b4'],
+        speedMin: 60,
+        speedMax: 190,
+        gravity: 520,
+        lifeMin: 0.22,
+        lifeMax: 0.42,
+        scaleMin: 0.4,
+        scaleMax: 0.72,
       });
     }
   }
@@ -227,7 +281,113 @@ export class VfxRenderer {
     gfx.poly(out, true).fill({ color, alpha });
   }
 
-  step({ dt, vw, vh, packH, tearVertices, packLocalToStage }) {
+  setSpreadRarityAtmosphere(rarity) {
+    this.spreadRarity = rarity || null;
+  }
+
+  _stepBackgroundAtmosphere(dt, vw, vh, clockSec) {
+    this.bgGlowGfx.clear();
+    const targetBlend = this.spreadRarity && !this.prefersReducedMotion ? 1 : 0;
+    this.spreadBlend += (targetBlend - this.spreadBlend) * Math.min(1, dt * 3.8);
+    if (this.spreadBlend < 0.015 || !this.spreadRarity) return;
+
+    const r = this.spreadRarity;
+    const b = this.spreadBlend;
+    const cx = vw * 0.5;
+    const cy = vh * 0.46;
+    const maxR = Math.hypot(vw, vh) * 0.56;
+
+    // 6 阶稀有度专属背景氛围配置（颜色、粒子密度、光束射线、流动极光）
+    const CFG = {
+      common: { count: 14, colors: [0xdccfb8, 0xb8c4d4], speedMul: 0.45, alpha: 0.24, rays: 0, aurora: false, rings: 0 },
+      rare:   { count: 24, colors: [0x8c7cff, 0xc0b4ff, 0x628eff], speedMul: 0.75, alpha: 0.42, rays: 4, aurora: false, rings: 1 },
+      holo:   { count: 36, colors: [0x38e0ff, 0x8a9cff, 0x72ffe6, 0xff94e6], speedMul: 1.05, alpha: 0.58, rays: 8, aurora: false, rings: 1 },
+      ultra:  { count: 48, colors: [0xffd454, 0xfff1a8, 0xff9c38, 0xffffff], speedMul: 1.3, alpha: 0.72, rays: 14, aurora: false, rings: 2 },
+      secret: { count: 56, colors: [0xff5cd6, 0xffd454, 0x5ce6ff, 0xa882ff], speedMul: 1.55, alpha: 0.82, rays: 18, aurora: true, rings: 2 },
+      live:   { count: 64, colors: [0x00f5d4, 0xff66dc, 0xffd454, 0x78b8ff, 0xffffff], speedMul: 1.8, alpha: 0.92, rays: 22, aurora: true, rings: 3 },
+    };
+    const cfg = CFG[r] || CFG.common;
+    const activeCount = Math.min(this.ambientParticles.length, this.isCoarsePointer ? Math.ceil(cfg.count * 0.6) : cfg.count);
+
+    // 1. 旋转体积光束（Rare 以上逐步增强，Ultra/Secret/LIVE 形成强烈神圣光轮）
+    if (cfg.rays > 0) {
+      const spin = clockSec * (r === 'live' ? 0.36 : r === 'secret' ? 0.28 : r === 'ultra' ? 0.22 : 0.14);
+      for (let i = 0; i < cfg.rays; i++) {
+        const ang = (i * Math.PI * 2) / cfg.rays + spin * (i % 2 === 0 ? 1 : -0.7);
+        const spread = (r === 'live' || r === 'secret' ? 0.085 : 0.065);
+        const len = maxR * (0.68 + 0.28 * Math.sin(clockSec * 1.6 + i * 1.1));
+        const col = cfg.colors[i % cfg.colors.length];
+        const rayAlpha = b * (r === 'live' ? 0.11 : r === 'secret' ? 0.095 : r === 'ultra' ? 0.085 : r === 'holo' ? 0.06 : 0.038);
+        this.bgGlowGfx
+          .poly([
+            cx, cy,
+            cx + Math.cos(ang - spread) * len, cy + Math.sin(ang - spread) * len,
+            cx + Math.cos(ang + spread) * len, cy + Math.sin(ang + spread) * len,
+          ], true)
+          .fill({ color: col, alpha: rayAlpha });
+      }
+    }
+
+    // 2. 极光波纹带（Secret / LIVE 专属背景流彩丝带）
+    if (cfg.aurora) {
+      const bands = r === 'live' ? 3 : 2;
+      for (let k = 0; k < bands; k++) {
+        const yBase = vh * (0.24 + k * 0.22);
+        const col = cfg.colors[k % cfg.colors.length];
+        this.bgGlowGfx.moveTo(0, yBase);
+        for (let sx = 0; sx <= vw; sx += Math.max(48, vw / 16)) {
+          const wave = Math.sin(sx * 0.006 + clockSec * (1.4 + k * 0.5) + k * 2.1) * (36 + k * 14);
+          this.bgGlowGfx.lineTo(sx, yBase + wave);
+        }
+        this.bgGlowGfx.stroke({ color: col, alpha: b * (r === 'live' ? 0.16 : 0.11), width: r === 'live' ? 34 : 24 });
+      }
+    }
+
+    // 3. 脉动中心光环
+    for (let i = 0; i < cfg.rings; i++) {
+      const phase = (clockSec * 0.42 + i / cfg.rings) % 1;
+      const rad = Math.min(vw, vh) * (0.14 + phase * 0.46);
+      const col = cfg.colors[i % cfg.colors.length];
+      this.bgGlowGfx.circle(cx, cy, rad).stroke({
+        color: col,
+        alpha: b * (1 - phase) * (r === 'live' ? 0.26 : 0.18),
+        width: 2.2,
+      });
+    }
+
+    // 4. 分阶背景粒子群（Common 柔尘 / Rare 菱星 / Holo 棱晶 / Ultra 升腾金焰 / Secret 流星火花 / LIVE 极光星海）
+    for (let i = 0; i < activeCount; i++) {
+      const p = this.ambientParticles[i];
+      p.y += p.vy * cfg.speedMul * dt;
+      p.x += (p.vx + Math.sin(clockSec * p.speed + p.phase) * 0.012) * cfg.speedMul * dt;
+      if (p.y < -0.06) { p.y = 1.06; p.x = Math.random(); }
+      if (p.x < -0.05) p.x = 1.05;
+      if (p.x > 1.05) p.x = -0.05;
+
+      const px = p.x * vw;
+      const py = p.y * vh;
+      const twinkle = 0.5 + 0.5 * Math.sin(clockSec * (2.5 + p.speed * 2.0) + p.phase);
+      const col = cfg.colors[i % cfg.colors.length];
+      const a = b * cfg.alpha * (0.35 + 0.65 * twinkle);
+      const sz = p.r * (0.75 + 0.55 * twinkle) * (r === 'live' ? 1.35 : r === 'secret' ? 1.25 : r === 'ultra' ? 1.15 : 0.92);
+
+      if (p.kind === 1 && r !== 'common') {
+        const rot = clockSec * p.speed + p.phase;
+        this._drawTransformedStar(this.bgGlowGfx, STAR_BASE, px, py, sz * 0.24, sz * 0.24, Math.cos(rot), Math.sin(rot), col, a);
+      } else if (p.kind === 2 && (r === 'ultra' || r === 'secret' || r === 'live')) {
+        // 升腾流光拖尾粒子
+        this.bgGlowGfx
+          .moveTo(px, py)
+          .lineTo(px - p.vx * 240, py - p.vy * 360)
+          .stroke({ color: col, alpha: a * 0.72, width: Math.max(1.2, sz * 0.55) });
+      } else {
+        this.bgGlowGfx.circle(px, py, sz).fill({ color: col, alpha: a });
+      }
+    }
+  }
+
+  step({ dt, vw, vh, packH, tearVertices, packLocalToStage, clockSec = 0 }) {
+    this._stepBackgroundAtmosphere(dt, vw, vh, clockSec);
     this.glowGfx.clear();
     this.solidGfx.clear();
 

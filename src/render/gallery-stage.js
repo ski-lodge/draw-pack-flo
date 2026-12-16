@@ -127,9 +127,16 @@ export class GalleryStudioController {
     this.dragBaseY = 0;
     this.dragOffX = 0;
     this.dragOffY = 0;
+    // 360° 全景自由轨道角度与惯性角速度
+    this.orbitYaw = 0;
+    this.orbitPitch = 0;
+    this.yawVel = 0;
+    this.lastDragX = 0;
+    this.lastDragY = 0;
+    this.lastDragTime = 0;
 
-    this.rotX = new SpringValue(0, 0.36, 0.16);
-    this.rotY = new SpringValue(0, 0.36, 0.16);
+    this.rotX = new SpringValue(0, 0.38, 0.16);
+    this.rotY = new SpringValue(0, 0.42, 0.16);
     this.rotZ = new SpringValue(0, 0.42, 0.14);
     this.flipSpring = new SpringValue(0, 0.48, 0.22);
     this.scaleSpring = new SpringValue(0.86, 0.45, 0.22);
@@ -184,7 +191,8 @@ export class GalleryStudioController {
       e.stopPropagation();
       this.sound.call('cardFlip', this.unlockedDefs[this.activeIdx]?.rarity || 'rare', 2);
       this.showBack = !this.showBack;
-      this.flipSpring.to = this.showBack ? 180 : 0;
+      this.orbitYaw += 180;
+      this.yawVel = 0;
       this._syncControlsUI();
     });
 
@@ -275,24 +283,43 @@ export class GalleryStudioController {
       this.pointerIn = true;
       this.dragBaseX = e.clientX;
       this.dragBaseY = e.clientY;
-      this.dragOffX = 0;
-      this.dragOffY = 0;
+      this.lastDragX = e.clientX;
+      this.lastDragY = e.clientY;
+      this.lastDragTime = performance.now();
+      this.yawVel = 0;
       updateNorm(e);
     });
 
     this.stageHitEl.addEventListener('pointermove', (e) => {
       updateNorm(e);
       if (this.dragging) {
-        this.dragOffX = clamp((e.clientX - this.dragBaseX) / 160, -1.5, 1.5);
-        this.dragOffY = clamp((e.clientY - this.dragBaseY) / 160, -1.2, 1.2);
+        const nowT = performance.now();
+        const dtMs = Math.max(4, nowT - this.lastDragTime);
+        const dx = e.clientX - this.lastDragX;
+        const dy = e.clientY - this.lastDragY;
+        // 水平拖拽无角度上限，支持顺滑 360° 连续旋转赏鉴；垂直拖拽支持 ±46° 仰俯视
+        const dYaw = dx * 0.58;
+        this.orbitYaw += dYaw;
+        this.orbitPitch = clamp(this.orbitPitch - dy * 0.34, -46, 46);
+        this.yawVel = clamp((dYaw / dtMs) * 1000, -420, 420);
+        this.lastDragX = e.clientX;
+        this.lastDragY = e.clientY;
+        this.lastDragTime = nowT;
       }
     });
 
     const endDrag = () => {
       this.dragging = false;
-      this.dragOffX = 0;
-      this.dragOffY = 0;
     };
+
+    this.stageHitEl.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+      this.orbitYaw = Math.round(this.orbitYaw / 360) * 360;
+      this.orbitPitch = 0;
+      this.yawVel = 0;
+      this.showBack = false;
+      this._syncControlsUI();
+    });
     this.stageHitEl.addEventListener('pointerup', endDrag);
     this.stageHitEl.addEventListener('pointercancel', endDrag);
     this.stageHitEl.addEventListener('pointerleave', () => {
@@ -411,6 +438,9 @@ export class GalleryStudioController {
     this.rootEl.hidden = false;
 
     this.showBack = false;
+    this.orbitYaw = 0;
+    this.orbitPitch = 0;
+    this.yawVel = 0;
     this.flipSpring.x = this.flipSpring.to = this.flipSpring.v = 0;
     this.scaleSpring.x = 0.84;
     this.scaleSpring.to = 1.0;
@@ -471,6 +501,9 @@ export class GalleryStudioController {
     const matchedVariant = FOIL_VARIANTS.find((f) => f.label === firstFoilLabel) || null;
     this.variantKey = matchedVariant ? matchedVariant.key : 'none';
     this.showBack = false;
+    this.orbitYaw = 0;
+    this.orbitPitch = 0;
+    this.yawVel = 0;
     this.flipSpring.to = 0;
 
     if (this.cardView) {
@@ -574,25 +607,34 @@ export class GalleryStudioController {
     const motion = this.prefersReducedMotion ? 0 : 1;
 
     if (this.dragging) {
-      this.rotY.to = this.dragOffX * 38;
-      this.rotX.to = -this.dragOffY * 26;
-      this.rotZ.to = -this.dragOffX * 3.5;
-    } else if (this.pointerIn && !this.autoOrbit) {
-      this.rotY.to = this.nx * 24;
-      this.rotX.to = -this.ny * 16;
-      this.rotZ.to = -this.nx * 2.0;
-    } else if (this.pointerIn && this.autoOrbit) {
-      this.rotY.to = this.nx * 20 + Math.sin(clockSec * 1.15) * 6.0 * motion;
-      this.rotX.to = -this.ny * 14 + Math.sin(clockSec * 2.1) * 3.0 * motion;
-      this.rotZ.to = -this.nx * 1.8;
-    } else if (this.autoOrbit) {
-      this.rotY.to = Math.sin(clockSec * 1.25) * 18.5 * motion;
-      this.rotX.to = Math.cos(clockSec * 0.88) * 10.5 * motion;
-      this.rotZ.to = Math.sin(clockSec * 0.88) * 2.0 * motion;
+      this.rotY.to = this.orbitYaw;
+      this.rotX.to = this.orbitPitch;
+      this.rotZ.to = clamp(-this.yawVel * 0.012, -5.5, 5.5);
     } else {
-      this.rotY.to = 0;
-      this.rotX.to = 0;
-      this.rotZ.to = 0;
+      // 自由松手后保留惯性旋转阻尼，并在开启自动巡航时进行 360° 展台连续自转
+      if (Math.abs(this.yawVel) > 0.8) {
+        this.orbitYaw += this.yawVel * dt;
+        this.yawVel *= Math.exp(-3.4 * dt);
+      } else {
+        this.yawVel = 0;
+      }
+
+      if (this.autoOrbit && motion) {
+        this.orbitYaw += 26 * dt; // 360° 典藏展台匀速自转（完整呈现正面 → 金属厚侧边 → 星盘卡背）
+        const hoverPitch = this.pointerIn ? -this.ny * 14 : Math.cos(clockSec * 0.9) * 11.5;
+        this.orbitPitch += (hoverPitch - this.orbitPitch) * Math.min(1, dt * 3.2);
+        this.rotY.to = this.orbitYaw + (this.pointerIn ? this.nx * 14 : 0);
+        this.rotX.to = this.orbitPitch;
+        this.rotZ.to = Math.sin(clockSec * 0.85) * 2.2;
+      } else if (this.pointerIn) {
+        this.rotY.to = this.orbitYaw + this.nx * 18;
+        this.rotX.to = clamp(this.orbitPitch - this.ny * 12, -46, 46);
+        this.rotZ.to = -this.nx * 1.8;
+      } else {
+        this.rotY.to = this.orbitYaw;
+        this.rotX.to = this.orbitPitch;
+        this.rotZ.to = 0;
+      }
     }
 
     const substeps = Math.max(1, Math.ceil(dt * 240));

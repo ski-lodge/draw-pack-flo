@@ -65,6 +65,19 @@ export const UI_ICONS = {
     <path d="m3.4 5.4 6.6 5.1 6.6-5.1" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
   </svg>`,
 
+  share: `<svg class="v-icon" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true">
+    <circle cx="14.6" cy="4.6" r="2.2" fill="currentColor" fill-opacity="0.26" stroke="currentColor" stroke-width="1.4"/>
+    <circle cx="5.2" cy="10" r="2.2" fill="currentColor" fill-opacity="0.26" stroke="currentColor" stroke-width="1.4"/>
+    <circle cx="14.6" cy="15.4" r="2.2" fill="currentColor" fill-opacity="0.26" stroke="currentColor" stroke-width="1.4"/>
+    <path d="m7.2 8.9 5.3-3.1M7.2 11.1l5.3 3.1" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+  </svg>`,
+
+  gift: `<svg class="v-icon" viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
+    <rect x="3.2" y="7.4" width="13.6" height="9.4" rx="1.6" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.45"/>
+    <path d="M2.6 7.4h14.8v2.6H2.6z" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
+    <path d="M10 7.4v9.4M10 7.4c-.6-2.4-3.6-3.2-4.2-1.4-.5 1.4 1.7 1.4 4.2 1.4Zm0 0c.6-2.4 3.6-3.2 4.2-1.4.5 1.4-1.7 1.4-4.2 1.4Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`,
+
   cloudOk: `<svg class="v-icon" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true">
     <path d="M6.2 14.8h8.2a3.2 3.2 0 0 0 .3-6.4A4.6 4.6 0 0 0 5.8 7a3.6 3.6 0 0 0 .4 7.8Z" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.45"/>
     <path d="m8.2 11.2 1.5 1.5 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>

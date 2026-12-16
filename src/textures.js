@@ -30,6 +30,7 @@ const badgeTextureCache = new Map();
 function loadImageOnce(url) {
   return new Promise((resolve, reject) => {
     const img = new Image();
+    img.crossOrigin = 'anonymous';
     img.decoding = 'async';
     img.onload = async () => {
       try {
@@ -803,7 +804,7 @@ export function getOrBakeCardFrontTexture(def) {
     try {
       const img = await loadImage(def.image, 2);
       if (cardTextureCache.has(def.id)) return cardTextureCache.get(def.id);
-      const tex = def.fullArt ? bakeFullArtCardTexture(img) : bakeFramedCardTexture(def, img);
+      const tex = def.fullArt ? bakeFullArtCardTexture(def, img) : bakeFramedCardTexture(def, img);
       cardTextureCache.set(def.id, tex);
       return tex;
     } finally {
@@ -815,7 +816,7 @@ export function getOrBakeCardFrontTexture(def) {
   return job;
 }
 
-function bakeFullArtCardTexture(artImg) {
+function bakeFullArtCardTexture(def, artImg) {
   const W = 720;
   const H = 1280;
   const canvas = document.createElement('canvas');
@@ -825,6 +826,63 @@ function bakeFullArtCardTexture(artImg) {
   ctx.fillStyle = '#0e101c';
   ctx.fillRect(0, 0, W, H);
   drawCoverImage(ctx, artImg, 0, 0, W, H, 0.5);
+
+  // 全幅典藏卡底部渐变承托 + 官方稀有度徽标与编号铭印
+  const grad = ctx.createLinearGradient(0, H * 0.80, 0, H);
+  grad.addColorStop(0, 'rgba(6, 8, 16, 0)');
+  grad.addColorStop(0.55, 'rgba(6, 8, 16, 0.52)');
+  grad.addColorStop(1, 'rgba(6, 8, 16, 0.84)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, H * 0.80, W, H * 0.20);
+
+  // 右下角稀有度徽标胶囊
+  const pillW = 248;
+  const pillH = 66;
+  const pillX = W - pillW - 32;
+  const pillY = H - pillH - 34;
+  ctx.save();
+  roundRectPath(ctx, pillX, pillY, pillW, pillH, pillH * 0.5);
+  ctx.fillStyle = 'rgba(10, 12, 24, 0.78)';
+  ctx.fill();
+  const rim = ctx.createLinearGradient(pillX, pillY, pillX + pillW, pillY + pillH);
+  if (def.rarity === 'live') {
+    rim.addColorStop(0, '#00f5d4');
+    rim.addColorStop(0.5, '#ffd454');
+    rim.addColorStop(1, '#ff66dc');
+  } else {
+    rim.addColorStop(0, '#ffe28a');
+    rim.addColorStop(0.5, '#ff66dc');
+    rim.addColorStop(1, '#6ae4ff');
+  }
+  ctx.strokeStyle = rim;
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+  drawRarityCrestCanvas(ctx, pillX + 36, pillY + pillH * 0.5, 44, def.rarity);
+  ctx.fillStyle = '#fff8e8';
+  ctx.font = `800 24px ${FONT_ART}`;
+  ctx.textBaseline = 'middle';
+  drawTrackedText(ctx, def.rarityLabel || def.rarity.toUpperCase(), pillX + 68, pillY + pillH * 0.5 + 1, 1.4);
+  ctx.restore();
+
+  // 左下角卡名与编号
+  ctx.save();
+  drawMetallicArtText(ctx, def.name, 34, H - 72, {
+    font: `700 34px ${FONT_ART}`,
+    preset: def.rarity === 'live' ? 'aurora' : 'gold',
+    align: 'left',
+    baseline: 'middle',
+    tracking: 1.0,
+    maxWidth: W - pillW - 84,
+    strokeWidth: 1.2,
+    glowBlur: 10,
+    shadowOffsetY: 2,
+    lineHeight: 36,
+  });
+  ctx.fillStyle = 'rgba(235, 240, 255, 0.78)';
+  ctx.font = `600 19px ${FONT_MONO}`;
+  ctx.fillText(`NO. ${def.serial} · ${def.tag || ''}`, 36, H - 36);
+  ctx.restore();
+
   return createPersistentCanvasTexture(canvas);
 }
 
@@ -946,6 +1004,219 @@ function drawFacetedGem(ctx, cx, cy, r, fillTop, fillBot, rimColor) {
   ctx.restore();
 }
 
+
+/** 绘制与图鉴等级说明完全一致的 6 阶稀有度精雕宝石徽标（Canvas 2D 矢量版） */
+export function drawRarityCrestCanvas(ctx, cx, cy, size, rarity) {
+  const s = size / 36;
+  ctx.save();
+  ctx.translate(cx - size * 0.5, cy - size * 0.5);
+  ctx.scale(s, s);
+
+  if (rarity === 'live') {
+    const g = ctx.createLinearGradient(0, 0, 36, 36);
+    g.addColorStop(0, '#00f5d4');
+    g.addColorStop(0.48, '#a78bfa');
+    g.addColorStop(1, '#ff66dc');
+    ctx.beginPath();
+    ctx.arc(18, 18, 15, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(10, 22, 34, 0.72)';
+    ctx.fill();
+    ctx.strokeStyle = g;
+    ctx.lineWidth = 2.0;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.setLineDash([2.5, 2.5]);
+    ctx.beginPath();
+    ctx.arc(18, 18, 11.5, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255, 229, 143, 0.7)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.beginPath();
+    ctx.moveTo(18, 4.5); ctx.lineTo(21.2, 14.8); ctx.lineTo(31.5, 18);
+    ctx.lineTo(21.2, 21.2); ctx.lineTo(18, 31.5); ctx.lineTo(14.8, 21.2);
+    ctx.lineTo(4.5, 18); ctx.lineTo(14.8, 14.8); ctx.closePath();
+    ctx.fillStyle = g;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(18, 18, 3.2, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+  } else if (rarity === 'secret') {
+    const g = ctx.createLinearGradient(0, 0, 36, 36);
+    g.addColorStop(0, '#ffe28a');
+    g.addColorStop(0.52, '#ff66dc');
+    g.addColorStop(1, '#6ae4ff');
+    ctx.beginPath();
+    ctx.moveTo(18, 3); ctx.lineTo(29, 9.5); ctx.lineTo(29, 26.5);
+    ctx.lineTo(18, 33); ctx.lineTo(7, 26.5); ctx.lineTo(7, 9.5); ctx.closePath();
+    ctx.fillStyle = 'rgba(24, 14, 34, 0.78)';
+    ctx.fill();
+    ctx.strokeStyle = g;
+    ctx.lineWidth = 2.0;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(18, 6.5); ctx.lineTo(20.8, 15.2); ctx.lineTo(29.5, 18);
+    ctx.lineTo(20.8, 20.8); ctx.lineTo(18, 29.5); ctx.lineTo(15.2, 20.8);
+    ctx.lineTo(6.5, 18); ctx.lineTo(15.2, 15.2); ctx.closePath();
+    ctx.fillStyle = g;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(18, 11.5); ctx.lineTo(24.5, 18); ctx.lineTo(18, 24.5); ctx.lineTo(11.5, 18); ctx.closePath();
+    ctx.fillStyle = 'rgba(255, 247, 223, 0.85)';
+    ctx.fill();
+  } else if (rarity === 'ultra') {
+    const g = ctx.createLinearGradient(18, 3, 18, 33);
+    g.addColorStop(0, '#fff6cc');
+    g.addColorStop(0.5, '#ffbe2e');
+    g.addColorStop(1, '#b8730e');
+    ctx.beginPath();
+    ctx.moveTo(18, 3.5); ctx.lineTo(31, 18); ctx.lineTo(18, 32.5); ctx.lineTo(5, 18); ctx.closePath();
+    ctx.fillStyle = 'rgba(72, 46, 8, 0.42)';
+    ctx.fill();
+    ctx.strokeStyle = g;
+    ctx.lineWidth = 2.0;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(18, 7.2); ctx.lineTo(20.7, 14.3); ctx.lineTo(28.2, 14.8);
+    ctx.lineTo(22.3, 19.5); ctx.lineTo(24.3, 26.8); ctx.lineTo(18, 22.6);
+    ctx.lineTo(11.7, 26.8); ctx.lineTo(13.7, 19.5); ctx.lineTo(7.8, 14.8);
+    ctx.lineTo(15.3, 14.3); ctx.closePath();
+    ctx.fillStyle = g;
+    ctx.fill();
+  } else if (rarity === 'holo') {
+    const g = ctx.createLinearGradient(0, 0, 36, 36);
+    g.addColorStop(0, '#9cf6ff');
+    g.addColorStop(0.55, '#3ad8ff');
+    g.addColorStop(1, '#6b8aff');
+    ctx.beginPath();
+    ctx.moveTo(18, 4.5); ctx.lineTo(30, 11.5); ctx.lineTo(30, 24.5);
+    ctx.lineTo(18, 31.5); ctx.lineTo(6, 24.5); ctx.lineTo(6, 11.5); ctx.closePath();
+    ctx.fillStyle = 'rgba(10, 28, 46, 0.72)';
+    ctx.fill();
+    ctx.strokeStyle = g;
+    ctx.lineWidth = 2.0;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(18, 8.5); ctx.lineTo(25.5, 18); ctx.lineTo(18, 27.5); ctx.lineTo(10.5, 18); ctx.closePath();
+    ctx.fillStyle = g;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(18, 12.5); ctx.lineTo(22, 18); ctx.lineTo(18, 23.5); ctx.lineTo(14, 18); ctx.closePath();
+    ctx.fillStyle = 'rgba(239, 255, 255, 0.8)';
+    ctx.fill();
+  } else if (rarity === 'rare') {
+    const g = ctx.createLinearGradient(0, 0, 36, 36);
+    g.addColorStop(0, '#c6bdff');
+    g.addColorStop(1, '#7c6bff');
+    roundRectPath(ctx, 6.5, 6.5, 23, 23, 6);
+    ctx.fillStyle = 'rgba(22, 18, 48, 0.72)';
+    ctx.fill();
+    ctx.strokeStyle = g;
+    ctx.lineWidth = 1.9;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(14.5, 10.5); ctx.lineTo(20, 18); ctx.lineTo(14.5, 25.5); ctx.lineTo(9, 18); ctx.closePath();
+    ctx.fillStyle = g;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(21.5, 10.5); ctx.lineTo(27, 18); ctx.lineTo(21.5, 25.5); ctx.lineTo(16, 18); ctx.closePath();
+    ctx.fillStyle = 'rgba(223, 217, 255, 0.88)';
+    ctx.fill();
+  } else {
+    ctx.beginPath();
+    ctx.arc(18, 18, 13.5, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(54, 46, 38, 0.22)';
+    ctx.fill();
+    ctx.strokeStyle = '#8f9eb5';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(18, 10); ctx.lineTo(25, 18); ctx.lineTo(18, 26); ctx.lineTo(11, 18); ctx.closePath();
+    ctx.fillStyle = '#d0dae8';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(60, 50, 42, 0.45)';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+/** 3D 悬浮稀有度徽标纹理（供 LIVE 动态卡等全幅卡在 3D 空间独立悬浮展示等级徽标） */
+export function getRarityCrestBadgeTexture(rarity, label = '') {
+  const key = `crest:${rarity}:${label}`;
+  if (badgeTextureCache.has(key)) return badgeTextureCache.get(key);
+  const W = 220;
+  const H = 68;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.52)';
+  ctx.shadowBlur = 10;
+  ctx.shadowOffsetY = 3;
+  roundRectPath(ctx, 8, 8, W - 16, H - 16, (H - 16) * 0.5);
+  const bg = ctx.createLinearGradient(8, 8, W - 8, H - 8);
+  if (rarity === 'live') {
+    bg.addColorStop(0, 'rgba(6, 26, 36, 0.92)');
+    bg.addColorStop(0.5, 'rgba(20, 18, 44, 0.92)');
+    bg.addColorStop(1, 'rgba(38, 12, 42, 0.92)');
+  } else if (rarity === 'secret') {
+    bg.addColorStop(0, 'rgba(34, 14, 34, 0.92)');
+    bg.addColorStop(1, 'rgba(18, 20, 40, 0.92)');
+  } else {
+    bg.addColorStop(0, 'rgba(14, 18, 28, 0.88)');
+    bg.addColorStop(1, 'rgba(20, 26, 38, 0.9)');
+  }
+  ctx.fillStyle = bg;
+  ctx.fill();
+  ctx.restore();
+
+  roundRectPath(ctx, 8, 8, W - 16, H - 16, (H - 16) * 0.5);
+  const strokeG = ctx.createLinearGradient(8, 8, W - 8, H - 8);
+  if (rarity === 'live') {
+    strokeG.addColorStop(0, '#00f5d4');
+    strokeG.addColorStop(0.5, '#ffe58f');
+    strokeG.addColorStop(1, '#ff66dc');
+  } else if (rarity === 'secret') {
+    strokeG.addColorStop(0, '#ffe28a');
+    strokeG.addColorStop(0.5, '#ff66dc');
+    strokeG.addColorStop(1, '#6ae4ff');
+  } else {
+    strokeG.addColorStop(0, 'rgba(255,255,255,0.6)');
+    strokeG.addColorStop(1, 'rgba(255,255,255,0.28)');
+  }
+  ctx.strokeStyle = strokeG;
+  ctx.lineWidth = 2.2;
+  ctx.stroke();
+
+  drawRarityCrestCanvas(ctx, 38, H * 0.5, 38, rarity);
+
+  ctx.fillStyle = '#fff9eb';
+  ctx.font = `800 21px ${FONT_ART}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText((label || rarity).toUpperCase(), 66, H * 0.5 + 1, W - 82);
+
+  const tex = createPersistentCanvasTexture(canvas);
+  badgeTextureCache.set(key, tex);
+  return tex;
+}
+
 function drawRarityGemCluster(ctx, rightX, cy, rarity) {
   if (rarity === 'ultra') {
     const step = 15;
@@ -1052,6 +1323,21 @@ function bakeFramedCardTexture(def, artImg) {
   ctx.lineWidth = 1.2;
   ctx.stroke();
   ctx.restore();
+
+  // 画窗右下角精雕稀有度徽章印记（与等级说明 6 阶徽标一一对应）
+  ctx.save();
+  const sealR = 24;
+  const sealX = winX + winW - sealR - 14;
+  const sealY = winY + winH - sealR - 14;
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.48)';
+  ctx.shadowBlur = 10;
+  ctx.shadowOffsetY = 3;
+  ctx.beginPath();
+  ctx.arc(sealX, sealY, sealR, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(10, 14, 24, 0.72)';
+  ctx.fill();
+  ctx.restore();
+  drawRarityCrestCanvas(ctx, sealX, sealY, 38, def.rarity);
 
   const plX = W * 0.064;
   const plY = H * 0.706;
@@ -1168,7 +1454,7 @@ function bakeFramedCardTexture(def, artImg) {
 
   ctx.fillStyle = ink;
   drawTrackedText(ctx, rarLabel, rightEdge - labelW, footY, 0.9);
-  drawRarityGemCluster(ctx, rightEdge - labelW - 10, footY - 1, def.rarity);
+  drawRarityCrestCanvas(ctx, rightEdge - labelW - 22, footY - 1, 30, def.rarity);
 
   ctx.restore();
   return createPersistentCanvasTexture(canvas);

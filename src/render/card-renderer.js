@@ -33,6 +33,7 @@ import {
   getCardBackTexture,
   getCardPlaceholderTexture,
   getOrBakeCardFrontTexture,
+  getRarityCrestBadgeTexture,
 } from '../textures.js';
 import { getCachedLiveMedia, getOrLoadLiveMedia } from './live-media.js';
 
@@ -96,21 +97,37 @@ export class Card3DView {
     this.shadowMesh.cullable = false;
     this.container.addChild(this.shadowMesh);
 
-    // 3. 3 层金属卡片厚度边
+    // 3. 多层精雕金属卡片厚度边（360° 侧视时展现真实分层卡芯 + 稀有度拉丝金属倒角反光）
     const edgeRgb = hexToRgbNorm(def.edgeColor);
-    const edgeZs = isCoarsePointer ? [-4.5] : [-4.5, -3.0, -1.5];
-    this.edges = edgeZs.map((zVal) => {
+    this._edgeBaseRgb = edgeRgb;
+    const edgeLayers = isCoarsePointer
+      ? [
+          { zVal: -5.2, isCore: false, shade: 0.92 },
+          { zVal: -3.5, isCore: true, shade: 0.36 },
+          { zVal: -1.8, isCore: true, shade: 0.42 },
+          { zVal: -0.3, isCore: false, shade: 1.05 },
+        ]
+      : [
+          { zVal: -5.4, isCore: false, shade: 0.95 },
+          { zVal: -4.5, isCore: false, shade: 0.78 },
+          { zVal: -3.6, isCore: true, shade: 0.32 },
+          { zVal: -2.7, isCore: true, shade: 0.28 },
+          { zVal: -1.8, isCore: true, shade: 0.38 },
+          { zVal: -0.9, isCore: false, shade: 0.86 },
+          { zVal: -0.2, isCore: false, shade: 1.08 },
+        ];
+    this.edges = edgeLayers.map(({ zVal, isCore, shade }) => {
       const geom = createCardQuad(this.cardW, this.cardH);
       const shader = createSolid3DShader();
       const su = shader.resources.solidUniforms.uniforms;
-      su.uColorVec.set([edgeRgb[0], edgeRgb[1], edgeRgb[2], 1]);
+      su.uColorVec.set([edgeRgb[0] * shade, edgeRgb[1] * shade, edgeRgb[2] * shade, 1]);
       su.uRadius = 0.052 * CARD_ASPECT;
       su.uAspect = CARD_ASPECT;
       su.uSoftness = 0;
       const mesh = new Mesh({ geometry: geom, shader });
       mesh.cullable = false;
       this.container.addChild(mesh);
-      return { zVal, geom, shader, mesh };
+      return { zVal, isCore, shade, geom, shader, mesh };
     });
 
     // 4. 卡背网格（按当前卡包系列独立刻字）
@@ -137,6 +154,7 @@ export class Card3DView {
     hu.uRarityRank = this.meta.rank;
     hu.uVariant = foilVariant ? foilVariant.code : 0;
     hu.uIsFullArt = def.fullArt ? 1 : 0;
+    hu.uIsLightPlaque = (def.rarity === 'common' || def.rarity === 'ultra') ? 1 : 0;
     this.frontMesh = new Mesh({ geometry: this.frontGeom, shader: this.frontShader, texture: initialTex });
     this.frontMesh.cullable = false;
     this.frontMesh.visible = false;
@@ -162,6 +180,19 @@ export class Card3DView {
       this.liveMesh.cullable = false;
       this.liveMesh.visible = false;
       this.container.addChild(this.liveMesh);
+    }
+
+    this.crestMesh = null;
+    this.crestGeom = null;
+    this.crestShader = null;
+    if (def.isLive) {
+      const crestTex = getRarityCrestBadgeTexture('live', def.rarityLabel || 'LIVE');
+      this.crestGeom = createBadgeQuad(0, 0, 1, 1);
+      this.crestShader = createBadge3DShader(crestTex);
+      this.crestMesh = new Mesh({ geometry: this.crestGeom, shader: this.crestShader, texture: crestTex });
+      this.crestMesh.cullable = false;
+      this.crestMesh.visible = false;
+      this.container.addChild(this.crestMesh);
     }
 
     this.stampMesh = null;
@@ -297,6 +328,15 @@ export class Card3DView {
       rightStackY += lh + this.cardH * 0.014;
     }
 
+    if (this.crestGeom) {
+      const cw = this.cardW * 0.44;
+      const ch = cw * (68 / 220);
+      this._updateRectOffset(this.crestGeom, hw - padX - cw, hh - padY - ch, cw, ch);
+      const pu = this.crestShader.resources.poseUniforms.uniforms;
+      pu.uViewport[0] = this.vw;
+      pu.uViewport[1] = this.vh;
+    }
+
     if (this.stampGeom) {
       const sw = this.cardW * 0.43;
       const sh = sw * (72 / 256);
@@ -330,6 +370,7 @@ export class Card3DView {
       this.frontShader,
       this.newShader,
       ...(this.liveShader ? [this.liveShader] : []),
+      ...(this.crestShader ? [this.crestShader] : []),
       ...(this.stampShader ? [this.stampShader] : []),
     ];
     for (const sh of shaders) {
@@ -395,35 +436,70 @@ export class Card3DView {
     m4Scale(S, scale, scale, 1);
     this._writePose(this.shadowShader, S, -5.5);
 
-    for (const e of this.edges) {
+    const radY = (totalRy * Math.PI) / 180;
+    const sideProfile = Math.abs(Math.sin(radY));
+    const sideGlint = Math.pow(sideProfile, 1.8) * (0.55 + 0.45 * Math.sin(clockSec * 2.8 + radY * 2.0));
+    const baseRgb = this._edgeBaseRgb || [0.85, 0.78, 0.62];
+    for (let i = 0; i < this.edges.length; i++) {
+      const e = this.edges[i];
       this._writePose(e.shader, M, e.zVal);
+      const su = e.shader.resources.solidUniforms.uniforms;
+      if (e.isCore) {
+        const coreBoost = 1 + sideGlint * 0.45;
+        su.uColorVec[0] = Math.min(1, baseRgb[0] * e.shade * coreBoost);
+        su.uColorVec[1] = Math.min(1, baseRgb[1] * e.shade * coreBoost);
+        su.uColorVec[2] = Math.min(1, baseRgb[2] * e.shade * coreBoost);
+      } else {
+        // 侧视时金属倒角边呈现流动高光（LIVE/SECRET 带极光幻彩侧边）
+        let r = baseRgb[0] * e.shade;
+        let g = baseRgb[1] * e.shade;
+        let b = baseRgb[2] * e.shade;
+        if (this.def.rarity === 'live') {
+          const w = 0.5 + 0.5 * Math.sin(clockSec * 3.0 + i * 0.7);
+          r = 0.08 * (1 - w) + 0.98 * w;
+          g = 0.96 * (1 - w) + 0.45 * w;
+          b = 0.85 * (1 - w) + 0.92 * w;
+        } else if (this.def.rarity === 'secret') {
+          const w = 0.5 + 0.5 * Math.cos(clockSec * 2.6 + i * 0.6);
+          r = 1.0 * (1 - w) + 0.42 * w;
+          g = 0.78 * (1 - w) + 0.88 * w;
+          b = 0.38 * (1 - w) + 1.0 * w;
+        }
+        const spec = sideGlint * 0.68;
+        su.uColorVec[0] = Math.min(1, r + spec);
+        su.uColorVec[1] = Math.min(1, g + spec);
+        su.uColorVec[2] = Math.min(1, b + spec);
+      }
     }
 
-    const showAura = settled && !revealed && this.meta.rank >= 2 && !frontFacing;
+    const showPreRevealAura = settled && !revealed && this.meta.rank >= 2 && !frontFacing;
+    const showPostRevealAura = settled && revealed && this.meta.rank >= 3 && frontFacing;
+    const showAura = showPreRevealAura || showPostRevealAura;
     this.auraMesh.visible = showAura;
     if (showAura) {
-      this._writePose(this.auraShader, M, -6.5);
+      this._writePose(this.auraShader, M, showPostRevealAura ? -7.2 : -6.5);
       const gc = this.auraShader.resources.glowUniforms.uniforms.uGlowColor;
+      const postMul = showPostRevealAura ? (this.meta.rank >= 6 ? 1.12 : this.meta.rank >= 5 ? 1.02 : this.meta.rank >= 4 ? 0.88 : 0.46) : 1.0;
       if (this.def.rarity === 'live') {
         const w1 = 0.5 + 0.5 * Math.sin(clockSec * 3.8);
         const w2 = 0.5 + 0.5 * Math.cos(clockSec * 2.6 + 1.2);
         gc[0] = 0.04 * (1 - w1) + 0.98 * w1 * (1 - w2 * 0.3) + 1.0 * w2 * 0.25;
         gc[1] = 0.96 * (1 - w1) + 0.42 * w1 + 0.32 * w2;
         gc[2] = 0.84 * (1 - w1) + 0.88 * w1;
-        gc[3] = 0.72 + (hovered ? 0.24 : 0);
+        gc[3] = Math.min(0.96, (0.74 + (hovered ? 0.22 : 0)) * postMul);
       } else if (this.def.rarity === 'secret') {
         const w = 0.5 + 0.5 * Math.sin(clockSec * 4.188);
         gc[0] = 1.0 * (1 - w) + 0.36 * w;
         gc[1] = 0.36 * (1 - w) + 0.90 * w;
         gc[2] = 0.84 * (1 - w) + 1.0 * w;
-        gc[3] = 0.62 + (hovered ? 0.24 : 0);
+        gc[3] = Math.min(0.92, (0.64 + (hovered ? 0.24 : 0)) * postMul);
       } else {
         const rgb = hexToRgbNorm(this.meta.auraHex);
         const pulse = 0.82 + 0.18 * Math.sin(clockSec * 2.9);
         gc[0] = rgb[0];
         gc[1] = rgb[1];
         gc[2] = rgb[2];
-        gc[3] = (0.42 + (this.meta.rank >= 4 ? 0.18 : 0) + (hovered ? 0.2 : 0)) * pulse;
+        gc[3] = Math.min(0.88, (0.44 + (this.meta.rank >= 4 ? 0.22 : 0) + (hovered ? 0.2 : 0)) * pulse * postMul);
       }
     }
 
@@ -439,6 +515,7 @@ export class Card3DView {
     this.frontMesh.visible = frontFacing;
     this.newMesh.visible = frontFacing && this.newBadgeVisible;
     if (this.liveMesh) this.liveMesh.visible = frontFacing;
+    if (this.crestMesh) this.crestMesh.visible = frontFacing;
     if (this.stampMesh) this.stampMesh.visible = frontFacing && Boolean(this.foilVariant);
 
     if (frontFacing) {
@@ -457,20 +534,25 @@ export class Card3DView {
       }
 
       this._writePose(this.frontShader, M, 0.6);
-      const nx = clamp(ry / 24, -1, 1);
-      const ny = clamp(rx / 24, -1, 1);
+      // 兼容 360° 连续旋转的视角采样（sin 映射平滑无跳变，侧视斜角下 Color Flop 与 3D 浮雕高光达到峰值）
+      const nx = clamp(Math.sin(radY) * 1.35, -1, 1);
+      const ny = clamp(Math.sin((rx * Math.PI) / 180) * 1.45, -1, 1);
       const hu = this.frontShader.resources.holoUniforms.uniforms;
       hu.uPx = 50 + nx * 50;
       hu.uPy = 50 - ny * 50;
       hu.uHyp = Math.min(1, Math.hypot(nx, ny));
       hu.uTime = clockSec;
 
-      if (this.newMesh.visible) this._writePose(this.newShader, M, 1.8);
+      // 3D 悬浮浮雕角标（抬升至 zLocal=2.6~3.1，在 360° 侧视旋转时呈现真实悬浮立体深度）
+      if (this.newMesh.visible) this._writePose(this.newShader, M, 2.75);
       if (this.liveMesh && this.liveMesh.visible) {
-        this._writePose(this.liveShader, M, 1.85);
-        this.liveShader.resources.badgeUniforms.uniforms.uAlpha = 0.86 + 0.14 * Math.sin(clockSec * 5.0);
+        this._writePose(this.liveShader, M, 2.95);
+        this.liveShader.resources.badgeUniforms.uniforms.uAlpha = 0.88 + 0.12 * Math.sin(clockSec * 5.0);
       }
-      if (this.stampMesh && this.stampMesh.visible) this._writePose(this.stampShader, M, 1.8);
+      if (this.crestMesh && this.crestMesh.visible) {
+        this._writePose(this.crestShader, M, 2.85);
+      }
+      if (this.stampMesh && this.stampMesh.visible) this._writePose(this.stampShader, M, 2.85);
     }
 
     return frontFacing;
@@ -493,6 +575,7 @@ export class Card3DView {
       this.frontShader,
       this.newShader,
       ...(this.liveShader ? [this.liveShader] : []),
+      ...(this.crestShader ? [this.crestShader] : []),
       ...(this.stampShader ? [this.stampShader] : []),
     ];
     const geoms = [
@@ -503,6 +586,7 @@ export class Card3DView {
       this.frontGeom,
       this.newGeom,
       ...(this.liveGeom ? [this.liveGeom] : []),
+      ...(this.crestGeom ? [this.crestGeom] : []),
       ...(this.stampGeom ? [this.stampGeom] : []),
     ];
     this.container.destroy({ children: true });

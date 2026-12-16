@@ -5,8 +5,8 @@
 import { GAME_CONFIG } from '../config/game-config.js';
 import { DEFAULT_PACK_ID, getAllPacks, getPackById } from '../packs-registry.js';
 
-export const PROFILE_VERSION = 4;
-const LOCAL_PREFIX = 'prism-profile-v3:'; // 保持同一本地存储前缀以无缝继承 v3 存档
+export const PROFILE_VERSION = 5;
+const LOCAL_PREFIX = 'prism-profile-v3:'; // 保持同一本地存储前缀以无缝继承旧版存档
 const LEGACY_V2_KEY = 'prism-archive-v2';
 const LEGACY_V1_KEY = 'prism-frieren-binder-v1';
 
@@ -31,30 +31,67 @@ export function createEmptyProfile() {
       lastNfcDate: null,
       lastFortuneDate: null,
       lastFortune: null,
+      lastOracleDate: null,
+      todayBuffs: [], // [{ buff, amount, source, date, obtainedAt }]
+    },
+    share: {
+      lastSharedWeek: null, // ISO week key 'YYYY-Www'
+      lastSharedAt: 0,
+      lastSharedCard: null, // { tokenId, packId, cardId, foilKey, senderName, note, code, shareUrl, createdAt }
+      lastRedeemedAt: 0, // 48 小时冷却锚点
+      redeemedTokens: [], // 已使用的 tokenId 列表
+      inbox: [], // 待拆开的收到好运卡
+      sentHistory: [], // 最近发出的好运卡记录
     },
     stats: {
       loginDays: 0,
       maxLoginStreak: 0,
       nfcDays: 0,
       packsOpened: 0,
+      cardsFlipped: 0,
+      totalUniqueCards: 0,
+      holoHits: 0,
+      ultraHits: 0,
       highHits: 0,
       lastHighDate: null,
       highStreak: 0,
       maxHighStreak: 0,
       liveHits: 0,
       secretHits: 0,
+      foilHits: 0,
+      prismHits: 0,
       godPacks: 0,
+      doubleHighPacks: 0,
       softPityCount: 0,
       hardPityCount: 0,
       regretUsed: 0,
       selectorUsed: 0,
       completedSets: 0,
       stardustEarned: 0,
+      shopPurchases: 0,
       wishesFulfilled: 0,
       hasFavorite: 0,
       packsExplored: 0,
       foilUpgrades: 0,
+      luckShared: 0,
+      luckRedeemed: 0,
+      luckHighRedeemed: 0,
+      shakeCount: 0,
+      galleryVisits: 0,
+      galleryFlips: 0,
+      themeSwitches: 0,
+      nightPulls: 0,
+      morningPulls: 0,
+      festivalPulls: 0,
+      festSpring: 0,
+      festLove: 0,
+      festMoon: 0,
+      festWinter: 0,
+      distinctFestivals: 0,
+      oracleUsed: 0,
     },
+    festivalKeys: [],
+    revealedHints: [],
     achievements: {},
     packs: {},
   };
@@ -109,11 +146,21 @@ export function normalizeProfile(raw) {
   const base = createEmptyProfile();
   if (!raw || typeof raw !== 'object') return base;
 
+  const rawShare = raw.share && typeof raw.share === 'object' ? raw.share : {};
   const p = {
     ...base,
     ...raw,
     buffs: { ...base.buffs, ...(raw.buffs || {}) },
     daily: { ...base.daily, ...(raw.daily || {}) },
+    share: {
+      ...base.share,
+      ...rawShare,
+      lastSharedAt: Number(rawShare.lastSharedAt) || 0,
+      lastRedeemedAt: Number(rawShare.lastRedeemedAt) || 0,
+      redeemedTokens: Array.isArray(rawShare.redeemedTokens) ? [...rawShare.redeemedTokens].slice(0, 120) : [],
+      inbox: Array.isArray(rawShare.inbox) ? rawShare.inbox.filter((x) => x?.tokenId && x?.cardId).slice(0, 20) : [],
+      sentHistory: Array.isArray(rawShare.sentHistory) ? rawShare.sentHistory.filter((x) => x?.tokenId).slice(0, 12) : [],
+    },
     stats: { ...base.stats, ...(raw.stats || {}) },
     achievements: { ...(raw.achievements || {}) },
     wishes: raw.wishes && typeof raw.wishes === 'object' ? { ...raw.wishes } : {},
@@ -211,7 +258,7 @@ export function saveLocalProfile(accountId, profile) {
   } catch {}
 }
 
-/* ---------------- 多设备智能合并（绝不丢卡、不丢签语、不丢成就） ---------------- */
+/* ---------------- 多设备智能合并（绝不丢卡、不丢签语、不丢成就、不丢好运分享） ---------------- */
 export function mergeProfiles(a, b) {
   const A = normalizeProfile(a);
   const B = normalizeProfile(b);
@@ -229,6 +276,30 @@ export function mergeProfiles(a, b) {
   if (!out.favoriteCard && older.favoriteCard) {
     out.favoriteCard = { ...older.favoriteCard };
   }
+
+  // 合并好运分享冷却、已用口令与信箱
+  const redeemedSet = new Set([...(older.share.redeemedTokens || []), ...(newer.share.redeemedTokens || [])]);
+  out.share.redeemedTokens = [...redeemedSet].slice(0, 120);
+  out.share.lastRedeemedAt = Math.max(older.share.lastRedeemedAt || 0, newer.share.lastRedeemedAt || 0);
+  if ((older.share.lastSharedAt || 0) > (newer.share.lastSharedAt || 0)) {
+    out.share.lastSharedAt = older.share.lastSharedAt;
+    out.share.lastSharedWeek = older.share.lastSharedWeek;
+    out.share.lastSharedCard = older.share.lastSharedCard;
+  }
+  const inboxMap = new Map();
+  for (const item of [...(older.share.inbox || []), ...(newer.share.inbox || [])]) {
+    if (item?.tokenId && !redeemedSet.has(item.tokenId)) {
+      inboxMap.set(item.tokenId, item);
+    }
+  }
+  out.share.inbox = [...inboxMap.values()].slice(0, 20);
+  const sentMap = new Map();
+  for (const item of [...(older.share.sentHistory || []), ...(newer.share.sentHistory || [])]) {
+    if (item?.tokenId) sentMap.set(item.tokenId, item);
+  }
+  out.share.sentHistory = [...sentMap.values()]
+    .sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0))
+    .slice(0, 12);
 
   // 合并历史签语手札（按日期去重并倒序保留最近 16 条）
   const fortuneByDate = new Map();
@@ -253,12 +324,12 @@ export function mergeProfiles(a, b) {
     }
   }
 
-  out.welcomeGranted = A.welcomeGranted || B.welcomeGranted;
-  out.giftLetterSeen = A.giftLetterSeen || B.giftLetterSeen;
-  out.updatedAt = Math.max(A.updatedAt || 0, B.updatedAt || 0);
+  out.updatedAt = Math.max(A.updatedAt || 0, B.updatedAt || 0, Date.now());
   return out;
 }
 
-export function isProfileEmpty(p) {
-  return !p.stats.packsOpened && !Object.values(p.packs).some((s) => Object.keys(s.owned).length);
+export function isProfileEmpty(profile) {
+  if (!profile) return true;
+  if ((profile.stats?.packsOpened || 0) > 0) return false;
+  return !Object.values(profile.packs || {}).some((st) => Object.keys(st.owned || {}).length > 0);
 }

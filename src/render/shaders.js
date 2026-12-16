@@ -463,22 +463,23 @@ export function createSolid3DShader() {
   });
 }
 
-/* ---------- 6. 分区全息典藏卡牌正面着色器（带亮度保护 lumaGrace/whiteGuard，通透不遮挡原画！） ---------- */
+/* ---------- 6. 分区全息典藏卡牌正面着色器（6 阶显著差异 + 逆闪/棱镜独立工艺 + 画面与下方铭文同步 Color Flop 随角异色） ---------- */
 const CARD_FRONT_FRAG = /* glsl */ `
 precision highp float;
 
 varying vec2 vUV;
 
 uniform sampler2D uTexture;
-uniform float uPx;          // 0..100
-uniform float uPy;          // 0..100
-uniform float uHyp;         // 0..1
-uniform float uRarityRank;  // 1..6 (6 = LIVE RARE)
-uniform float uVariant;     // 0=none, 1=reverse, 2=prism
-uniform float uIsFullArt;   // 1.0 = Secret 根目录完稿全幅卡, 0.0 = 金属框 + 哑光铭牌卡
-uniform float uHoloScale;   // 0..1.6 全息强度系数（默认 1.0）
-uniform float uGlitterScale;// 0..1.6 细闪强度系数（默认 1.0）
-uniform float uGlareScale;  // 0..1.6 反光清漆系数（默认 1.0）
+uniform float uPx;            // 0..100
+uniform float uPy;            // 0..100
+uniform float uHyp;           // 0..1
+uniform float uRarityRank;    // 1..6 (6 = LIVE RARE)
+uniform float uVariant;       // 0=none, 1=reverse(逆闪蚀刻), 2=prism(棱镜碎冰)
+uniform float uIsFullArt;     // 1.0 = Secret/LIVE 全幅卡, 0.0 = 金属框 + 铭牌卡
+uniform float uIsLightPlaque; // 1.0 = 浅色铭牌(Common/Ultra), 0.0 = 深色铭牌(Rare/Holo)
+uniform float uHoloScale;     // 0..1.6 全息强度系数（默认 1.0）
+uniform float uGlitterScale;  // 0..1.6 细闪强度系数（默认 1.0）
+uniform float uGlareScale;    // 0..1.6 反光清漆系数（默认 1.0）
 uniform float uTime;
 
 const float CARD_ASPECT = 0.5625; // 9 / 16
@@ -497,18 +498,28 @@ float hash21(vec2 p) {
   return fract(p.x * p.y);
 }
 
+vec2 hash22(vec2 p) {
+  float n = hash21(p);
+  return vec2(n, hash21(p + n * 19.37 + 7.13));
+}
+
 float luma(vec3 c) {
   return dot(c, vec3(0.299, 0.587, 0.114));
 }
 
-// 宝石级光学薄膜彩虹谱（克制而不刺眼）
+// 物理薄膜干涉随角异色（Color Flop）：根据视角倾角与光程差平滑切换色相
+vec3 thinFilmFlop(float opd, vec3 phaseShift) {
+  return 0.52 + 0.48 * cos(6.28318 * (opd + phaseShift));
+}
+
+// 宝石级光学薄膜彩虹谱
 vec3 holoSpectrum(float t) {
   float f = fract(t) * 5.0;
-  vec3 c0 = vec3(0.96, 0.44, 0.66); // #f570a8
-  vec3 c1 = vec3(0.96, 0.78, 0.40); // #f5c766
-  vec3 c2 = vec3(0.54, 0.92, 0.56); // #8aeb8f
-  vec3 c3 = vec3(0.38, 0.84, 0.96); // #61d6f5
-  vec3 c4 = vec3(0.60, 0.52, 0.96); // #9985f5
+  vec3 c0 = vec3(0.98, 0.36, 0.68);
+  vec3 c1 = vec3(1.00, 0.78, 0.32);
+  vec3 c2 = vec3(0.32, 0.96, 0.64);
+  vec3 c3 = vec3(0.24, 0.84, 1.00);
+  vec3 c4 = vec3(0.62, 0.46, 1.00);
   if (f < 1.0) return mix(c0, c1, f);
   if (f < 2.0) return mix(c1, c2, f - 1.0);
   if (f < 3.0) return mix(c2, c3, f - 2.0);
@@ -518,7 +529,7 @@ vec3 holoSpectrum(float t) {
 
 // 温和宝石级光泽混合（不会把高光亮部吹白）
 vec3 jewelTint(vec3 base, vec3 foil, float strength) {
-  vec3 modulated = foil * mix(vec3(0.36), base + vec3(0.24), 0.55);
+  vec3 modulated = foil * mix(vec3(0.38), base + vec3(0.26), 0.56);
   return base + modulated * strength;
 }
 
@@ -531,22 +542,62 @@ vec3 blendSoftLight(vec3 base, vec3 blend) {
 }
 
 // 程序化星尘细闪（多尺度微闪烁晶体）
-float glitterMask(vec2 uv, vec2 tilt) {
+float glitterMask(vec2 uv, vec2 tilt, float densityMul) {
   vec2 g1 = uv * vec2(78.0, 138.0);
   vec2 id1 = floor(g1);
   vec2 f1 = fract(g1) - 0.5;
   float h1 = hash21(id1);
-  float phase1 = sin(h1 * 31.4 + tilt.x * 10.0 + tilt.y * 8.0 + uTime * 1.4);
-  float spark1 = smoothstep(0.86, 0.99, h1) * smoothstep(0.36, 0.04, length(f1)) * smoothstep(0.22, 0.96, phase1);
+  float phase1 = sin(h1 * 31.4 + tilt.x * 11.5 + tilt.y * 9.0 + uTime * 1.5);
+  float thresh1 = mix(0.88, 0.72, clamp(densityMul - 1.0, 0.0, 1.0));
+  float spark1 = smoothstep(thresh1, 0.99, h1) * smoothstep(0.38, 0.04, length(f1)) * smoothstep(0.18, 0.96, phase1);
 
-  vec2 g2 = uv * vec2(126.0, 224.0) + 17.3;
+  vec2 g2 = uv * vec2(132.0, 232.0) + 17.3;
   vec2 id2 = floor(g2);
   vec2 f2 = fract(g2) - 0.5;
   float h2 = hash21(id2);
-  float phase2 = cos(h2 * 43.0 - tilt.x * 14.0 + tilt.y * 11.0);
-  float spark2 = smoothstep(0.90, 0.996, h2) * smoothstep(0.40, 0.05, length(f2)) * smoothstep(0.26, 0.97, phase2);
+  float phase2 = cos(h2 * 43.0 - tilt.x * 15.0 + tilt.y * 12.0);
+  float thresh2 = mix(0.91, 0.76, clamp(densityMul - 1.0, 0.0, 1.0));
+  float spark2 = smoothstep(thresh2, 0.996, h2) * smoothstep(0.42, 0.05, length(f2)) * smoothstep(0.22, 0.97, phase2);
 
-  return clamp(spark1 * 1.05 + spark2 * 0.85, 0.0, 1.15);
+  return clamp((spark1 * 1.1 + spark2 * 0.92) * densityMul, 0.0, 1.65);
+}
+
+// 棱镜星尘专属：碎冰钻石多面体晶面（每块晶面拥有独立法线倾角，随角度独立爆闪）
+vec3 prismCrystalFacets(vec2 uv, vec2 tilt, float timeSec) {
+  vec2 p = uv * vec2(11.5, 20.5);
+  vec2 n = floor(p);
+  vec2 f = fract(p);
+
+  float minDist = 8.0;
+  float secDist = 8.0;
+  vec2 bestId = vec2(0.0);
+
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 g = vec2(float(i), float(j));
+      vec2 cellId = n + g;
+      vec2 o = hash22(cellId);
+      vec2 r = g + o - f;
+      float d = dot(r, r);
+      if (d < minDist) {
+        secDist = minDist;
+        minDist = d;
+        bestId = cellId;
+      } else if (d < secDist) {
+        secDist = d;
+      }
+    }
+  }
+
+  vec2 rnd = hash22(bestId + 13.7);
+  vec2 facetNormal = (rnd - 0.5) * 2.2;
+  float align = dot(normalize(facetNormal + vec2(0.001)), normalize(tilt + vec2(0.08, -0.05)));
+  float glint = pow(clamp(align * 0.5 + 0.5, 0.0, 1.0), 4.2);
+  float facetWave = 0.5 + 0.5 * sin(rnd.x * 18.0 + dot(tilt, vec2(8.0, -6.5)) + timeSec * 1.1);
+  float edgeLine = smoothstep(0.11, 0.015, sqrt(secDist) - sqrt(minDist));
+
+  vec3 facetCol = holoSpectrum(rnd.y + dot(tilt, vec2(1.4, -1.1)) + rnd.x * 0.4);
+  return facetCol * (glint * 0.85 + facetWave * 0.35) + vec3(0.95, 0.98, 1.0) * edgeLine * (0.28 + glint * 0.45);
 }
 
 void main() {
@@ -557,139 +608,267 @@ void main() {
   vec3 base = texture2D(uTexture, vUV).rgb;
   vec2 ptr = vec2(uPx, uPy) * 0.01;
   vec2 tilt = ptr - 0.5;
+  float tiltMag = length(tilt);
 
-  // 亮度感知保护（参考 chainsaw-holo）：亮部人脸/白发/雪景自动衰减炫光，暗部与边框充分流光
+  // 亮度感知保护：人脸与高亮雪景保真，暗部与金属边充分流光
   float artLuma = luma(base);
-  float lumaGrace = mix(1.0, 0.24, smoothstep(0.52, 0.92, artLuma));
-  float whiteGuard = mix(1.0, 0.16, smoothstep(0.58, 0.92, artLuma));
+  float lumaGrace = mix(1.0, 0.28, smoothstep(0.54, 0.93, artLuma));
+  float whiteGuard = mix(1.0, 0.20, smoothstep(0.60, 0.93, artLuma));
 
-  // 选择性全息分区遮罩（保底哑光铭牌文字 100% 锐利可读）
+  // 分区遮罩（画窗 / 外框 / 下方铭牌 + 铭牌文字墨迹检测）
   float holoRegion = 1.0;
   float isBorderZone = 0.0;
+  float plaqueMask = 0.0;
+  float textInkMask = 0.0;
+
   if (uIsFullArt < 0.5) {
     float plaqueSdf = roundedBoxSDF(vUV, vec2(0.5, 0.832), vec2(0.436, 0.126), 0.017);
-    float plaqueMask = 1.0 - smoothstep(-0.002, 0.002, plaqueSdf);
+    plaqueMask = 1.0 - smoothstep(-0.002, 0.002, plaqueSdf);
     holoRegion = 1.0 - plaqueMask;
 
     float winSdf = roundedBoxSDF(vUV, vec2(0.5, 0.3645), vec2(0.436, 0.3225), 0.019);
     float inWindow = 1.0 - smoothstep(-0.002, 0.002, winSdf);
     isBorderZone = holoRegion * (1.0 - inWindow);
 
-    // 普通无逆闪卡：仅在画窗内透出微星尘，不喧宾夺主
+    // 精准提取下方铭牌上的文字、标签与装饰星徽（浅底提取深色字，深底提取亮色字）
+    float inkDetect = uIsLightPlaque > 0.5
+      ? smoothstep(0.66, 0.30, artLuma)
+      : smoothstep(0.24, 0.54, artLuma);
+    float innerPlaque = 1.0 - smoothstep(-0.016, -0.004, plaqueSdf);
+    textInkMask = plaqueMask * innerPlaque * inkDetect;
+
     if (uRarityRank < 1.5 && uVariant < 0.5) {
       holoRegion = inWindow;
     }
   } else {
-    // Secret 根目录精装卡：精雕边框全息强度高，画心与底部铭牌柔和保护原画细节
     float innerArtSdf = roundedBoxSDF(vUV, vec2(0.5, 0.48), vec2(0.41, 0.41), 0.016);
     float inCenterArt = 1.0 - smoothstep(-0.02, 0.02, innerArtSdf);
     isBorderZone = 1.0 - inCenterArt;
-    float titleProtect = smoothstep(0.80, 0.86, vUV.y) * smoothstep(0.96, 0.92, vUV.y) *
-                         smoothstep(0.14, 0.22, vUV.x) * smoothstep(0.86, 0.78, vUV.x);
-    holoRegion = mix(1.0, 0.30, titleProtect);
+
+    // 全幅精装卡下方铭文区（y=0.77..0.96）同样提取高对比文字墨迹施加随角异色
+    float lowerBand = smoothstep(0.76, 0.82, vUV.y) * smoothstep(0.97, 0.93, vUV.y) *
+                      smoothstep(0.08, 0.14, vUV.x) * smoothstep(0.92, 0.86, vUV.x);
+    textInkMask = lowerBand * smoothstep(0.38, 0.72, artLuma);
+    holoRegion = mix(1.0, 0.55, lowerBand * (1.0 - textInkMask));
   }
 
-  // 斜向倾角光学窗口（让全息随倾斜游走，而非整张卡常亮发灰）
+  // ---- 核心 Color Flop（随角异色）光程场：同时驱动画面与下方文字 ----
   vec2 dir112 = vec2(0.927, 0.375);
-  float sweepPos = dot(vUV, dir112) - 0.56 - tilt.x * 0.95 + tilt.y * 0.65;
-  float holoBand = 0.28 + 0.72 * exp(-pow(sweepPos * 2.55, 2.0));
-  float borderBoost = mix(1.0, 1.42, isBorderZone);
+  float viewAngle = dot(tilt, vec2(1.65, -1.25)) + tiltMag * 0.75;
+  float spatialShift = dot(vUV - 0.5, vec2(0.58, 0.42));
+  float flopPhase = viewAngle * 0.92 + spatialShift * 0.65;
 
-  float rainbowCoord = dot(vUV, dir112) * 1.42 + dot(tilt, vec2(1.05, 0.72));
+  // 各稀有度专属随角异色色相带
+  vec3 flopRare   = mix(vec3(0.42, 0.48, 1.00), vec3(0.84, 0.42, 1.00), 0.5 + 0.5 * sin(flopPhase * 5.2));
+  vec3 flopHolo   = thinFilmFlop(flopPhase * 1.15, vec3(0.0, 0.33, 0.67));
+  vec3 flopUltra  = mix(vec3(1.00, 0.82, 0.30), thinFilmFlop(flopPhase * 1.05 + 0.12, vec3(0.05, 0.38, 0.72)), 0.58);
+  vec3 flopSecret = thinFilmFlop(flopPhase * 1.35 + uTime * 0.08, vec3(0.0, 0.28, 0.62));
+  vec3 flopLive   = thinFilmFlop(flopPhase * 1.55 + uTime * 0.18, vec3(0.10, 0.42, 0.76));
+
+  float sweepPos = dot(vUV, dir112) - 0.56 - tilt.x * 1.05 + tilt.y * 0.72;
+  float holoBand = 0.24 + 0.76 * exp(-pow(sweepPos * 2.4, 2.0));
+  float borderBoost = mix(1.0, 1.52, isBorderZone);
+
+  float rainbowCoord = dot(vUV, dir112) * 1.55 + viewAngle * 0.85;
   vec3 rainbow = holoSpectrum(rainbowCoord);
-  float sparkle = glitterMask(vUV, tilt) * uGlitterScale;
+  float glitterDensity = uVariant > 1.5 ? 1.85 : (uVariant > 0.5 ? 1.25 : 1.0);
+  float sparkle = glitterMask(vUV, tilt, glitterDensity) * uGlitterScale;
 
   vec3 col = base;
   float hScale = uHoloScale;
+  vec3 activeTextFlop = flopHolo;
+  float textFlopStrength = 0.0;
 
-  // --- 六阶稀有度（含 Tier-6 LIVE RARE 极光流彩）与异画克制全息光学 ---
-  if (uRarityRank < 1.5 && uVariant < 0.5) {
-    // Common：画窗微星尘细闪
-    float spAmt = (0.16 + uHyp * 0.24) * holoRegion * whiteGuard;
-    col += rainbow * sparkle * spAmt;
-  } else if (uRarityRank >= 5.5) {
-    // Tier-6 LIVE RARE：极光三棱对旋流彩 + 液态极光边辉 + 细钻星尘（亮部保护让动态 GIF 原画通透明晰）
+  // --- 六阶稀有度差异化光学（显著拉大 Common -> Rare -> Holo -> Ultra -> Secret -> LIVE 层次） ---
+  if (uRarityRank < 1.5) {
+    // Tier 1 Common：极克制温润哑光，保留一点点细微星尘（衬托高阶闪卡）
+    if (uVariant < 0.5) {
+      float spAmt = (0.04 + uHyp * 0.08) * holoRegion * whiteGuard;
+      col += vec3(0.95, 0.92, 0.86) * sparkle * spAmt;
+      activeTextFlop = mix(vec3(0.86, 0.74, 0.54), vec3(0.72, 0.82, 0.94), 0.5 + 0.5 * sin(flopPhase * 3.5));
+      textFlopStrength = 0.16 * (0.3 + uHyp * 0.7);
+    }
+  } else if (uRarityRank < 2.5) {
+    // Tier 2 Rare：紫蓝双色薄膜随角异色 + 柔和丝绸扫光
+    float silkBand = exp(-pow((sweepPos + 0.08) * 3.2, 2.0));
+    float foilStr = (0.16 + uHyp * 0.26) * (0.4 + 0.6 * silkBand) * lumaGrace * borderBoost * holoRegion * hScale;
+    col = jewelTint(col, flopRare, foilStr);
+    col += flopRare * sparkle * (0.12 + uHyp * 0.18) * whiteGuard * holoRegion;
+    activeTextFlop = flopRare;
+    textFlopStrength = 0.48 * (0.45 + uHyp * 0.55);
+  } else if (uRarityRank < 3.5) {
+    // Tier 3 Holo：112° 衍射光栅彩虹条纹 + 鲜明随角异色
+    float grating = 0.65 + 0.35 * sin(dot(vUV, vec2(180.0, 74.0)) + tilt.x * 28.0);
+    vec3 holoCol = mix(rainbow, flopHolo, 0.52) * grating;
+    float foilStr = (0.24 + uHyp * 0.36) * holoBand * lumaGrace * borderBoost * holoRegion * hScale;
+    col = jewelTint(col, holoCol, foilStr);
+    col += flopHolo * sparkle * (0.24 + uHyp * 0.34) * whiteGuard * holoRegion;
+    activeTextFlop = mix(flopHolo, rainbow, 0.4);
+    textFlopStrength = 0.72 * (0.5 + uHyp * 0.5);
+  } else if (uRarityRank < 4.5) {
+    // Tier 4 Ultra：皇家鎏金放射光束 + 金翠玫三色薄膜随角异色 + 金箔细闪
     vec2 d1 = (vUV - vec2(0.5, 0.36)) * vec2(CARD_ASPECT, 1.0);
-    float a1 = atan(d1.y, d1.x) + uPx * 0.022 + uTime * 0.32;
-    float ray1 = fract(a1 / 0.3927);
-    vec3 auroraBeam = vec3(0.0, 0.96, 0.83) * smoothstep(0.18, 0.04, abs(ray1 - 0.14))
-                    + vec3(1.0, 0.42, 0.86) * smoothstep(0.18, 0.04, abs(ray1 - 0.52))
-                    + vec3(1.0, 0.86, 0.42) * smoothstep(0.18, 0.04, abs(ray1 - 0.84));
-
-    float auroraWave = 0.5 + 0.5 * sin(vUV.x * 7.5 - vUV.y * 5.2 + uTime * 1.9 + tilt.x * 4.5);
-    vec3 liveSpectrum = mix(vec3(0.06, 0.96, 0.84), vec3(0.98, 0.44, 0.88), auroraWave);
-    liveSpectrum = mix(liveSpectrum, vec3(1.0, 0.88, 0.48), 0.28 * (0.5 + 0.5 * cos(vUV.y * 9.0 + uTime * 1.4)));
-
-    float regionScale = mix(0.52, 1.45, isBorderZone) * holoRegion;
-    vec3 liveFoil = liveSpectrum * 0.52 + auroraBeam * 0.38 + rainbow * 0.25;
-    float foilStr = (0.20 + uHyp * 0.30) * (0.48 + 0.52 * holoBand) * lumaGrace * regionScale * hScale;
-    col = jewelTint(col, liveFoil, foilStr);
-    col += mix(vec3(0.76, 1.0, 0.96), vec3(1.0, 0.92, 0.72), auroraWave) * sparkle * (0.22 + uHyp * 0.30) * whiteGuard * regionScale;
-  } else if (uRarityRank >= 4.5) {
-    // Secret Rare：精雕边框高亮流彩 + 柔和双向对旋星芒 + 细腻星尘（绝不遮挡原画）
+    float a1 = atan(d1.y, d1.x) + uPx * 0.022;
+    float ray = fract(a1 / 0.17453);
+    float burst = smoothstep(0.22, 0.03, abs(ray - 0.45));
+    vec3 ultraFoil = mix(flopUltra, vec3(1.0, 0.88, 0.46), burst * 0.62);
+    float foilStr = (0.26 + uHyp * 0.38) * (0.38 + 0.62 * holoBand) * lumaGrace * borderBoost * holoRegion * hScale;
+    col = jewelTint(col, ultraFoil, foilStr);
+    col += (vec3(1.0, 0.90, 0.54) * burst * 0.11 + flopUltra * sparkle * 0.34) * (0.38 + uHyp * 0.68) * whiteGuard * holoRegion;
+    activeTextFlop = flopUltra;
+    textFlopStrength = 0.88 * (0.55 + uHyp * 0.45);
+  } else if (uRarityRank < 5.5) {
+    // Tier 5 Secret：双向对旋激光星芒 + 深邃粉青金三段随角异色
     vec2 d1 = (vUV - vec2(0.5, 0.35)) * vec2(CARD_ASPECT, 1.0);
-    float a1 = atan(d1.y, d1.x) + uPx * 0.0244;
+    float a1 = atan(d1.y, d1.x) + uPx * 0.028;
     float ray1 = fract(a1 / 0.41888);
-    vec3 beam1 = vec3(1.0, 0.44, 0.84) * smoothstep(0.16, 0.05, abs(ray1 - 0.09))
-               + vec3(0.36, 0.88, 1.0) * smoothstep(0.16, 0.05, abs(ray1 - 0.58));
+    vec3 beam1 = vec3(1.0, 0.36, 0.86) * smoothstep(0.18, 0.04, abs(ray1 - 0.09))
+               + vec3(0.28, 0.92, 1.0) * smoothstep(0.18, 0.04, abs(ray1 - 0.58));
 
     vec2 d2 = (vUV - vec2(0.5, 0.58)) * vec2(CARD_ASPECT, 1.0);
-    float a2 = atan(d2.y, d2.x) + (100.0 - uPy) * 0.0244;
+    float a2 = atan(d2.y, d2.x) + (100.0 - uPy) * 0.028;
     float ray2 = fract(a2 / 0.2618);
-    vec3 beam2 = vec3(1.0, 0.84, 0.42) * smoothstep(0.20, 0.05, abs(ray2 - 0.12));
+    vec3 beam2 = vec3(1.0, 0.86, 0.38) * smoothstep(0.22, 0.04, abs(ray2 - 0.12));
 
-    float regionScale = mix(0.62, 1.28, isBorderZone) * holoRegion;
-    vec3 secretFoil = rainbow * 0.46 + beam1 * 0.34 + beam2 * 0.28;
-    float foilStr = (0.20 + uHyp * 0.30) * holoBand * lumaGrace * regionScale * hScale;
+    float regionScale = mix(0.66, 1.42, isBorderZone) * holoRegion;
+    vec3 secretFoil = flopSecret * 0.56 + beam1 * 0.38 + beam2 * 0.32;
+    float foilStr = (0.26 + uHyp * 0.38) * (0.42 + 0.58 * holoBand) * lumaGrace * regionScale * hScale;
     col = jewelTint(col, secretFoil, foilStr);
-    col += vec3(1.0, 0.94, 0.80) * sparkle * (0.18 + uHyp * 0.28) * whiteGuard * regionScale;
-  } else if (uRarityRank >= 3.5) {
-    // Ultra Rare：金色放射光束 + 温润彩虹折射（外框金芒闪耀，画窗通透清晰）
-    vec2 d1 = (vUV - vec2(0.5, 0.36)) * vec2(CARD_ASPECT, 1.0);
-    float a1 = atan(d1.y, d1.x) + uPx * 0.01745;
-    float ray = fract(a1 / 0.17453);
-    float burst = smoothstep(0.20, 0.04, abs(ray - 0.45));
-    vec3 ultraFoil = mix(rainbow, vec3(1.0, 0.88, 0.56), burst * 0.58);
-    float foilStr = (0.18 + uHyp * 0.28) * holoBand * lumaGrace * borderBoost * holoRegion * hScale;
-    col = jewelTint(col, ultraFoil, foilStr);
-    col += (vec3(1.0, 0.90, 0.62) * burst * 0.065 + rainbow * sparkle * 0.22) * (0.3 + uHyp * 0.7) * whiteGuard * holoRegion;
+    col += mix(vec3(1.0, 0.94, 0.80), flopSecret, 0.45) * sparkle * (0.26 + uHyp * 0.36) * whiteGuard * regionScale;
+    activeTextFlop = flopSecret;
+    textFlopStrength = 0.96 * (0.6 + uHyp * 0.4);
   } else {
-    // Rare / Holo / Reverse / Prism：克制彩虹折射 + 星尘微闪
-    float variantBoost = uVariant > 1.5 ? 1.24 : (uVariant > 0.5 ? 1.12 : (uRarityRank > 2.5 ? 1.05 : 0.78));
-    float foilStr = (0.15 + uHyp * 0.26) * variantBoost * holoBand * lumaGrace * borderBoost * holoRegion * hScale;
-    col = jewelTint(col, rainbow, foilStr);
-    col += rainbow * sparkle * (0.16 + uHyp * 0.26) * variantBoost * whiteGuard * holoRegion;
+    // Tier 6 LIVE RARE：液态极光三棱对旋 + 动态色散波 + 全幅极光随角异色
+    vec2 d1 = (vUV - vec2(0.5, 0.36)) * vec2(CARD_ASPECT, 1.0);
+    float a1 = atan(d1.y, d1.x) + uPx * 0.026 + uTime * 0.38;
+    float ray1 = fract(a1 / 0.3927);
+    vec3 auroraBeam = vec3(0.0, 0.98, 0.85) * smoothstep(0.20, 0.04, abs(ray1 - 0.14))
+                    + vec3(1.0, 0.38, 0.88) * smoothstep(0.20, 0.04, abs(ray1 - 0.52))
+                    + vec3(1.0, 0.88, 0.40) * smoothstep(0.20, 0.04, abs(ray1 - 0.84));
+
+    float auroraWave = 0.5 + 0.5 * sin(vUV.x * 8.0 - vUV.y * 5.6 + uTime * 2.1 + tilt.x * 5.2);
+    vec3 liveSpectrum = mix(flopLive, mix(vec3(0.04, 0.98, 0.86), vec3(1.0, 0.40, 0.88), auroraWave), 0.55);
+
+    float regionScale = mix(0.58, 1.52, isBorderZone) * holoRegion;
+    vec3 liveFoil = liveSpectrum * 0.58 + auroraBeam * 0.42 + rainbow * 0.25;
+    float foilStr = (0.25 + uHyp * 0.36) * (0.50 + 0.50 * holoBand) * lumaGrace * regionScale * hScale;
+    col = jewelTint(col, liveFoil, foilStr);
+    col += mix(vec3(0.72, 1.0, 0.96), flopLive, 0.55) * sparkle * (0.30 + uHyp * 0.38) * whiteGuard * regionScale;
+    activeTextFlop = flopLive;
+    textFlopStrength = 1.0;
   }
 
-  // foil-glare：轻盈径向镜面高光（soft-light，永不过曝）
+  // --- 独立异画闪膜工艺叠加（对全 6 阶均生效！彻底拉开 原版 / 逆闪 / 棱镜 的视觉差距） ---
+  if (uVariant > 0.5 && uVariant < 1.5) {
+    // 1. 逆闪异画 (Reverse Foil)：激光交叉拉丝金属蚀刻 + 强烈银紫青金随角异色 + 边框加倍金属反光
+    float etch1 = 0.5 + 0.5 * sin((vUV.x * 210.0 + vUV.y * 130.0) + tilt.x * 22.0);
+    float etch2 = 0.5 + 0.5 * sin((vUV.x * 130.0 - vUV.y * 210.0) - tilt.y * 18.0);
+    float brushedMetal = mix(etch1, etch1 * etch2, 0.48);
+    vec3 revFlop = thinFilmFlop(flopPhase * 1.75 + 0.22, vec3(0.08, 0.36, 0.74));
+    vec3 chromeSheen = mix(vec3(0.90, 0.95, 1.0), revFlop, 0.72) * (0.55 + 0.65 * brushedMetal);
+
+    float revMask = mix(0.62, 1.48, isBorderZone) * holoRegion;
+    float revStr = (0.26 + uHyp * 0.36) * (0.45 + 0.55 * holoBand) * lumaGrace * revMask * hScale;
+    col = jewelTint(col, chromeSheen, revStr);
+    // 逆闪标志性金属扫描高光带
+    float revSlash = smoothstep(0.09, 0.01, abs(sweepPos - 0.14)) * (0.35 + 0.65 * brushedMetal);
+    col += revFlop * revSlash * (0.22 + uHyp * 0.28) * whiteGuard * revMask * hScale;
+    activeTextFlop = mix(activeTextFlop, revFlop, 0.72);
+    textFlopStrength = max(textFlopStrength, 0.92);
+  } else if (uVariant >= 1.5) {
+    // 2. 棱镜星尘 (Prism Stardust)：碎冰钻石多面体晶面切光 + 3x 彩色钻粉爆闪
+    vec3 facets = prismCrystalFacets(vUV, tilt, uTime);
+    vec3 prismFlop = thinFilmFlop(flopPhase * 2.05 + 0.45, vec3(0.0, 0.33, 0.66));
+    float prismMask = mix(0.72, 1.45, isBorderZone) * holoRegion;
+    float prismStr = (0.28 + uHyp * 0.40) * lumaGrace * prismMask * hScale;
+    col = jewelTint(col, facets * 0.85 + prismFlop * 0.45, prismStr);
+    // 彩色钻石火彩粒子
+    vec3 fireCol = holoSpectrum(hash21(floor(vUV * vec2(78.0, 138.0))) + flopPhase * 1.4);
+    col += fireCol * sparkle * (0.38 + uHyp * 0.46) * whiteGuard * prismMask;
+    activeTextFlop = mix(prismFlop, facets, 0.45);
+    textFlopStrength = 1.0;
+  }
+
+  // --- 下方铭牌文字 / 徽章专属 Color Flop 随角异色偏光 ---
+  if (textInkMask > 0.01 && textFlopStrength > 0.01) {
+    float textSweep = exp(-pow((vUV.x * 1.15 - 0.55 - tilt.x * 1.35 + tilt.y * 0.45) * 2.6, 2.0));
+    float textGlint = smoothstep(0.14, 0.01, abs(vUV.x - (0.5 + tilt.x * 0.95)));
+    vec3 flopColor = mix(activeTextFlop, vec3(1.0, 0.98, 0.92), textGlint * 0.55);
+
+    if (uIsFullArt < 0.5 && uIsLightPlaque > 0.5) {
+      // 浅色铭牌深色雕刻字：压印金属偏光染色 + 镜面掠光，保持高对比易读
+      vec3 metallicInk = mix(base, flopColor * 0.72, textFlopStrength * (0.48 + 0.42 * textSweep) * hScale);
+      metallicInk += flopColor * textGlint * 0.34 * textFlopStrength * hScale;
+      col = mix(col, metallicInk, textInkMask);
+    } else {
+      // 深色铭牌 & 全幅精装卡亮色烫金字：强随角异色流彩 + 扫光高光
+      vec3 glowingInk = mix(base, flopColor * 1.12, textFlopStrength * (0.58 + 0.36 * textSweep) * hScale);
+      glowingInk += flopColor * (textGlint * 0.42 + sparkle * 0.22) * textFlopStrength * hScale;
+      col = mix(col, glowingInk, textInkMask);
+    }
+  }
+
+  // 铭牌底板微弱清漆随角流动光（不遮字、提升实体卡一体感）
+  if (plaqueMask > 0.01 && uRarityRank >= 3.0) {
+    float pSweep = exp(-pow((vUV.x - 0.5 - tilt.x * 1.1) * 3.0, 2.0));
+    col += activeTextFlop * pSweep * plaqueMask * (1.0 - textInkMask) * 0.055 * hScale;
+  }
+
+  // foil-glare：轻盈径向镜面高光
   float glareDist = length((vUV - ptr) * vec2(CARD_ASPECT, 1.0));
   float glareVal = smoothstep(0.68, 0.0, glareDist);
-  float glareOp = (0.06 + uHyp * 0.16) * whiteGuard * uGlareScale * (uIsFullArt > 0.5 ? 0.8 : mix(0.22, 1.0, holoRegion));
-  col = mix(col, blendSoftLight(col, mix(vec3(0.42), vec3(0.92), glareVal)), glareOp);
+  float glareOp = (0.06 + uHyp * 0.17) * whiteGuard * uGlareScale * (uIsFullArt > 0.5 ? 0.82 : mix(0.28, 1.0, holoRegion));
+  col = mix(col, blendSoftLight(col, mix(vec3(0.42), vec3(0.94), glareVal)), glareOp);
 
   // foil-clearcoat：典藏亚克力清漆斜切双玻璃反光带
   float ccShift = (1.0 - ptr.x) * 0.85;
   float ccCoord = vUV.x * 0.927 + vUV.y * 0.375 - ccShift * 0.55;
-  float band1 = smoothstep(0.048, 0.006, abs(ccCoord - 0.44)) * 0.16;
-  float band2 = smoothstep(0.018, 0.003, abs(ccCoord - 0.53)) * 0.09;
-  float ccVertMask = 1.0 - smoothstep(0.32, 0.76, vUV.y);
-  col += vec3(1.0) * (band1 + band2) * ccVertMask * (0.32 + uHyp * 0.52) * whiteGuard * uGlareScale;
+  float band1 = smoothstep(0.048, 0.006, abs(ccCoord - 0.44)) * (uVariant > 0.5 ? 0.22 : 0.16);
+  float band2 = smoothstep(0.018, 0.003, abs(ccCoord - 0.53)) * (uVariant > 0.5 ? 0.14 : 0.09);
+  float ccVertMask = 1.0 - smoothstep(0.36, 0.84, vUV.y);
+  col += vec3(1.0) * (band1 + band2) * ccVertMask * (0.32 + uHyp * 0.54) * whiteGuard * uGlareScale;
 
   // 局部轻盈光斑 + 顶部微光边缘
   float spot = exp(-dot((vUV - ptr) * vec2(3.0, 5.0), (vUV - ptr) * vec2(3.0, 5.0)));
   col += vec3(1.0) * spot * (0.02 + uHyp * 0.09) * whiteGuard * uGlareScale;
   col += vec3(1.0) * smoothstep(0.10, 0.0, vUV.y) * 0.06 * whiteGuard * uGlareScale;
 
-  // 卡片斜切内高光边 & Secret 金边 & LIVE 流动极光钻边
-  float rimLine = smoothstep(-0.008, -0.001, outerSdf);
+  // 3D 悬浮浮雕与侧视倒角材质（基于亮度梯度重建微浮雕法线，在 360° 侧视/斜视角下产生真实金属凸起高光与凹陷微影）
+  vec2 eStep = vec2(0.0034, 0.0019);
+  float hL = dot(texture2D(uTexture, clamp(vUV - vec2(eStep.x, 0.0), 0.002, 0.998)).rgb, vec3(0.299, 0.587, 0.114));
+  float hR = dot(texture2D(uTexture, clamp(vUV + vec2(eStep.x, 0.0), 0.002, 0.998)).rgb, vec3(0.299, 0.587, 0.114));
+  float hU = dot(texture2D(uTexture, clamp(vUV - vec2(0.0, eStep.y), 0.002, 0.998)).rgb, vec3(0.299, 0.587, 0.114));
+  float hD = dot(texture2D(uTexture, clamp(vUV + vec2(0.0, eStep.y), 0.002, 0.998)).rgb, vec3(0.299, 0.587, 0.114));
+  vec2 reliefGrad = vec2(hR - hL, hD - hU);
+  float reliefMag = clamp(length(reliefGrad) * 4.2, 0.0, 1.0);
+  vec2 lightDir2D = normalize(vec2((ptr.x - 0.5) * 2.2 + 0.25, (ptr.y - 0.5) * 2.2 - 0.35));
+  float bevelLit = dot(reliefGrad, lightDir2D) * (2.2 + uHyp * 3.4);
+  float reliefWeight = mix(0.22, 0.62, clamp((uRarityRank - 1.0) / 5.0, 0.0, 1.0)) + (uVariant > 0.5 ? 0.18 : 0.0);
+  // 浮雕受光面高光（带随角异色金属反光）与背光面微雕阴影
+  vec3 embossHighlight = mix(vec3(1.0, 0.98, 0.94), activeTextFlop, uRarityRank >= 3.0 || uVariant > 0.5 ? 0.58 : 0.18);
+  col += embossHighlight * max(0.0, bevelLit) * reliefWeight * (0.55 + uHyp * 0.85) * whiteGuard * uGlareScale;
+  col -= vec3(0.18, 0.16, 0.22) * max(0.0, -bevelLit) * reliefWeight * (0.45 + uHyp * 0.55);
+  // 侧视菲涅尔悬浮边缘光（旋转到斜角/侧角时轮廓浮雕感显著增强）
+  float edgeFresnel = smoothstep(-0.045, -0.002, outerSdf) * pow(clamp(uHyp, 0.0, 1.0), 1.35);
+  col += mix(vec3(0.95, 0.96, 1.0), activeTextFlop, 0.62) * edgeFresnel * (0.20 + reliefMag * 0.22) * uGlareScale;
+
+  // 卡片斜切内高光边（按 6 阶稀有度与异画工艺呈现不同流动金属边）
+  float rimLine = smoothstep(-0.009, -0.001, outerSdf);
   if (uRarityRank >= 5.5) {
-    float rimPhase = 0.5 + 0.5 * sin(vUV.x * 6.0 + vUV.y * 10.0 - uTime * 3.2);
-    vec3 liveRim = mix(vec3(0.0, 0.96, 0.84), vec3(1.0, 0.46, 0.88), rimPhase);
-    liveRim = mix(liveRim, vec3(1.0, 0.88, 0.48), 0.35 * (0.5 + 0.5 * cos(vUV.y * 8.0 + uTime * 2.1)));
-    col = mix(col, liveRim, rimLine * 0.78);
+    float rimPhase = 0.5 + 0.5 * sin(vUV.x * 6.0 + vUV.y * 10.0 - uTime * 3.4);
+    vec3 liveRim = mix(vec3(0.0, 0.98, 0.86), vec3(1.0, 0.42, 0.88), rimPhase);
+    liveRim = mix(liveRim, vec3(1.0, 0.88, 0.44), 0.35 * (0.5 + 0.5 * cos(vUV.y * 8.0 + uTime * 2.2)));
+    col = mix(col, liveRim, rimLine * 0.86);
+  } else if (uRarityRank >= 4.5) {
+    col = mix(col, mix(vec3(1.0, 0.82, 0.44), flopSecret, 0.42), rimLine * 0.72);
+  } else if (uRarityRank >= 3.5) {
+    col = mix(col, mix(vec3(1.0, 0.86, 0.42), flopUltra, 0.35), rimLine * 0.56);
+  } else if (uVariant >= 1.5) {
+    col = mix(col, activeTextFlop, rimLine * 0.55);
+  } else if (uVariant > 0.5) {
+    col = mix(col, mix(vec3(0.92, 0.96, 1.0), activeTextFlop, 0.5), rimLine * 0.48);
   } else {
-    vec3 rimCol = uRarityRank >= 4.5 ? vec3(0.98, 0.82, 0.46) : vec3(0.95);
-    col = mix(col, rimCol, rimLine * (uRarityRank >= 4.5 ? 0.58 : 0.24));
+    col = mix(col, vec3(0.95), rimLine * (uRarityRank >= 2.5 ? 0.32 : 0.16));
   }
 
   gl_FragColor = vec4(clamp(col, 0.0, 1.0) * cardAlpha, cardAlpha);
@@ -714,6 +893,7 @@ export function createCardFrontShader(texture) {
         uRarityRank: { value: 1, type: 'f32' },
         uVariant: { value: 0, type: 'f32' },
         uIsFullArt: { value: 0, type: 'f32' },
+        uIsLightPlaque: { value: 0, type: 'f32' },
         uHoloScale: { value: 1, type: 'f32' },
         uGlitterScale: { value: 1, type: 'f32' },
         uGlareScale: { value: 1, type: 'f32' },
