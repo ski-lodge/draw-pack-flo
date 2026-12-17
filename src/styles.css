@@ -810,6 +810,14 @@ html[data-studio-light="day"] .gallery-seg-btn.owned-craft:not(.active) {
   color: var(--chrome-muted);
 }
 
+.gallery-sec-tip {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--chrome-muted);
+  opacity: 0.82;
+}
+
 .gallery-seg-row {
   display: flex;
   gap: 5px;
@@ -963,18 +971,18 @@ html[data-studio-light="day"] .gallery-seg-btn.owned-craft:not(.active) {
   box-shadow: 0 8px 22px -4px rgba(0, 245, 212, 0.72), 0 0 12px -2px rgba(255, 102, 220, 0.45);
 }
 
-.gallery-dock-live {
+.gallery-dock-crest {
   position: absolute;
-  left: 2px;
-  top: 2px;
-  padding: 1px 4px;
-  border-radius: 99px;
-  background: linear-gradient(120deg, #00f5d4, #ff66dc);
-  color: #061217;
-  font-family: var(--font-mono);
-  font-size: 7.5px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
+  left: 3px;
+  top: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(6, 14, 22, 0.88);
+  border: 1px solid rgba(0, 245, 212, 0.72);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 8px rgba(0, 245, 212, 0.42);
 }
 
 .gallery-dock-card img {
@@ -1309,6 +1317,7 @@ html[data-studio-light="day"] .pity-meter.pity-ready .console-val {
 }
 
 .binder-head {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1365,7 +1374,7 @@ html[data-studio-light="day"] .pity-meter.pity-ready .console-val {
 }
 
 .binder-grid {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
   padding: 20px 24px 26px;
   overflow-y: auto;
@@ -1428,25 +1437,19 @@ html[data-studio-light="day"] .pity-meter.pity-ready .console-val {
     0 0 14px -4px rgba(255, 102, 220, 0.32);
 }
 
-.binder-live-pill {
+.binder-craft-badge {
   position: absolute;
   left: 6px;
   top: 6px;
   z-index: 3;
-  padding: 2px 7px;
-  border-radius: 99px;
-  background: linear-gradient(120deg, rgba(6, 26, 32, 0.92), rgba(26, 12, 38, 0.92));
-  border: 1px solid rgba(0, 245, 212, 0.78);
-  color: #7bfce8;
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  box-shadow: 0 0 10px rgba(0, 245, 212, 0.36);
-}
-
-.binder-slot.rarity-live .binder-foil-pill {
-  top: 28px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(10, 12, 22, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.52);
 }
 
 .binder-slot.unlocked:hover {
@@ -1564,13 +1567,22 @@ html[data-studio-light="day"] .pity-meter.pity-ready .console-val {
 
 .binder-meta-sub {
   display: flex;
+  align-items: center;
   justify-content: space-between;
+  gap: 6px;
   margin-top: 3px;
   font-family: var(--font-mono);
   font-size: 9.5px;
   font-weight: 600;
-  opacity: 0.8;
+  opacity: 0.88;
   font-variant-numeric: tabular-nums;
+}
+
+.binder-crest-inline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 /* ---------- 多 IP / 多卡包切换展馆弹窗 ---------- */
@@ -1579,10 +1591,11 @@ html[data-studio-light="day"] .pity-meter.pity-ready .console-val {
 }
 
 .pack-ip-tabs {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 14px 24px 0;
+  padding: 14px 24px 10px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -2074,6 +2087,7 @@ html[data-studio-light="day"] .pity-meter.pity-ready .console-val {
 
 /* 典藏册自选卡模式提示栏与可选未解锁槽位 */
 .selector-banner {
+  flex-shrink: 0;
   margin: 12px 24px 0;
   padding: 10px 15px;
   border-radius: 13px;
@@ -2383,6 +2397,7 @@ html[data-studio-light="day"] .pity-meter.pity-ready .console-val {
 }
 
 .dev-debug-bar {
+  flex-shrink: 0;
   padding: 10px 24px 14px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   display: flex;
@@ -2640,6 +2655,7 @@ html[data-studio-light="day"] .companion-copy small {
 
 /* ---------- 典藏册稀有度筛选、心愿单定轨与本命印记 ---------- */
 .binder-toolbar {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2741,16 +2757,17 @@ html[data-studio-light="day"] .companion-copy small {
   right: 6px;
   bottom: 6px;
   z-index: 3;
-  padding: 2px 7px;
-  border-radius: 99px;
-  background: linear-gradient(135deg, rgba(168, 42, 88, 0.92), rgba(108, 26, 62, 0.94));
-  border: 1px solid rgba(255, 168, 202, 0.72);
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  background: linear-gradient(135deg, rgba(168, 42, 88, 0.94), rgba(108, 26, 62, 0.96));
+  border: 1px solid rgba(255, 168, 202, 0.78);
   color: #fff0f6;
-  font-size: 9.5px;
-  font-weight: 700;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  justify-content: center;
+  box-shadow: 0 3px 10px rgba(168, 42, 88, 0.45);
 }
 
 /* ---------- 6 阶稀有度与闪膜光学图鉴弹窗 (#codexModal) ---------- */
@@ -2759,13 +2776,17 @@ html[data-studio-light="day"] .companion-copy small {
 }
 
 .codex-scroll {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
   padding: 18px 24px 26px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 18px;
+}
+
+.codex-scroll > * {
+  flex-shrink: 0;
 }
 
 .codex-sec-title {
@@ -2885,7 +2906,32 @@ html[data-studio-light="day"] .companion-copy small {
   border: 1px solid rgba(255, 255, 255, 0.1);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
+}
+
+.codex-craft-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.codex-craft-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: rgba(8, 12, 18, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: #f5d27a;
+}
+
+.codex-craft-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
 
 .codex-craft-badge {
@@ -2916,22 +2962,32 @@ html[data-studio-light="day"] .companion-copy small {
 
 /* ---------- 星尘工坊 · 头衔与成就 · 签语手札 三合一典藏馆 (#achModal) ---------- */
 .sanctuary-tabs {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 14px 24px 0;
+  padding: 12px 24px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   overflow-x: auto;
   scrollbar-width: none;
 }
 
+.sanctuary-tabs::-webkit-scrollbar {
+  display: none;
+}
+
 .sanctuary-pane {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
   padding: 16px 24px 22px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.sanctuary-pane > * {
+  flex-shrink: 0;
 }
 
 .sanctuary-pane[hidden] {
@@ -3265,9 +3321,11 @@ html[data-studio-light="day"] .companion-copy small {
   .codex-scroll {
     padding: 14px;
   }
-  .binder-toolbar,
-  .sanctuary-tabs {
+  .binder-toolbar {
     padding: 10px 14px 0;
+  }
+  .sanctuary-tabs {
+    padding: 10px 14px 10px;
   }
 }
 
@@ -3814,10 +3872,19 @@ html[data-studio-light="day"] .companion-copy small {
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 .ach-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 13px;
   font-weight: 700;
   color: #f4ebd8;
   letter-spacing: 0.04em;
+}
+.ach-section-title .v-icon {
+  width: 15px;
+  height: 15px;
+  color: #f2cf7e;
+  flex-shrink: 0;
 }
 .ach-section-sub {
   font-size: 11px;

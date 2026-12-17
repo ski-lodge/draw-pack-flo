@@ -242,6 +242,186 @@ export function createGlowDiscShader(is3D = false) {
   });
 }
 
+/* ---------- 2.5 每张高等级卡专属 3D 边框体积迷雾与微光粒子着色器 ---------- */
+const CARD_MIST_AURA_FRAG = /* glsl */ `
+precision highp float;
+
+varying vec2 vUV;
+
+uniform vec4 uColorA;       // 主流光色 + 整体强度
+uniform vec4 uColorB;       // 次流彩渐变色 + 粒子亮度倍率
+uniform vec4 uColorC;       // 粒子高光色 + 预留
+uniform float uTime;
+uniform float uRarityRank;  // 1..6
+uniform float uSeed;        // 每张卡独立相位种子
+
+const float CARD_ASPECT = 0.5625;
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(127.1, 311.7));
+  p += dot(p, p + 34.53);
+  return fract(p.x * p.y);
+}
+
+float vnoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = hash21(i);
+  float b = hash21(i + vec2(1.0, 0.0));
+  float c = hash21(i + vec2(0.0, 1.0));
+  float d = hash21(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+float fbm(vec2 p) {
+  float v = 0.0;
+  float amp = 0.52;
+  mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+  for (int i = 0; i < 3; i++) {
+    v += amp * vnoise(p);
+    p = rot * p * 2.02 + vec2(1.7, 9.2);
+    amp *= 0.5;
+  }
+  return v;
+}
+
+// 极细均匀针尖微粒场（~1.8-2.6px 统一细粒，零晶格裁切、零大小跳变、零孤立闪烁）
+float microDustLayer(vec2 coord, float freq, float seedOff, float densityGate, float sharpness) {
+  vec2 p = coord * freq;
+  vec2 cell = floor(p);
+  vec2 f = fract(p);
+  float rnd = hash21(cell + vec2(seedOff, seedOff * 1.37));
+  float presence = smoothstep(densityGate, min(0.995, densityGate + 0.14), rnd);
+  if (presence <= 0.001) return 0.0;
+  vec2 jitter = vec2(
+    0.28 + 0.44 * fract(rnd * 19.73),
+    0.28 + 0.44 * fract(rnd * 43.17)
+  );
+  vec2 dv = f - jitter;
+  float d2 = dot(dv, dv);
+  float dist = sqrt(d2);
+  float dotCore = exp(-d2 * sharpness) * smoothstep(0.26, 0.05, dist);
+  return dotCore * presence;
+}
+
+void main() {
+  // Quad 尺寸为 cardW * 1.66 × cardH * 1.48，将 UV 映射到以卡中心为原点的物理比例空间
+  vec2 phys = (vUV - 0.5) * vec2(1.66 * CARD_ASPECT, 1.48);
+  vec2 cardHalf = vec2(0.5 * CARD_ASPECT, 0.5);
+  float rCorner = 0.052 * CARD_ASPECT;
+
+  // 贴合卡牌圆角轮廓的精确距离场（sd=0 即卡框外缘，outerD>0 向外羽化）
+  vec2 q = abs(phys) - (cardHalf - vec2(rCorner));
+  float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rCorner;
+  float outerD = max(0.0, sd);
+
+  // Quad 边界柔和归零，彻底避免任何矩形裁切感
+  float edgeX = smoothstep(0.0, 0.16, min(vUV.x, 1.0 - vUV.x));
+  float edgeY = smoothstep(0.0, 0.16, min(vUV.y, 1.0 - vUV.y));
+  float edgeFade = edgeX * edgeY;
+  edgeFade *= edgeFade;
+
+  // 圆角矩形解析法线（垂直边框向外）与切线（沿卡框环绕流光），全程 C1 连续无接缝
+  vec2 gradRaw = sign(phys) * max(q, 0.0);
+  vec2 normDir = length(gradRaw) > 0.0005 ? normalize(gradRaw) : normalize(phys + vec2(0.0001));
+  vec2 tangDir = vec2(-normDir.y, normDir.x);
+
+  float rankNorm = clamp((uRarityRank - 2.0) / 4.0, 0.0, 1.0);
+  float t = uTime * (0.30 + rankNorm * 0.14) + uSeed * 13.7;
+  float ang = atan(phys.y, phys.x);
+
+  // 1. 紧贴卡框向外柔和羽化的丝绒流光雾（恒定亮度双相流图外散，绝无上下升降）
+  float mPhaseA = fract(t * 0.14);
+  float mPhaseB = fract(mPhaseA + 0.5);
+  float mWA = 1.0 - abs(2.0 * mPhaseA - 1.0);
+  float mWB = 1.0 - abs(2.0 * mPhaseB - 1.0);
+  vec2 mistDrift = normDir * 0.36 + tangDir * 0.24;
+  float mA = fbm(phys * 5.4 - mistDrift * mPhaseA + vec2(uSeed * 3.1));
+  float mB = fbm(phys * 5.4 - mistDrift * mPhaseB + vec2(uSeed * 3.1 + 7.4));
+  float silkyMist = mA * mWA + mB * mWB;
+
+  float rimSheen = 0.74 + 0.26 * sin(ang * 2.0 - uTime * 1.9 + silkyMist * 2.0);
+  float rimFilament = exp(-outerD * 36.0) * rimSheen;
+  float innerMist = exp(-outerD * 12.0) * (0.48 + 0.52 * silkyMist);
+  float outerFeather = exp(-outerD * 5.4) * (0.28 + 0.72 * silkyMist) * 0.40;
+  float mistDensity = (rimFilament * 0.56 + innerMist * 0.56 + outerFeather) * edgeFade;
+
+  // 2. 极小粒子流光聚集在边框周围并平滑向外羽化（双相恒定亮度流图：微幅向外羽散 + 沿框丝滑流转）
+  float pPhaseA = fract(t * 0.22);
+  float pPhaseB = fract(pPhaseA + 0.5);
+  float pWA = 1.0 - abs(2.0 * pPhaseA - 1.0);
+  float pWB = 1.0 - abs(2.0 * pPhaseB - 1.0);
+
+  vec2 streamVec = normDir * 0.11 + tangDir * 0.16;
+  vec2 coordA = phys - streamVec * pPhaseA;
+  vec2 coordB = phys - streamVec * pPhaseB;
+
+  // 越贴近边框粒子越密集，越往外自然稀疏羽化消散
+  float featherDist = smoothstep(0.0, 0.22, outerD);
+  float baseGate = mix(0.64, 0.36, rankNorm);
+  float gate0 = mix(baseGate, 0.90, featherDist);
+  float gate1 = mix(baseGate + 0.05, 0.92, featherDist);
+  float gate2 = mix(baseGate + 0.02, 0.94, featherDist);
+
+  // 三层等尺寸极细光尘（均约 1.9-2.6px 针尖流光，聚集于卡框外缘并向外平滑羽化）
+  float d0 = microDustLayer(coordA, 36.0, uSeed * 19.0 + 1.3, gate0, 34.0) * pWA
+           + microDustLayer(coordB, 36.0, uSeed * 19.0 + 1.3, gate0, 34.0) * pWB;
+  float d1 = microDustLayer(coordA + tangDir * 0.035, 52.0, uSeed * 27.0 + 5.7, gate1, 26.0) * pWA
+           + microDustLayer(coordB + tangDir * 0.035, 52.0, uSeed * 27.0 + 5.7, gate1, 26.0) * pWB;
+  float d2 = microDustLayer(coordA - tangDir * 0.028, 68.0, uSeed * 37.0 + 11.1, gate2, 20.0) * pWA
+           + microDustLayer(coordB - tangDir * 0.028, 68.0, uSeed * 37.0 + 11.1, gate2, 20.0) * pWB;
+
+  float borderHug = smoothstep(-0.008, 0.012, sd) * edgeFade;
+  float dustField = (
+    d0 * exp(-outerD * 14.5) * 0.95 +
+    d1 * exp(-outerD * 9.5)  * 0.88 +
+    d2 * exp(-outerD * 6.8)  * 0.72
+  ) * borderHug;
+
+  // 沿边框丝滑扫过的连贯流光波带（温和流光律动，无粒子突兀显隐）
+  float flowWave = 0.68 + 0.32 * sin(ang * 3.0 - uTime * 2.0 + outerD * 14.0 + silkyMist * 2.4);
+  float dustGlow = dustField * (0.82 + 0.38 * flowWave);
+
+  // 三色流彩梯度融合
+  float colorBand = 0.5 + 0.5 * sin(ang * 2.0 + t * 0.78 + silkyMist * 1.8);
+  vec3 mistCol = mix(uColorA.rgb, uColorB.rgb, clamp(colorBand * 0.66 + outerD * 1.7, 0.0, 1.0));
+  mistCol = mix(mistCol, uColorC.rgb, rimFilament * 0.42);
+  vec3 dustCol = mix(mistCol, uColorC.rgb, 0.62);
+  dustCol = mix(dustCol, vec3(1.0, 0.99, 0.97), clamp(dustGlow * 0.46, 0.0, 0.72));
+
+  float intensity = clamp(uColorA.a, 0.0, 1.25);
+  float mistAlpha = clamp(mistDensity * intensity * 0.60, 0.0, 0.84);
+  float dustAlpha = clamp(dustGlow * intensity * uColorB.a * 1.38, 0.0, 1.0);
+
+  vec3 outRgb = mistCol * mistAlpha + dustCol * dustAlpha * 1.25;
+  float outA = clamp(mistAlpha + dustAlpha * 0.88, 0.0, 1.0);
+  gl_FragColor = vec4(outRgb, outA);
+}
+`;
+
+export function createCardMistAuraShader(seed = 0) {
+  return Shader.from({
+    gl: { vertex: PERSPECTIVE_3D_VERT, fragment: CARD_MIST_AURA_FRAG },
+    resources: {
+      poseUniforms: {
+        uModelMatrix: { value: m4Identity(), type: 'mat4x4<f32>' },
+        uViewport: { value: new Float32Array([1280, 720]), type: 'vec2<f32>' },
+        uZLocal: { value: -6.8, type: 'f32' },
+        uPerspective: { value: PERSPECTIVE, type: 'f32' },
+      },
+      mistUniforms: {
+        uColorA: { value: new Float32Array([0.35, 0.85, 1.0, 0.0]), type: 'vec4<f32>' },
+        uColorB: { value: new Float32Array([0.65, 0.45, 1.0, 1.0]), type: 'vec4<f32>' },
+        uColorC: { value: new Float32Array([1.0, 0.95, 0.82, 1.0]), type: 'vec4<f32>' },
+        uTime: { value: 0, type: 'f32' },
+        uRarityRank: { value: 1, type: 'f32' },
+        uSeed: { value: seed, type: 'f32' },
+      },
+    },
+  });
+}
+
 /* ---------- 3. 镀铝复合膜补充包着色器（28 齿热压锯齿 + 激光易撕 V 缺口 + 动态金属扫光） ---------- */
 const PACK_FOIL_FRAG = /* glsl */ `
 precision highp float;

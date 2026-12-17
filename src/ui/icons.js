@@ -82,7 +82,50 @@ export const UI_ICONS = {
     <path d="M6.2 14.8h8.2a3.2 3.2 0 0 0 .3-6.4A4.6 4.6 0 0 0 5.8 7a3.6 3.6 0 0 0 .4 7.8Z" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.45"/>
     <path d="m8.2 11.2 1.5 1.5 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
   </svg>`,
+
+  oracle: `<svg class="v-icon" viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
+    <circle cx="10" cy="9.2" r="5.6" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.4"/>
+    <path d="M10 5.6 11.1 8.1 13.6 9.2 11.1 10.3 10 12.8 8.9 10.3 6.4 9.2 8.9 8.1Z" fill="currentColor"/>
+    <path d="M6.4 16.4h7.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+  </svg>`,
 };
+
+/**
+ * 异画闪膜工艺专属纯图标纹章 SVG（逆闪异画 / 棱镜星尘，与卡面 3D 纯图标徽章严格一致）
+ */
+export function getFoilCraftSvg(craftKey, size = 24) {
+  const uid = `fc-${craftKey}-${size}`;
+  if (craftKey === 'prism') {
+    return `<svg class="foil-crest crest-prism" viewBox="0 0 36 36" width="${size}" height="${size}" aria-hidden="true">
+      <defs>
+        <linearGradient id="${uid}-rim" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#00f5d4"/>
+          <stop offset="50%" stop-color="#ffd86e"/>
+          <stop offset="100%" stop-color="#ff66dc"/>
+        </linearGradient>
+      </defs>
+      <polygon points="18,2.5 32.5,18 18,33.5 3.5,18" fill="#0d1324" stroke="url(#${uid}-rim)" stroke-width="1.8"/>
+      <polygon points="18,6.8 25.5,18 18,18" fill="#00f5d4" fill-opacity="0.92"/>
+      <polygon points="18,6.8 10.5,18 18,18" fill="#ffe68c" fill-opacity="0.92"/>
+      <polygon points="18,29.2 25.5,18 18,18" fill="#ff66dc" fill-opacity="0.90"/>
+      <polygon points="18,29.2 10.5,18 18,18" fill="#7c96ff" fill-opacity="0.88"/>
+      <polygon points="18,11.5 22.2,18 18,24.5 13.8,18" fill="#ffffff" fill-opacity="0.72"/>
+    </svg>`;
+  }
+  return `<svg class="foil-crest crest-reverse" viewBox="0 0 36 36" width="${size}" height="${size}" aria-hidden="true">
+    <defs>
+      <linearGradient id="${uid}-rim" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#f4f8ff"/>
+        <stop offset="52%" stop-color="#c39bff"/>
+        <stop offset="100%" stop-color="#58e0ff"/>
+      </linearGradient>
+    </defs>
+    <polygon points="12,3.5 24,3.5 32.5,12 32.5,24 24,32.5 12,32.5 3.5,24 3.5,12" fill="#13162a" stroke="url(#${uid}-rim)" stroke-width="1.8"/>
+    <path d="M8.5 24.5 21.5 8.5h4.2L12.7 24.5Z" fill="url(#${uid}-rim)" fill-opacity="0.92"/>
+    <path d="M15.2 27.5 25.8 14.2h3.4L18.6 27.5Z" fill="#ffffff" fill-opacity="0.72"/>
+    <circle cx="11.5" cy="12" r="1.8" fill="#fff3c4"/>
+  </svg>`;
+}
 
 export function getBuffIconSvg(buffKey) {
   return UI_ICONS[buffKey] || UI_ICONS.stardust;

@@ -212,17 +212,6 @@ export function getCompanionGreeting(profile) {
   if (!card) return null;
 
   const hour = currentLocalHour();
-  const fest = detectFestivalToday();
-  if (fest) {
-    profile.stats.festivalPulls = (profile.stats.festivalPulls || 0) + 1;
-    if (fest.category === 'spring') profile.stats.festSpring = (profile.stats.festSpring || 0) + 1;
-    if (fest.category === 'love') profile.stats.festLove = (profile.stats.festLove || 0) + 1;
-    if (fest.category === 'moon') profile.stats.festMoon = (profile.stats.festMoon || 0) + 1;
-    if (fest.category === 'winter') profile.stats.festWinter = (profile.stats.festWinter || 0) + 1;
-    if (!Array.isArray(profile.festivalKeys)) profile.festivalKeys = [];
-    if (!profile.festivalKeys.includes(fest.key)) profile.festivalKeys.push(fest.key);
-    profile.stats.distinctFestivals = profile.festivalKeys.length;
-  }
   let bucket = 'evening';
   let periodLabel = '夜幕星语';
   if (hour >= 5 && hour < 12) {
@@ -379,12 +368,24 @@ export function settlePackBurst(
   packState.packsOpened += 1;
   profile.stats.packsOpened = (profile.stats.packsOpened || 0) + 1;
 
-  // 时段奇遇统计（午夜 / 清晨拆包）
+  // 时段奇遇统计（午夜 / 清晨拆包）与节日限定奇遇统计
   const hour = currentLocalHour();
   if (hour >= 0 && hour < 5) {
     profile.stats.nightPulls = (profile.stats.nightPulls || 0) + 1;
   } else if (hour >= 5 && hour < 9) {
     profile.stats.morningPulls = (profile.stats.morningPulls || 0) + 1;
+  }
+
+  const fest = detectFestivalToday();
+  if (fest) {
+    profile.stats.festivalPulls = (profile.stats.festivalPulls || 0) + 1;
+    if (fest.category === 'spring') profile.stats.festSpring = (profile.stats.festSpring || 0) + 1;
+    if (fest.category === 'love') profile.stats.festLove = (profile.stats.festLove || 0) + 1;
+    if (fest.category === 'moon') profile.stats.festMoon = (profile.stats.festMoon || 0) + 1;
+    if (fest.category === 'winter') profile.stats.festWinter = (profile.stats.festWinter || 0) + 1;
+    if (!Array.isArray(profile.festivalKeys)) profile.festivalKeys = [];
+    if (!profile.festivalKeys.includes(fest.key)) profile.festivalKeys.push(fest.key);
+    profile.stats.distinctFestivals = profile.festivalKeys.length;
   }
 
   const topPackRarity = getPackTopRarity(packDef);

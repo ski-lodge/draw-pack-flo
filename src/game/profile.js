@@ -151,17 +151,27 @@ export function normalizeProfile(raw) {
     ...base,
     ...raw,
     buffs: { ...base.buffs, ...(raw.buffs || {}) },
-    daily: { ...base.daily, ...(raw.daily || {}) },
+    daily: {
+      ...base.daily,
+      ...(raw.daily || {}),
+      todayBuffs: Array.isArray(raw.daily?.todayBuffs)
+        ? raw.daily.todayBuffs.filter((x) => x && x.buff && x.date).slice(0, 12)
+        : [],
+    },
     share: {
       ...base.share,
       ...rawShare,
       lastSharedAt: Number(rawShare.lastSharedAt) || 0,
       lastRedeemedAt: Number(rawShare.lastRedeemedAt) || 0,
-      redeemedTokens: Array.isArray(rawShare.redeemedTokens) ? [...rawShare.redeemedTokens].slice(0, 120) : [],
-      inbox: Array.isArray(rawShare.inbox) ? rawShare.inbox.filter((x) => x?.tokenId && x?.cardId).slice(0, 20) : [],
-      sentHistory: Array.isArray(rawShare.sentHistory) ? rawShare.sentHistory.filter((x) => x?.tokenId).slice(0, 12) : [],
+      redeemedTokens: Array.isArray(rawShare.redeemedTokens) ? [...rawShare.redeemedTokens].slice(0, 200) : [],
+      inbox: Array.isArray(rawShare.inbox)
+        ? rawShare.inbox.filter((x) => x?.tokenId && (x?.buff || x?.cardId)).slice(0, 30)
+        : [],
+      sentHistory: Array.isArray(rawShare.sentHistory) ? rawShare.sentHistory.filter((x) => x?.tokenId).slice(0, 20) : [],
     },
     stats: { ...base.stats, ...(raw.stats || {}) },
+    festivalKeys: Array.isArray(raw.festivalKeys) ? [...new Set(raw.festivalKeys.filter(Boolean))] : [],
+    revealedHints: Array.isArray(raw.revealedHints) ? [...new Set(raw.revealedHints.filter(Boolean))] : [],
     achievements: { ...(raw.achievements || {}) },
     wishes: raw.wishes && typeof raw.wishes === 'object' ? { ...raw.wishes } : {},
     favoriteCard:
@@ -272,6 +282,24 @@ export function mergeProfiles(a, b) {
   for (const [k, v] of Object.entries(older.achievements)) {
     if (!out.achievements[k]) out.achievements[k] = v;
   }
+  out.revealedHints = [...new Set([...(newer.revealedHints || []), ...(older.revealedHints || [])])];
+  out.festivalKeys = [...new Set([...(newer.festivalKeys || []), ...(older.festivalKeys || [])])];
+  out.stats.distinctFestivals = Math.max(out.stats.distinctFestivals || 0, out.festivalKeys.length);
+
+  // 合并今日获得的可分享 Buff 记录
+  const buffSeen = new Set();
+  const mergedTodayBuffs = [];
+  for (const b of [...(newer.daily?.todayBuffs || []), ...(older.daily?.todayBuffs || [])]) {
+    if (!b || !b.buff || !b.date) continue;
+    const sig = `${b.date}:${b.buff}:${b.obtainedAt || 0}`;
+    if (buffSeen.has(sig)) continue;
+    buffSeen.add(sig);
+    mergedTodayBuffs.push(b);
+  }
+  out.daily.todayBuffs = mergedTodayBuffs
+    .sort((x, y) => (y.obtainedAt || 0) - (x.obtainedAt || 0))
+    .slice(0, 12);
+
   out.wishes = { ...older.wishes, ...newer.wishes };
   if (!out.favoriteCard && older.favoriteCard) {
     out.favoriteCard = { ...older.favoriteCard };
@@ -279,7 +307,7 @@ export function mergeProfiles(a, b) {
 
   // 合并好运分享冷却、已用口令与信箱
   const redeemedSet = new Set([...(older.share.redeemedTokens || []), ...(newer.share.redeemedTokens || [])]);
-  out.share.redeemedTokens = [...redeemedSet].slice(0, 120);
+  out.share.redeemedTokens = [...redeemedSet].slice(0, 200);
   out.share.lastRedeemedAt = Math.max(older.share.lastRedeemedAt || 0, newer.share.lastRedeemedAt || 0);
   if ((older.share.lastSharedAt || 0) > (newer.share.lastSharedAt || 0)) {
     out.share.lastSharedAt = older.share.lastSharedAt;
@@ -288,18 +316,18 @@ export function mergeProfiles(a, b) {
   }
   const inboxMap = new Map();
   for (const item of [...(older.share.inbox || []), ...(newer.share.inbox || [])]) {
-    if (item?.tokenId && !redeemedSet.has(item.tokenId)) {
+    if (item?.tokenId && (item?.buff || item?.cardId) && !redeemedSet.has(item.tokenId)) {
       inboxMap.set(item.tokenId, item);
     }
   }
-  out.share.inbox = [...inboxMap.values()].slice(0, 20);
+  out.share.inbox = [...inboxMap.values()].slice(0, 30);
   const sentMap = new Map();
   for (const item of [...(older.share.sentHistory || []), ...(newer.share.sentHistory || [])]) {
     if (item?.tokenId) sentMap.set(item.tokenId, item);
   }
   out.share.sentHistory = [...sentMap.values()]
     .sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0))
-    .slice(0, 12);
+    .slice(0, 20);
 
   // 合并历史签语手札（按日期去重并倒序保留最近 16 条）
   const fortuneByDate = new Map();

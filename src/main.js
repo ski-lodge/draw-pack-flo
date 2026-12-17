@@ -88,6 +88,7 @@ import { VfxRenderer } from './render/vfx.js';
 import { GalleryStudioController } from './render/gallery-stage.js';
 import {
   getBuffIconSvg,
+  getFoilCraftSvg,
   getRankCrestSvg,
   getRarityCrestSvg,
   UI_ICONS,
@@ -1117,6 +1118,7 @@ function clearStageCards() {
   zoomedCard = null;
   kbFocusedSlot = -1;
   if (packResultStrip) packResultStrip.hidden = true;
+  vfxRenderer?.clearCardMist();
 }
 
 function placeCardsBehindPackFront() {
@@ -1506,11 +1508,22 @@ function renderCodexModal() {
   ).join('');
 
   const craftsHtml = CRAFT_CODEX.map(
-    (c) => `<article class="codex-craft-card">
-      <span class="codex-craft-badge">${c.badge}</span>
-      <h4 class="codex-craft-title">${c.title}</h4>
+    (c) => {
+      const iconHtml =
+        c.key === 'reverse' || c.key === 'prism'
+          ? getFoilCraftSvg(c.key, 30)
+          : UI_ICONS.wish;
+      return `<article class="codex-craft-card">
+      <div class="codex-craft-head">
+        <div class="codex-craft-icon">${iconHtml}</div>
+        <div class="codex-craft-meta">
+          <span class="codex-craft-badge">${c.badge}</span>
+          <h4 class="codex-craft-title">${c.title}</h4>
+        </div>
+      </div>
       <p class="codex-craft-desc">${c.desc}</p>
-    </article>`
+    </article>`;
+    }
   ).join('');
 
   codexBody.innerHTML = `
@@ -1615,10 +1628,17 @@ function renderBinderGrid() {
         profile.favoriteCard?.packId === activePack.id &&
         profile.favoriteCard?.cardId === def.id;
 
-      const liveTag = def.isLive ? '<span class="binder-live-pill">✧ LIVE</span>' : '';
-      const foilTag = unlocked && rec.foils?.length ? `<span class="binder-foil-pill">${rec.foils[0]}</span>` : '';
+      const firstFoilLabel = unlocked && rec.foils?.length ? rec.foils[0] : null;
+      const firstFoilKey = firstFoilLabel
+        ? firstFoilLabel.includes('棱镜') || firstFoilLabel === 'prism'
+          ? 'prism'
+          : 'reverse'
+        : null;
+      const foilBadge = firstFoilKey
+        ? `<span class="binder-craft-badge" title="${firstFoilLabel}">${getFoilCraftSvg(firstFoilKey, 18)}</span>`
+        : '';
       const countTag = unlocked ? `<span class="binder-count-pill">x${rec.count}</span>` : '';
-      const favTag = isFav ? `<span class="binder-fav-pill">${UI_ICONS.heartSolid} 本命</span>` : '';
+      const favTag = isFav ? `<span class="binder-fav-pill" title="当前本命陪伴卡">${UI_ICONS.heartSolid}</span>` : '';
       const wishBtn = !unlocked
         ? `<button type="button" class="binder-wish-btn${isWished ? ' is-wished' : ''}" data-wish-id="${def.id}" title="${isWished ? '点击取消心愿定轨' : '设为心愿定轨（同阶 60% 优先命中）'}">${UI_ICONS.wish}<span>${isWished ? '定轨中' : '心愿'}</span></button>`
         : '';
@@ -1633,8 +1653,7 @@ function renderBinderGrid() {
       >
         <div class="binder-slot-inner">
           <div class="binder-art">
-            ${liveTag}
-            ${foilTag}
+            ${foilBadge}
             ${countTag}
             ${favTag}
             ${wishBtn}
@@ -1645,7 +1664,7 @@ function renderBinderGrid() {
             <span class="binder-meta-name">${def.name}</span>
             <div class="binder-meta-sub">
               <span>NO. ${def.serial}</span>
-              <span>${def.rarityMark}</span>
+              <span class="binder-crest-inline" title="${def.rarityLabel}">${getRarityCrestSvg(def.rarity, 16)}</span>
             </div>
           </div>
         </div>
@@ -1947,24 +1966,6 @@ function renderAchModal() {
     </span>`
   ).join('');
 
-  const unlockedAchs = ACHIEVEMENTS.filter((ach) => Boolean(profile.achievements[ach.id]))
-    .sort((a, b) => (Number(profile.achievements[b.id]) || 0) - (Number(profile.achievements[a.id]) || 0));
-  const unlockedPct = Math.round((unlockedAchs.length / Math.max(1, ACHIEVEMENTS.length)) * 100);
-  const unlockedGroups = ['全部', ...new Set(unlockedAchs.map((a) => a.group))];
-  if (!unlockedGroups.includes(activeAchCategory)) activeAchCategory = '全部';
-
-  const filteredAchs = activeAchCategory === '全部'
-    ? unlockedAchs
-    : unlockedAchs.filter((a) => a.group === activeAchCategory);
-
-  const filterPillsHtml = unlockedAchs.length > 0
-    ? `<div class="ach-filter-row">${unlockedGroups
-        .map(
-          (g) => `<button type="button" class="ach-filter-pill${g === activeAchCategory ? ' active' : ''}" data-ach-cat="${g}">${g}</button>`
-        )
-        .join('')}</div>`
-    : '';
-
   const visibleAchs = ACHIEVEMENTS.filter((a) => Boolean(a.visible));
   const hiddenAchs = ACHIEVEMENTS.filter((a) => !a.visible);
   const unlockedVisibleCount = visibleAchs.filter((a) => Boolean(profile.achievements[a.id])).length;
@@ -2006,7 +2007,7 @@ function renderAchModal() {
 
   const cluesHtml = activeClues.length
     ? `<div class="ach-section-head">
-        <span class="ach-section-title">🔮 已占卜的神秘线索（${activeClues.length} 条追踪中）</span>
+        <span class="ach-section-title">${UI_ICONS.oracle}<span>已占卜的神秘线索（${activeClues.length} 条追踪中）</span></span>
         <span class="ach-section-sub">达成对应条件后自动揭晓并移入隐藏池</span>
       </div>
       <div class="ach-clue-list">${activeClues
@@ -2025,7 +2026,7 @@ function renderAchModal() {
 
   const visibleMilestoneHtml = `
     <div class="ach-section-head">
-      <span class="ach-section-title">📌 累计里程碑（公开目标 · ${unlockedVisibleCount} / ${visibleAchs.length}）</span>
+      <span class="ach-section-title">${UI_ICONS.trophy}<span>累计里程碑（公开目标 · ${unlockedVisibleCount} / ${visibleAchs.length}）</span></span>
       <span class="ach-section-sub">仅展示长期累计类目标与奖励</span>
     </div>
     <div class="ach-grid-inner">${visibleAchs
@@ -2113,7 +2114,7 @@ function renderAchModal() {
     ${cluesHtml}
     ${visibleMilestoneHtml}
     <div class="ach-section-head">
-      <span class="ach-section-title">✨ 已发现的隐藏成就池（${unlockedHiddenAchs.length} / ${hiddenAchs.length}）</span>
+      <span class="ach-section-title">${UI_ICONS.stardust}<span>已发现的隐藏成就池（${unlockedHiddenAchs.length} / ${hiddenAchs.length}）</span></span>
       <span class="ach-section-sub">未解锁的惊喜/运气/节日成就完全保密</span>
     </div>
     ${hiddenFilterHtml}
@@ -3443,24 +3444,27 @@ function tick() {
     if (openedByKeyboard) (flipAllBtn.hidden ? againBtn : flipAllBtn).focus();
   }
 
-  // 翻卡阶段根据当前已翻开的最高稀有度（或悬停的已翻开卡）驱动差异化背景粒子与光束氛围
-  if (stageState === 'spread' && cards.length) {
-    let topRar = null;
-    let topRank = 0;
+  // 翻卡阶段为每一张已翻开的高等级卡（Rare 及以上，或带异画闪膜）独立驱动 3D 卡框外缘迷雾光粒子
+  const auraCards = [];
+  if ((stageState === 'spread' || stageState === 'open') && cards.length) {
+    const cardHBase = baseCardWidth / CARD_ASPECT;
     for (const c of cards) {
-      if (!c.revealed) continue;
+      if (!c.revealed || c.phase !== 'fanned') continue;
       const rk = RARITY_META[c.def.rarity]?.rank || 1;
-      if (c.hovered && rk >= topRank) {
-        topRank = rk;
-        topRar = c.def.rarity;
-      } else if (rk > topRank) {
-        topRank = rk;
-        topRar = c.def.rarity;
-      }
+      const effRank = c.foilVariant ? Math.max(rk, 3) : rk;
+      if (effRank < 2) continue;
+      const p = c.pose;
+      const [sx, sy, persp] = stageToScreen(p.x.x, p.y.x, p.z.x, vw, vh);
+      auraCards.push({
+        sx,
+        sy,
+        w: baseCardWidth * p.s.x * persp,
+        h: cardHBase * p.s.x * persp,
+        rz: p.rz.x,
+        rarity: c.def.rarity,
+        rank: effRank,
+      });
     }
-    vfxRenderer.setSpreadRarityAtmosphere(topRar);
-  } else {
-    vfxRenderer.setSpreadRarityAtmosphere(null);
   }
 
   vfxRenderer.step({
@@ -3471,6 +3475,7 @@ function tick() {
     tearVertices,
     packLocalToStage,
     clockSec,
+    auraCards,
   });
 }
 

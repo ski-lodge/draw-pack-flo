@@ -23,7 +23,7 @@ import {
   createBadge3DShader,
   createCardBackShader,
   createCardFrontShader,
-  createGlowDiscShader,
+  createCardMistAuraShader,
   createSolid3DShader,
   hexToRgbNorm,
 } from './shaders.js';
@@ -32,6 +32,7 @@ import {
   getCachedCardFrontTexture,
   getCardBackTexture,
   getCardPlaceholderTexture,
+  getCraftIconBadgeTexture,
   getOrBakeCardFrontTexture,
   getRarityCrestBadgeTexture,
 } from '../textures.js';
@@ -57,12 +58,13 @@ function createBadgeQuad(x0, y0, w, h) {
 }
 
 export class Card3DView {
-  constructor(def, { foilVariant = null, packBrand = null, isCoarsePointer = false, cardW = 210, vw = 1280, vh = 720 } = {}) {
+  constructor(def, { foilVariant = null, packBrand = null, isCoarsePointer = false, cardW = 210, vw = 1280, vh = 720, showBorderMist = true } = {}) {
     this.def = def;
     this.foilVariant = foilVariant;
     this.packBrand = packBrand;
     this.meta = RARITY_META[def.rarity];
     this.isCoarsePointer = isCoarsePointer;
+    this.showBorderMist = showBorderMist;
     this.cardW = cardW;
     this.cardH = cardW / CARD_ASPECT;
     this.vw = vw;
@@ -76,10 +78,11 @@ export class Card3DView {
 
     this.container = new Container();
 
-    // 1. 高罕未翻开外辉光
-    this.auraGeom = createCardQuad(this.cardW * 1.48, this.cardH * 1.32);
-    this.auraShader = createGlowDiscShader(true);
-    this.auraShader.resources.glowUniforms.uniforms.uFalloff = 2.0;
+    // 1. 每张高等级卡专属 3D 边框体积迷雾与微光粒子云团（未翻开悬念微光 + 翻开后常驻立体迷雾粒子）
+    this._mistSeed = Math.random() * 100;
+    this.auraGeom = createCardQuad(this.cardW * 1.66, this.cardH * 1.48);
+    this.auraShader = createCardMistAuraShader(this._mistSeed);
+    this.auraShader.resources.mistUniforms.uniforms.uRarityRank = this.meta.rank;
     this.auraMesh = new Mesh({ geometry: this.auraGeom, shader: this.auraShader });
     this.auraMesh.cullable = false;
     this.auraMesh.visible = false;
@@ -160,7 +163,7 @@ export class Card3DView {
     this.frontMesh.visible = false;
     this.container.addChild(this.frontMesh);
 
-    // 6. 3D 同步角标（NEW、✧ LIVE 脉冲标、异画戳记）
+    // 6. 3D 悬浮角标体系（仅开包状态标 + 纯图标稀有度宝石章 + 纯图标异画工艺章，彻底无分类/等级/工艺文字遮挡）
     this.newBadgeVisible = false;
     this.newGeom = createBadgeQuad(0, 0, 1, 1);
     this.newShader = createBadge3DShader(getBadgeTexture('new', 'NEW'));
@@ -169,24 +172,12 @@ export class Card3DView {
     this.newMesh.visible = false;
     this.container.addChild(this.newMesh);
 
-    this.liveMesh = null;
-    this.liveGeom = null;
-    this.liveShader = null;
-    if (def.isLive) {
-      const liveTex = getBadgeTexture('live', '✧ LIVE');
-      this.liveGeom = createBadgeQuad(0, 0, 1, 1);
-      this.liveShader = createBadge3DShader(liveTex);
-      this.liveMesh = new Mesh({ geometry: this.liveGeom, shader: this.liveShader, texture: liveTex });
-      this.liveMesh.cullable = false;
-      this.liveMesh.visible = false;
-      this.container.addChild(this.liveMesh);
-    }
-
+    // 全幅精装卡（SECRET / LIVE）：左下角悬浮 3D 纯图标稀有度宝石徽章（彻底避开画中角色名与顶部原画角标）
     this.crestMesh = null;
     this.crestGeom = null;
     this.crestShader = null;
-    if (def.isLive) {
-      const crestTex = getRarityCrestBadgeTexture('live', def.rarityLabel || 'LIVE');
+    if (def.fullArt) {
+      const crestTex = getRarityCrestBadgeTexture(def.rarity);
       this.crestGeom = createBadgeQuad(0, 0, 1, 1);
       this.crestShader = createBadge3DShader(crestTex);
       this.crestMesh = new Mesh({ geometry: this.crestGeom, shader: this.crestShader, texture: crestTex });
@@ -195,6 +186,7 @@ export class Card3DView {
       this.container.addChild(this.crestMesh);
     }
 
+    // 异画闪膜工艺纯图标徽章（逆闪 / 棱镜，全幅卡落位右下角对称处，有框卡落位铭牌右下专属徽槽）
     this.stampMesh = null;
     this.stampGeom = null;
     this.stampShader = null;
@@ -220,7 +212,7 @@ export class Card3DView {
       if (this.stampMesh) this.stampMesh.visible = false;
       return;
     }
-    const tex = getBadgeTexture('foil', foilVariant.label);
+    const tex = getCraftIconBadgeTexture(foilVariant.key);
     if (!this.stampMesh) {
       this.stampGeom = createBadgeQuad(0, 0, 1, 1);
       this.stampShader = createBadge3DShader(tex);
@@ -311,36 +303,38 @@ export class Card3DView {
   _layoutBadges() {
     const hw = this.cardW * 0.5;
     const hh = this.cardH * 0.5;
-    const bw = this.cardW * (this._statusBadgeWide ? 0.42 : 0.36);
+
+    // 1. 仅拆包翻面时短暂提示的状态标（NEW / 心愿达成 / +N 星尘）：顶部居中，完美避开左右上角画作徽标
+    const bw = this.cardW * (this._statusBadgeWide ? 0.42 : 0.34);
     const bh = bw * (72 / 256);
-    const padX = this.cardW * 0.078;
-    const padY = this.cardH * 0.054;
-    this._updateRectOffset(this.newGeom, -hw + padX, -hh + padY, bw, bh);
+    this._updateRectOffset(this.newGeom, -bw * 0.5, -hh + this.cardH * 0.026, bw, bh);
 
-    let rightStackY = -hh + padY;
-    if (this.liveGeom) {
-      const lw = this.cardW * 0.40;
-      const lh = lw * (72 / 256);
-      this._updateRectOffset(this.liveGeom, hw - padX - lw, rightStackY, lw, lh);
-      const pu = this.liveShader.resources.poseUniforms.uniforms;
-      pu.uViewport[0] = this.vw;
-      pu.uViewport[1] = this.vh;
-      rightStackY += lh + this.cardH * 0.014;
-    }
-
+    // 2. 全幅精装卡（SECRET / LIVE）：左下角纯图标 6 阶稀有度宝石章，避开底部居中角色名
     if (this.crestGeom) {
-      const cw = this.cardW * 0.44;
-      const ch = cw * (68 / 220);
-      this._updateRectOffset(this.crestGeom, hw - padX - cw, hh - padY - ch, cw, ch);
+      const sz = this.cardW * 0.148;
+      const padX = this.cardW * 0.052;
+      const padY = this.cardH * 0.036;
+      this._updateRectOffset(this.crestGeom, -hw + padX, hh - padY - sz, sz, sz);
       const pu = this.crestShader.resources.poseUniforms.uniforms;
       pu.uViewport[0] = this.vw;
       pu.uViewport[1] = this.vh;
     }
 
+    // 3. 异画工艺纯图标徽章（逆闪 / 棱镜）
     if (this.stampGeom) {
-      const sw = this.cardW * 0.43;
-      const sh = sw * (72 / 256);
-      this._updateRectOffset(this.stampGeom, hw - padX - sw, rightStackY, sw, sh);
+      if (this.def.fullArt) {
+        // 全幅卡：右下角与稀有度徽章左右对称，完全不挡顶部角标、发丝与底部居中角色名
+        const sz = this.cardW * 0.148;
+        const padX = this.cardW * 0.052;
+        const padY = this.cardH * 0.036;
+        this._updateRectOffset(this.stampGeom, hw - padX - sz, hh - padY - sz, sz, sz);
+      } else {
+        // 有框卡：精准落位在下方铭牌右下角专属徽槽（NO.编号对侧），100% 不触碰画窗原画
+        const sz = this.cardW * 0.118;
+        const rightEdge = hw - this.cardW * 0.094;
+        const bottomCenterY = hh - this.cardH * 0.074;
+        this._updateRectOffset(this.stampGeom, rightEdge - sz, bottomCenterY - sz * 0.5, sz, sz);
+      }
       const pu = this.stampShader.resources.poseUniforms.uniforms;
       pu.uViewport[0] = this.vw;
       pu.uViewport[1] = this.vh;
@@ -355,7 +349,7 @@ export class Card3DView {
 
     const hw = this.cardW * 0.5;
     const hh = this.cardH * 0.5;
-    this._updateRect(this.auraGeom, hw * 1.48, hh * 1.32);
+    this._updateRect(this.auraGeom, hw * 1.66, hh * 1.48);
     this._updateRect(this.shadowGeom, hw * 1.32, hh * 1.24);
     for (const e of this.edges) this._updateRect(e.geom, hw, hh);
     this._updateRect(this.backGeom, hw, hh);
@@ -369,7 +363,6 @@ export class Card3DView {
       this.backShader,
       this.frontShader,
       this.newShader,
-      ...(this.liveShader ? [this.liveShader] : []),
       ...(this.crestShader ? [this.crestShader] : []),
       ...(this.stampShader ? [this.stampShader] : []),
     ];
@@ -472,34 +465,52 @@ export class Card3DView {
       }
     }
 
-    const showPreRevealAura = settled && !revealed && this.meta.rank >= 2 && !frontFacing;
-    const showPostRevealAura = settled && revealed && this.meta.rank >= 3 && frontFacing;
+    const hasFoil = Boolean(this.foilVariant);
+    const showPreRevealAura = this.showBorderMist && settled && !revealed && this.meta.rank >= 2 && !frontFacing;
+    const showPostRevealAura = this.showBorderMist && settled && revealed && (this.meta.rank >= 2 || hasFoil);
     const showAura = showPreRevealAura || showPostRevealAura;
     this.auraMesh.visible = showAura;
     if (showAura) {
       this._writePose(this.auraShader, M, showPostRevealAura ? -7.2 : -6.5);
-      const gc = this.auraShader.resources.glowUniforms.uniforms.uGlowColor;
-      const postMul = showPostRevealAura ? (this.meta.rank >= 6 ? 1.12 : this.meta.rank >= 5 ? 1.02 : this.meta.rank >= 4 ? 0.88 : 0.46) : 1.0;
+      const mu = this.auraShader.resources.mistUniforms.uniforms;
+      mu.uTime = clockSec;
+      const effRank = Math.max(this.meta.rank, hasFoil ? 3 : 1);
+      mu.uRarityRank = effRank;
+
+      const cA = mu.uColorA;
+      const cB = mu.uColorB;
+      const cC = mu.uColorC;
+      const hoverBoost = hovered ? 0.22 : 0;
+
       if (this.def.rarity === 'live') {
-        const w1 = 0.5 + 0.5 * Math.sin(clockSec * 3.8);
-        const w2 = 0.5 + 0.5 * Math.cos(clockSec * 2.6 + 1.2);
-        gc[0] = 0.04 * (1 - w1) + 0.98 * w1 * (1 - w2 * 0.3) + 1.0 * w2 * 0.25;
-        gc[1] = 0.96 * (1 - w1) + 0.42 * w1 + 0.32 * w2;
-        gc[2] = 0.84 * (1 - w1) + 0.88 * w1;
-        gc[3] = Math.min(0.96, (0.74 + (hovered ? 0.22 : 0)) * postMul);
+        const w = 0.5 + 0.5 * Math.sin(clockSec * 1.4 + this._mistSeed);
+        cA[0] = 0.02 * (1 - w) + 0.56 * w;
+        cA[1] = 0.96 * (1 - w) + 0.48 * w;
+        cA[2] = 0.84 * (1 - w) + 1.00 * w;
+        cA[3] = Math.min(1.18, 0.96 + hoverBoost);
+        cB[0] = 1.0; cB[1] = 0.36; cB[2] = 0.86; cB[3] = 1.35;
+        cC[0] = 0.88; cC[1] = 1.0; cC[2] = 0.96; cC[3] = 1.0;
       } else if (this.def.rarity === 'secret') {
-        const w = 0.5 + 0.5 * Math.sin(clockSec * 4.188);
-        gc[0] = 1.0 * (1 - w) + 0.36 * w;
-        gc[1] = 0.36 * (1 - w) + 0.90 * w;
-        gc[2] = 0.84 * (1 - w) + 1.0 * w;
-        gc[3] = Math.min(0.92, (0.64 + (hovered ? 0.24 : 0)) * postMul);
+        cA[0] = 1.00; cA[1] = 0.34; cA[2] = 0.84;
+        cA[3] = Math.min(1.12, 0.88 + hoverBoost);
+        cB[0] = 0.28; cB[1] = 0.90; cB[2] = 1.00; cB[3] = 1.25;
+        cC[0] = 1.00; cC[1] = 0.90; cC[2] = 0.62; cC[3] = 1.0;
+      } else if (this.def.rarity === 'ultra') {
+        cA[0] = 1.00; cA[1] = 0.78; cA[2] = 0.24;
+        cA[3] = Math.min(1.05, 0.80 + hoverBoost);
+        cB[0] = 1.00; cB[1] = 0.52; cB[2] = 0.16; cB[3] = 1.15;
+        cC[0] = 1.00; cC[1] = 0.96; cC[2] = 0.74; cC[3] = 1.0;
+      } else if (this.def.rarity === 'holo' || (hasFoil && this.meta.rank < 3)) {
+        cA[0] = 0.22; cA[1] = 0.86; cA[2] = 1.00;
+        cA[3] = Math.min(0.95, (this.meta.rank >= 3 ? 0.68 : 0.46) + hoverBoost);
+        cB[0] = 0.58; cB[1] = 0.46; cB[2] = 1.00; cB[3] = 0.95;
+        cC[0] = 0.84; cC[1] = 0.98; cC[2] = 1.00; cC[3] = 1.0;
       } else {
-        const rgb = hexToRgbNorm(this.meta.auraHex);
-        const pulse = 0.82 + 0.18 * Math.sin(clockSec * 2.9);
-        gc[0] = rgb[0];
-        gc[1] = rgb[1];
-        gc[2] = rgb[2];
-        gc[3] = Math.min(0.88, (0.44 + (this.meta.rank >= 4 ? 0.22 : 0) + (hovered ? 0.2 : 0)) * pulse * postMul);
+        // Rare: 柔和紫蓝轻烟迷雾
+        cA[0] = 0.56; cA[1] = 0.48; cA[2] = 1.00;
+        cA[3] = Math.min(0.72, (showPreRevealAura ? 0.52 : 0.44) + hoverBoost * 0.7);
+        cB[0] = 0.34; cB[1] = 0.58; cB[2] = 1.00; cB[3] = 0.72;
+        cC[0] = 0.86; cC[1] = 0.84; cC[2] = 1.00; cC[3] = 1.0;
       }
     }
 
@@ -514,7 +525,6 @@ export class Card3DView {
 
     this.frontMesh.visible = frontFacing;
     this.newMesh.visible = frontFacing && this.newBadgeVisible;
-    if (this.liveMesh) this.liveMesh.visible = frontFacing;
     if (this.crestMesh) this.crestMesh.visible = frontFacing;
     if (this.stampMesh) this.stampMesh.visible = frontFacing && Boolean(this.foilVariant);
 
@@ -543,16 +553,15 @@ export class Card3DView {
       hu.uHyp = Math.min(1, Math.hypot(nx, ny));
       hu.uTime = clockSec;
 
-      // 3D 悬浮浮雕角标（抬升至 zLocal=2.6~3.1，在 360° 侧视旋转时呈现真实悬浮立体深度）
+      // 3D 悬浮浮雕纯图标角标（抬升至 zLocal=2.7~2.9，在侧视旋转时呈现真实悬浮立体深度）
       if (this.newMesh.visible) this._writePose(this.newShader, M, 2.75);
-      if (this.liveMesh && this.liveMesh.visible) {
-        this._writePose(this.liveShader, M, 2.95);
-        this.liveShader.resources.badgeUniforms.uniforms.uAlpha = 0.88 + 0.12 * Math.sin(clockSec * 5.0);
-      }
       if (this.crestMesh && this.crestMesh.visible) {
-        this._writePose(this.crestShader, M, 2.85);
+        this._writePose(this.crestShader, M, 2.9);
+        if (this.def.rarity === 'live') {
+          this.crestShader.resources.badgeUniforms.uniforms.uAlpha = 0.90 + 0.10 * Math.sin(clockSec * 4.2);
+        }
       }
-      if (this.stampMesh && this.stampMesh.visible) this._writePose(this.stampShader, M, 2.85);
+      if (this.stampMesh && this.stampMesh.visible) this._writePose(this.stampShader, M, 2.9);
     }
 
     return frontFacing;
@@ -574,7 +583,6 @@ export class Card3DView {
       this.backShader,
       this.frontShader,
       this.newShader,
-      ...(this.liveShader ? [this.liveShader] : []),
       ...(this.crestShader ? [this.crestShader] : []),
       ...(this.stampShader ? [this.stampShader] : []),
     ];
@@ -585,7 +593,6 @@ export class Card3DView {
       this.backGeom,
       this.frontGeom,
       this.newGeom,
-      ...(this.liveGeom ? [this.liveGeom] : []),
       ...(this.crestGeom ? [this.crestGeom] : []),
       ...(this.stampGeom ? [this.stampGeom] : []),
     ];

@@ -784,7 +784,8 @@ export function getCardPlaceholderTexture(def) {
   ctx.font = `500 20px ${FONT_UI}`;
   ctx.fillText(def.trait, W * 0.108, H * 0.84, W * 0.78);
   ctx.font = `600 17px ${FONT_MONO}`;
-  ctx.fillText(`NO. ${def.serial} · ${def.rarityLabel}`, W * 0.108, H * 0.91);
+  ctx.fillText(`NO. ${def.serial}`, W * 0.108, H * 0.91);
+  drawRarityCrestCanvas(ctx, W * 0.86, H * 0.90, 34, def.rarity);
 
   const tex = createPersistentCanvasTexture(canvas);
   placeholderCache.set(def.id, tex);
@@ -825,64 +826,8 @@ function bakeFullArtCardTexture(def, artImg) {
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#0e101c';
   ctx.fillRect(0, 0, W, H);
+  // 保持全幅原画 100% 纯净无文字遮挡；稀有度与异画工艺改由底部角落紧凑 3D 纯图标徽章展示
   drawCoverImage(ctx, artImg, 0, 0, W, H, 0.5);
-
-  // 全幅典藏卡底部渐变承托 + 官方稀有度徽标与编号铭印
-  const grad = ctx.createLinearGradient(0, H * 0.80, 0, H);
-  grad.addColorStop(0, 'rgba(6, 8, 16, 0)');
-  grad.addColorStop(0.55, 'rgba(6, 8, 16, 0.52)');
-  grad.addColorStop(1, 'rgba(6, 8, 16, 0.84)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, H * 0.80, W, H * 0.20);
-
-  // 右下角稀有度徽标胶囊
-  const pillW = 248;
-  const pillH = 66;
-  const pillX = W - pillW - 32;
-  const pillY = H - pillH - 34;
-  ctx.save();
-  roundRectPath(ctx, pillX, pillY, pillW, pillH, pillH * 0.5);
-  ctx.fillStyle = 'rgba(10, 12, 24, 0.78)';
-  ctx.fill();
-  const rim = ctx.createLinearGradient(pillX, pillY, pillX + pillW, pillY + pillH);
-  if (def.rarity === 'live') {
-    rim.addColorStop(0, '#00f5d4');
-    rim.addColorStop(0.5, '#ffd454');
-    rim.addColorStop(1, '#ff66dc');
-  } else {
-    rim.addColorStop(0, '#ffe28a');
-    rim.addColorStop(0.5, '#ff66dc');
-    rim.addColorStop(1, '#6ae4ff');
-  }
-  ctx.strokeStyle = rim;
-  ctx.lineWidth = 2.4;
-  ctx.stroke();
-  drawRarityCrestCanvas(ctx, pillX + 36, pillY + pillH * 0.5, 44, def.rarity);
-  ctx.fillStyle = '#fff8e8';
-  ctx.font = `800 24px ${FONT_ART}`;
-  ctx.textBaseline = 'middle';
-  drawTrackedText(ctx, def.rarityLabel || def.rarity.toUpperCase(), pillX + 68, pillY + pillH * 0.5 + 1, 1.4);
-  ctx.restore();
-
-  // 左下角卡名与编号
-  ctx.save();
-  drawMetallicArtText(ctx, def.name, 34, H - 72, {
-    font: `700 34px ${FONT_ART}`,
-    preset: def.rarity === 'live' ? 'aurora' : 'gold',
-    align: 'left',
-    baseline: 'middle',
-    tracking: 1.0,
-    maxWidth: W - pillW - 84,
-    strokeWidth: 1.2,
-    glowBlur: 10,
-    shadowOffsetY: 2,
-    lineHeight: 36,
-  });
-  ctx.fillStyle = 'rgba(235, 240, 255, 0.78)';
-  ctx.font = `600 19px ${FONT_MONO}`;
-  ctx.fillText(`NO. ${def.serial} · ${def.tag || ''}`, 36, H - 36);
-  ctx.restore();
-
   return createPersistentCanvasTexture(canvas);
 }
 
@@ -1154,63 +1099,192 @@ export function drawRarityCrestCanvas(ctx, cx, cy, size, rarity) {
   ctx.restore();
 }
 
-/** 3D 悬浮稀有度徽标纹理（供 LIVE 动态卡等全幅卡在 3D 空间独立悬浮展示等级徽标） */
-export function getRarityCrestBadgeTexture(rarity, label = '') {
-  const key = `crest:${rarity}:${label}`;
+/** 绘制异画闪膜工艺纯图标纹章（Canvas 2D 矢量版，与图鉴 SVG 一致，不含任何文字） */
+export function drawFoilCraftIconCanvas(ctx, cx, cy, size, craftKey) {
+  const s = size / 36;
+  ctx.save();
+  ctx.translate(cx - size * 0.5, cy - size * 0.5);
+  ctx.scale(s, s);
+
+  if (craftKey === 'prism') {
+    const rim = ctx.createLinearGradient(0, 0, 36, 36);
+    rim.addColorStop(0, '#00f5d4');
+    rim.addColorStop(0.5, '#ffd86e');
+    rim.addColorStop(1, '#ff66dc');
+    ctx.beginPath();
+    ctx.moveTo(18, 2.5); ctx.lineTo(32.5, 18); ctx.lineTo(18, 33.5); ctx.lineTo(3.5, 18); ctx.closePath();
+    ctx.fillStyle = 'rgba(11, 16, 32, 0.90)';
+    ctx.fill();
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = 2.0;
+    ctx.stroke();
+
+    // 四面碎冰虹彩棱钻切面
+    const facets = [
+      [[18, 6.8], [25.5, 18], [18, 18], 'rgba(0, 245, 212, 0.94)'],
+      [[18, 6.8], [10.5, 18], [18, 18], 'rgba(255, 230, 140, 0.94)'],
+      [[18, 29.2], [25.5, 18], [18, 18], 'rgba(255, 102, 220, 0.92)'],
+      [[18, 29.2], [10.5, 18], [18, 18], 'rgba(124, 150, 255, 0.90)'],
+    ];
+    for (const [p1, p2, p3, fill] of facets) {
+      ctx.beginPath();
+      ctx.moveTo(p1[0], p1[1]);
+      ctx.lineTo(p2[0], p2[1]);
+      ctx.lineTo(p3[0], p3[1]);
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.moveTo(18, 11.5); ctx.lineTo(22.2, 18); ctx.lineTo(18, 24.5); ctx.lineTo(13.8, 18); ctx.closePath();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+    ctx.fill();
+  } else {
+    // reverse: 八角拉丝银紫激光斜切徽记
+    const rim = ctx.createLinearGradient(0, 0, 36, 36);
+    rim.addColorStop(0, '#f4f8ff');
+    rim.addColorStop(0.52, '#c39bff');
+    rim.addColorStop(1, '#58e0ff');
+    ctx.beginPath();
+    ctx.moveTo(12, 3.5); ctx.lineTo(24, 3.5); ctx.lineTo(32.5, 12); ctx.lineTo(32.5, 24);
+    ctx.lineTo(24, 32.5); ctx.lineTo(12, 32.5); ctx.lineTo(3.5, 24); ctx.lineTo(3.5, 12);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(18, 21, 40, 0.90)';
+    ctx.fill();
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = 2.0;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(8.5, 24.5); ctx.lineTo(21.5, 8.5); ctx.lineTo(25.7, 8.5); ctx.lineTo(12.7, 24.5); ctx.closePath();
+    ctx.fillStyle = rim;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(15.2, 27.5); ctx.lineTo(25.8, 14.2); ctx.lineTo(29.2, 14.2); ctx.lineTo(18.6, 27.5); ctx.closePath();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.76)';
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(11.5, 12, 1.9, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff3c4';
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+/** 3D 悬浮纯图标稀有度宝石徽章（128×128 精雕无文字圆形珠宝印章，彻底杜绝遮挡角色名或原画角标） */
+export function getRarityCrestBadgeTexture(rarity) {
+  const key = `crest-icon:${rarity}`;
   if (badgeTextureCache.has(key)) return badgeTextureCache.get(key);
-  const W = 220;
-  const H = 68;
+  const S = 128;
   const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
+  canvas.width = S;
+  canvas.height = S;
   const ctx = canvas.getContext('2d');
+  const cx = S * 0.5;
+  const cy = S * 0.5;
+  const R = 50;
 
   ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,0.52)';
-  ctx.shadowBlur = 10;
-  ctx.shadowOffsetY = 3;
-  roundRectPath(ctx, 8, 8, W - 16, H - 16, (H - 16) * 0.5);
-  const bg = ctx.createLinearGradient(8, 8, W - 8, H - 8);
-  if (rarity === 'live') {
-    bg.addColorStop(0, 'rgba(6, 26, 36, 0.92)');
-    bg.addColorStop(0.5, 'rgba(20, 18, 44, 0.92)');
-    bg.addColorStop(1, 'rgba(38, 12, 42, 0.92)');
-  } else if (rarity === 'secret') {
-    bg.addColorStop(0, 'rgba(34, 14, 34, 0.92)');
-    bg.addColorStop(1, 'rgba(18, 20, 40, 0.92)');
-  } else {
-    bg.addColorStop(0, 'rgba(14, 18, 28, 0.88)');
-    bg.addColorStop(1, 'rgba(20, 26, 38, 0.9)');
-  }
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.62)';
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 4;
+  ctx.beginPath();
+  ctx.arc(cx, cy, R, 0, Math.PI * 2);
+  const bg = ctx.createRadialGradient(cx - 12, cy - 16, 4, cx, cy, R);
+  bg.addColorStop(0, 'rgba(30, 36, 56, 0.94)');
+  bg.addColorStop(1, 'rgba(8, 11, 20, 0.95)');
   ctx.fillStyle = bg;
   ctx.fill();
   ctx.restore();
 
-  roundRectPath(ctx, 8, 8, W - 16, H - 16, (H - 16) * 0.5);
-  const strokeG = ctx.createLinearGradient(8, 8, W - 8, H - 8);
+  // 金属外圈描边
+  ctx.beginPath();
+  ctx.arc(cx, cy, R, 0, Math.PI * 2);
+  const ring = ctx.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
   if (rarity === 'live') {
-    strokeG.addColorStop(0, '#00f5d4');
-    strokeG.addColorStop(0.5, '#ffe58f');
-    strokeG.addColorStop(1, '#ff66dc');
+    ring.addColorStop(0, '#00f5d4');
+    ring.addColorStop(0.5, '#ffe58f');
+    ring.addColorStop(1, '#ff66dc');
   } else if (rarity === 'secret') {
-    strokeG.addColorStop(0, '#ffe28a');
-    strokeG.addColorStop(0.5, '#ff66dc');
-    strokeG.addColorStop(1, '#6ae4ff');
+    ring.addColorStop(0, '#ffe28a');
+    ring.addColorStop(0.5, '#ff66dc');
+    ring.addColorStop(1, '#6ae4ff');
+  } else if (rarity === 'ultra') {
+    ring.addColorStop(0, '#fff4bf');
+    ring.addColorStop(1, '#d69012');
+  } else if (rarity === 'holo') {
+    ring.addColorStop(0, '#9cf6ff');
+    ring.addColorStop(1, '#4b86ff');
+  } else if (rarity === 'rare') {
+    ring.addColorStop(0, '#d2c9ff');
+    ring.addColorStop(1, '#7c6bff');
   } else {
-    strokeG.addColorStop(0, 'rgba(255,255,255,0.6)');
-    strokeG.addColorStop(1, 'rgba(255,255,255,0.28)');
+    ring.addColorStop(0, '#dde6f2');
+    ring.addColorStop(1, '#7d8ba0');
   }
-  ctx.strokeStyle = strokeG;
-  ctx.lineWidth = 2.2;
+  ctx.strokeStyle = ring;
+  ctx.lineWidth = 3.2;
   ctx.stroke();
 
-  drawRarityCrestCanvas(ctx, 38, H * 0.5, 38, rarity);
+  // 内层玻璃高光弧
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, R - 3, Math.PI * 1.05, Math.PI * 1.95);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+  ctx.lineWidth = 2.0;
+  ctx.stroke();
+  ctx.restore();
 
-  ctx.fillStyle = '#fff9eb';
-  ctx.font = `800 21px ${FONT_ART}`;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillText((label || rarity).toUpperCase(), 66, H * 0.5 + 1, W - 82);
+  drawRarityCrestCanvas(ctx, cx, cy, 80, rarity);
+
+  const tex = createPersistentCanvasTexture(canvas);
+  badgeTextureCache.set(key, tex);
+  return tex;
+}
+
+/** 3D 悬浮纯图标异画工艺徽章（128×128，逆闪 / 棱镜，不含任何文字） */
+export function getCraftIconBadgeTexture(craftKey) {
+  const key = `craft-icon:${craftKey}`;
+  if (badgeTextureCache.has(key)) return badgeTextureCache.get(key);
+  const S = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext('2d');
+  const cx = S * 0.5;
+  const cy = S * 0.5;
+  const R = 48;
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.62)';
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 4;
+  ctx.beginPath();
+  ctx.arc(cx, cy, R, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(10, 14, 26, 0.92)';
+  ctx.fill();
+  ctx.restore();
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, R, 0, Math.PI * 2);
+  const rim = ctx.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
+  if (craftKey === 'prism') {
+    rim.addColorStop(0, '#00f5d4');
+    rim.addColorStop(0.5, '#ffd86e');
+    rim.addColorStop(1, '#ff66dc');
+  } else {
+    rim.addColorStop(0, '#f4f8ff');
+    rim.addColorStop(0.5, '#c39bff');
+    rim.addColorStop(1, '#58e0ff');
+  }
+  ctx.strokeStyle = rim;
+  ctx.lineWidth = 3.0;
+  ctx.stroke();
+
+  drawFoilCraftIconCanvas(ctx, cx, cy, 74, craftKey);
 
   const tex = createPersistentCanvasTexture(canvas);
   badgeTextureCache.set(key, tex);
@@ -1324,21 +1398,7 @@ function bakeFramedCardTexture(def, artImg) {
   ctx.stroke();
   ctx.restore();
 
-  // 画窗右下角精雕稀有度徽章印记（与等级说明 6 阶徽标一一对应）
-  ctx.save();
-  const sealR = 24;
-  const sealX = winX + winW - sealR - 14;
-  const sealY = winY + winH - sealR - 14;
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.48)';
-  ctx.shadowBlur = 10;
-  ctx.shadowOffsetY = 3;
-  ctx.beginPath();
-  ctx.arc(sealX, sealY, sealR, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(10, 14, 24, 0.72)';
-  ctx.fill();
-  ctx.restore();
-  drawRarityCrestCanvas(ctx, sealX, sealY, 38, def.rarity);
-
+  // 画窗保持 100% 纯净无遮挡（所有稀有度与工艺图标统一收纳在下方铭牌专属徽槽中）
   const plX = W * 0.064;
   const plY = H * 0.706;
   const plW = W * 0.872;
@@ -1386,7 +1446,7 @@ function bakeFramedCardTexture(def, artImg) {
   const ink = def.textColor;
   const titleY = plY + padTop + W * 0.032;
 
-  // 典藏卡名：雕刻艺术衬线金属字
+  // 典藏卡名：雕刻艺术衬线金属字（移除了分类文字胶囊，卡名空间更舒展）
   const titleSize = Math.round(W * 0.062);
   drawMetallicArtText(ctx, def.name, plX + padX, titleY, {
     font: `700 ${titleSize}px ${FONT_ART}`,
@@ -1394,7 +1454,7 @@ function bakeFramedCardTexture(def, artImg) {
     align: 'left',
     baseline: 'middle',
     tracking: 0.9,
-    maxWidth: plW * 0.61,
+    maxWidth: plW * 0.74,
     strokeWidth: isLightPlaque ? 0.9 : 1.4,
     glowBlur: isLightPlaque ? 3 : 8,
     shadowOffsetY: isLightPlaque ? 1.2 : 2.2,
@@ -1402,22 +1462,19 @@ function bakeFramedCardTexture(def, artImg) {
     specular: !isLightPlaque,
   });
 
-  // 右上角精雕双边铭牌标签
-  ctx.font = `700 ${Math.round(W * 0.0235)}px ${FONT_MONO}`;
-  ctx.textBaseline = 'middle';
-  const tagTextW = measureTrackedText(ctx, def.tag, W * 0.002);
-  const tagW = tagTextW + W * 0.048;
-  const tagH = W * 0.052;
-  const tagX = plX + plW - padX - tagW;
-  const tagY = titleY - tagH * 0.5;
-  roundRectPath(ctx, tagX, tagY, tagW, tagH, tagH * 0.5);
-  ctx.fillStyle = isLightPlaque ? 'rgba(60, 40, 16, 0.075)' : 'rgba(255,255,255,0.09)';
+  // 铭牌右上角专属「6 阶稀有度纯图标宝石徽槽」（无等级文字，高辨识度珠宝嵌槽）
+  const crestSocketX = plX + plW - padX - 22;
+  const crestSocketY = titleY + 1;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(crestSocketX, crestSocketY, 23, 0, Math.PI * 2);
+  ctx.fillStyle = isLightPlaque ? 'rgba(26, 22, 18, 0.86)' : 'rgba(8, 12, 22, 0.78)';
   ctx.fill();
-  ctx.strokeStyle = def.rarity === 'ultra' ? 'rgba(180, 128, 28, 0.45)' : isLightPlaque ? 'rgba(60,40,16,0.22)' : 'rgba(255,255,255,0.26)';
-  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = def.rarity === 'ultra' ? 'rgba(232, 178, 56, 0.75)' : isLightPlaque ? 'rgba(110, 88, 66, 0.45)' : 'rgba(255, 255, 255, 0.34)';
+  ctx.lineWidth = 1.6;
   ctx.stroke();
-  ctx.fillStyle = ink;
-  drawTrackedText(ctx, def.tag, tagX + W * 0.024, titleY + 1, W * 0.002);
+  ctx.restore();
+  drawRarityCrestCanvas(ctx, crestSocketX, crestSocketY, 38, def.rarity);
 
   // 中文特质副标
   ctx.save();
@@ -1438,23 +1495,14 @@ function bakeFramedCardTexture(def, artImg) {
     3.8
   );
 
-  // 底部编号 + 切面宝石稀有度纹章
+  // 底部编号（右侧留白专供 3D 异画工艺纯图标徽章精准落位，彻底移除等级文字）
   const footY = plY + plH * 0.852;
   ctx.save();
-  ctx.globalAlpha = 0.72;
+  ctx.globalAlpha = 0.74;
   ctx.fillStyle = ink;
   ctx.font = `600 ${Math.round(W * 0.0275)}px ${FONT_MONO}`;
   ctx.fillText(`NO. ${def.serial}`, plX + padX, footY);
   ctx.restore();
-
-  ctx.font = `700 ${Math.round(W * 0.0285)}px ${FONT_ART}`;
-  const rarLabel = def.rarityLabel;
-  const labelW = measureTrackedText(ctx, rarLabel, 0.9);
-  const rightEdge = plX + plW - padX;
-
-  ctx.fillStyle = ink;
-  drawTrackedText(ctx, rarLabel, rightEdge - labelW, footY, 0.9);
-  drawRarityCrestCanvas(ctx, rightEdge - labelW - 22, footY - 1, 30, def.rarity);
 
   ctx.restore();
   return createPersistentCanvasTexture(canvas);

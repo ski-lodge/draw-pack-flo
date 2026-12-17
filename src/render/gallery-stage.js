@@ -85,7 +85,6 @@ export class GalleryStudioController {
     this.favBtn = $('#galleryFavBtn');
     this.panelToggleBtn = $('#galleryPanelToggle');
     this.panelEl = $('#galleryPanel');
-    this.orbitBtn = $('#galleryOrbitBtn');
     this.flipBackBtn = $('#galleryFlipBtn');
     this.variantGroup = $('#galleryVariantGroup');
     this.sublimateBtn = $('#gallerySublimateBtn');
@@ -109,7 +108,6 @@ export class GalleryStudioController {
     this.unlockedDefs = [];
     this.activeIdx = 0;
 
-    this.autoOrbit = !prefersReducedMotion;
     this.showBack = false;
     this.variantKey = 'none'; // 'none' | 'reverse' | 'prism'
     this.holo = 1.0;
@@ -127,17 +125,18 @@ export class GalleryStudioController {
     this.dragBaseY = 0;
     this.dragOffX = 0;
     this.dragOffY = 0;
-    // 360° 全景自由轨道角度与惯性角速度
+    // 手势拖拽 360° 审视角度（松手自动最短弧丝滑复位至正面）
     this.orbitYaw = 0;
     this.orbitPitch = 0;
     this.yawVel = 0;
+    this.dragMoved = false;
     this.lastDragX = 0;
     this.lastDragY = 0;
     this.lastDragTime = 0;
 
-    this.rotX = new SpringValue(0, 0.38, 0.16);
-    this.rotY = new SpringValue(0, 0.42, 0.16);
-    this.rotZ = new SpringValue(0, 0.42, 0.14);
+    this.rotX = new SpringValue(0, 0.46, 0.22);
+    this.rotY = new SpringValue(0, 0.50, 0.24);
+    this.rotZ = new SpringValue(0, 0.42, 0.16);
     this.flipSpring = new SpringValue(0, 0.48, 0.22);
     this.scaleSpring = new SpringValue(0.86, 0.45, 0.22);
 
@@ -180,18 +179,16 @@ export class GalleryStudioController {
       this.panelToggleBtn.setAttribute('aria-expanded', String(!collapsed));
     });
 
-    this.orbitBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.sound.call('click');
-      this.autoOrbit = !this.autoOrbit;
-      this._syncControlsUI();
-    });
-
     this.flipBackBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       this.sound.call('cardFlip', this.unlockedDefs[this.activeIdx]?.rarity || 'rare', 2);
       this.showBack = !this.showBack;
-      this.orbitYaw += 180;
+      const normRotY = ((((this.rotY.x + 180) % 360) + 360) % 360) - 180;
+      this.rotY.x = normRotY;
+      this.rotY.configure(0.52, 0.24);
+      this.rotX.configure(0.46, 0.22);
+      this.orbitYaw = this.showBack ? 180 : 0;
+      this.orbitPitch = 0;
       this.yawVel = 0;
       this._syncControlsUI();
     });
@@ -280,6 +277,7 @@ export class GalleryStudioController {
         this.stageHitEl.setPointerCapture(e.pointerId);
       } catch {}
       this.dragging = true;
+      this.dragMoved = false;
       this.pointerIn = true;
       this.dragBaseX = e.clientX;
       this.dragBaseY = e.clientY;
@@ -287,6 +285,9 @@ export class GalleryStudioController {
       this.lastDragY = e.clientY;
       this.lastDragTime = performance.now();
       this.yawVel = 0;
+      // 拖动中切换高响应跟手阻尼，让手势直觉操控卡边与卡背
+      this.rotY.configure(0.20, 0.09);
+      this.rotX.configure(0.20, 0.09);
       updateNorm(e);
     });
 
@@ -297,10 +298,11 @@ export class GalleryStudioController {
         const dtMs = Math.max(4, nowT - this.lastDragTime);
         const dx = e.clientX - this.lastDragX;
         const dy = e.clientY - this.lastDragY;
-        // 水平拖拽无角度上限，支持顺滑 360° 连续旋转赏鉴；垂直拖拽支持 ±46° 仰俯视
-        const dYaw = dx * 0.58;
+        if (Math.abs(dx) > 1.5 || Math.abs(dy) > 1.5) this.dragMoved = true;
+        // 水平拖拽可顺滑转至侧面（7 层金属卡边）乃至完整背面；垂直拖拽支持 ±46° 仰俯视
+        const dYaw = dx * 0.62;
         this.orbitYaw += dYaw;
-        this.orbitPitch = clamp(this.orbitPitch - dy * 0.34, -46, 46);
+        this.orbitPitch = clamp(this.orbitPitch - dy * 0.36, -46, 46);
         this.yawVel = clamp((dYaw / dtMs) * 1000, -420, 420);
         this.lastDragX = e.clientX;
         this.lastDragY = e.clientY;
@@ -309,12 +311,29 @@ export class GalleryStudioController {
     });
 
     const endDrag = () => {
+      if (!this.dragging) return;
       this.dragging = false;
+      // 松开手后，沿最短弧线丝滑复位至卡牌正面 (0°, 0°)
+      const normRotY = ((((this.rotY.x + 180) % 360) + 360) % 360) - 180;
+      this.rotY.x = normRotY;
+      this.rotY.v *= 0.22;
+      this.rotY.configure(0.56, 0.26);
+      this.rotX.configure(0.50, 0.24);
+      if (this.dragMoved) {
+        this.showBack = false;
+        this.orbitYaw = 0;
+        this.orbitPitch = 0;
+        this.yawVel = 0;
+        this._syncControlsUI();
+      }
     };
 
     this.stageHitEl.addEventListener('dblclick', (e) => {
       e.stopPropagation();
-      this.orbitYaw = Math.round(this.orbitYaw / 360) * 360;
+      const normRotY = ((((this.rotY.x + 180) % 360) + 360) % 360) - 180;
+      this.rotY.x = normRotY;
+      this.rotY.configure(0.52, 0.24);
+      this.orbitYaw = 0;
       this.orbitPitch = 0;
       this.yawVel = 0;
       this.showBack = false;
@@ -329,8 +348,6 @@ export class GalleryStudioController {
   }
 
   _syncControlsUI() {
-    this.orbitBtn.classList.toggle('active', this.autoOrbit);
-    this.orbitBtn.setAttribute('aria-pressed', String(this.autoOrbit));
     this.flipBackBtn.classList.toggle('active', this.showBack);
     this.flipBackBtn.setAttribute('aria-pressed', String(this.showBack));
 
@@ -414,7 +431,8 @@ export class GalleryStudioController {
           style="--crop-y:${cropPct}"
         >
           <img src="${def.thumb}" alt="${def.name}" loading="lazy" decoding="async">
-          ${def.isLive ? '<span class="gallery-dock-live">LIVE</span>' : isFav ? '<span class="gallery-dock-fav">♥</span>' : ''}
+          ${def.isLive ? `<span class="gallery-dock-crest">${getRarityCrestSvg('live', 14)}</span>` : ''}
+          ${isFav ? '<span class="gallery-dock-fav">♥</span>' : ''}
           <span class="gallery-dock-mark">${def.rarityMark}</span>
           ${rec?.count > 1 ? `<span class="gallery-dock-cnt">x${rec.count}</span>` : ''}
         </button>`;
@@ -520,6 +538,7 @@ export class GalleryStudioController {
       cardW,
       vw: this.vw,
       vh: this.vh,
+      showBorderMist: false,
     });
     this.cardView.setMaterialTuning({ holo: this.holo, glitter: this.glitter, glare: this.glare });
     this.cardLayer.addChild(this.cardView.container);
@@ -609,30 +628,18 @@ export class GalleryStudioController {
     if (this.dragging) {
       this.rotY.to = this.orbitYaw;
       this.rotX.to = this.orbitPitch;
-      this.rotZ.to = clamp(-this.yawVel * 0.012, -5.5, 5.5);
+      this.rotZ.to = clamp(-this.yawVel * 0.01, -4.5, 4.5);
     } else {
-      // 自由松手后保留惯性旋转阻尼，并在开启自动巡航时进行 360° 展台连续自转
-      if (Math.abs(this.yawVel) > 0.8) {
-        this.orbitYaw += this.yawVel * dt;
-        this.yawVel *= Math.exp(-3.4 * dt);
+      // 默认稳态保持正面展示（或点击「查看卡背」时保持背面），仅在鼠标悬停时给予轻柔全息倾角视差
+      const baseYaw = this.showBack ? 180 : 0;
+      const basePitch = 0;
+      if (this.pointerIn) {
+        this.rotY.to = baseYaw + this.nx * 16;
+        this.rotX.to = basePitch - this.ny * 12;
+        this.rotZ.to = -this.nx * 1.5;
       } else {
-        this.yawVel = 0;
-      }
-
-      if (this.autoOrbit && motion) {
-        this.orbitYaw += 26 * dt; // 360° 典藏展台匀速自转（完整呈现正面 → 金属厚侧边 → 星盘卡背）
-        const hoverPitch = this.pointerIn ? -this.ny * 14 : Math.cos(clockSec * 0.9) * 11.5;
-        this.orbitPitch += (hoverPitch - this.orbitPitch) * Math.min(1, dt * 3.2);
-        this.rotY.to = this.orbitYaw + (this.pointerIn ? this.nx * 14 : 0);
-        this.rotX.to = this.orbitPitch;
-        this.rotZ.to = Math.sin(clockSec * 0.85) * 2.2;
-      } else if (this.pointerIn) {
-        this.rotY.to = this.orbitYaw + this.nx * 18;
-        this.rotX.to = clamp(this.orbitPitch - this.ny * 12, -46, 46);
-        this.rotZ.to = -this.nx * 1.8;
-      } else {
-        this.rotY.to = this.orbitYaw;
-        this.rotX.to = this.orbitPitch;
+        this.rotY.to = baseYaw;
+        this.rotX.to = basePitch;
         this.rotZ.to = 0;
       }
     }
@@ -685,37 +692,8 @@ export class GalleryStudioController {
     sc[2] = dayMix * 0.11;
     sc[3] = dayMix > 0.5 ? 0.28 : 0.72;
 
-    // 3. 悬浮展台微尘星芒
+    // 3. 展台保持纯净暗房背景（不额外叠加边框与漂浮粒子，聚焦单卡材质本体）
     this.moteGfx.clear();
-    const tintInt =
-      (Math.round(this.curAuraRgb[0] * 255) << 16) |
-      (Math.round(this.curAuraRgb[1] * 255) << 8) |
-      Math.round(this.curAuraRgb[2] * 255);
-    const moteAlphaScale = dayMix > 0.5 ? 0.55 : 0.95;
-
-    for (const m of this.motes) {
-      if (motion) {
-        m.y -= m.vy * dt;
-        m.x += (m.vx + Math.sin(clockSec * 0.75 + m.phase) * 0.004) * dt;
-        if (m.y < -0.05) Object.assign(m, this._spawnMote(false));
-        if (m.x < -0.05) m.x = 1.05;
-        if (m.x > 1.05) m.x = -0.05;
-      }
-      const tw = 0.4 + 0.6 * Math.sin(clockSec * 2.0 + m.phase);
-      const px = (m.x + this.rotY.x * 0.0007 * m.r) * this.vw;
-      const py = (m.y - this.rotX.x * 0.0007 * m.r) * this.vh;
-      const a = m.alpha * tw * moteAlphaScale;
-      if (m.star) {
-        const r = m.r * 2.2;
-        const c = r * 0.22;
-        this.moteGfx
-          .poly([px, py - r, px + c, py - c, px + r, py, px + c, py + c, px, py + r, px - c, py + c, px - r, py, px - c, py - c], true)
-          .fill({ color: 0xffffff, alpha: a });
-      } else {
-        this.moteGfx.circle(px, py, m.r * 2.1).fill({ color: tintInt, alpha: a * 0.28 });
-        this.moteGfx.circle(px, py, m.r * 0.9).fill({ color: 0xffffff, alpha: a * 0.8 });
-      }
-    }
 
     // 4. 更新独立 3D 卡牌变换
     if (this.cardView) {
