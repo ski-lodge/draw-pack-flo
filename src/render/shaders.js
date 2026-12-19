@@ -242,6 +242,104 @@ export function createGlowDiscShader(is3D = false) {
   });
 }
 
+/* ---------- 2.2 摇包验包 · 卡包顶部封口溢出体积光柱与星辉缝隙着色器 ---------- */
+const PACK_TOP_LEAK_FRAG = /* glsl */ `
+precision highp float;
+
+varying vec2 vUV;
+
+uniform vec4 uLeakColorA;  // 主光色 rgb + 强度 (0..1.4)
+uniform vec4 uLeakColorB;  // 辅光色 rgb + 棱镜虹彩度 (0..1)
+uniform float uTime;
+uniform float uRankNorm;   // 0..1 稀有度阶梯
+uniform float uDayMix;     // 0=暗房, 1=白昼
+
+float leakHash(vec2 p) {
+  p = fract(p * vec2(127.1, 311.7));
+  p += dot(p, p + 34.53);
+  return fract(p.x * p.y);
+}
+
+void main() {
+  float intensity = uLeakColorA.a;
+  if (intensity <= 0.004) discard;
+
+  // vUV.y = 0.84 严格落在卡包最顶部封口铝箔边缘；0.84 -> 0.0 向上方天空扇形射出；0.84 -> 1.0 向下轻微漫溢至顶部锯齿封边
+  float seamY = 0.84;
+  float x = (vUV.x - 0.5) * 2.0; // -1..1（卡包本体宽度约对应 [-0.52, +0.52]）
+  float above = max(0.0, seamY - vUV.y) / seamY;        // 0 在封口, 1 在最顶端
+  float below = max(0.0, vUV.y - seamY) / (1.0 - seamY); // 0 在封口, 1 深入袋身顶部
+
+  // 1. 封口炽白光缝（沿卡包顶边左右延伸）
+  float packSpan = smoothstep(0.62, 0.44, abs(x));
+  float seamCore = exp(-pow((vUV.y - seamY) * 18.0, 2.0)) * packSpan;
+  float seamSpillDown = exp(-below * 4.2) * smoothstep(0.56, 0.42, abs(x)) * 0.58;
+
+  // 2. 向上方扇形扩散的体积光羽 + 9 道流动圣光柱（God-Rays）
+  float fanWidth = mix(0.50, 0.98, pow(above, 0.72));
+  float fanMask = smoothstep(fanWidth, fanWidth * 0.22, abs(x));
+  float verticalMask = smoothstep(1.0, 0.06, above) * smoothstep(-0.04, 0.02, seamY - vUV.y);
+  float plumeBody = pow(1.0 - above, 1.45) * fanMask * verticalMask;
+
+  // 极角坐标（从封口下方微偏移点向上呈扇面放射）
+  float ang = atan(x * 1.15, (seamY - vUV.y) + 0.16);
+  float rayA = 0.5 + 0.5 * sin(ang * 11.0 + uTime * 2.3);
+  float rayB = 0.5 + 0.5 * sin(ang * 19.0 - uTime * 3.4 + 1.2);
+  float rayC = 0.5 + 0.5 * sin(ang * 6.0 + uTime * 1.15 - 0.7);
+  float rays = (pow(rayA, 2.2) * 0.55 + pow(rayB, 3.0) * 0.38 + pow(rayC, 1.6) * 0.35);
+  float rayField = rays * pow(1.0 - above, 1.15) * fanMask * verticalMask * (0.65 + 0.65 * uRankNorm);
+
+  // 3. 向上飘浮的微粒闪星（沿光柱上行）
+  vec2 dustUv = vec2(vUV.x * 18.0, vUV.y * 10.0 + uTime * 1.45);
+  vec2 cell = floor(dustUv);
+  vec2 f = fract(dustUv) - 0.5;
+  float rnd = leakHash(cell);
+  float sparkle = smoothstep(0.28, 0.0, length(f)) * step(0.76, rnd) * (0.5 + 0.5 * sin(uTime * 7.0 + rnd * 25.0));
+  float dustField = sparkle * plumeBody * 1.35;
+
+  // 4. 色彩混合：底层主色 -> 高阶棱镜光谱折射 -> 封口白热核心
+  vec3 baseCol = mix(uLeakColorA.rgb, uLeakColorB.rgb, clamp(above * 0.85 + 0.25 * sin(ang * 4.0 + uTime * 1.8), 0.0, 1.0));
+  if (uLeakColorB.a > 0.01) {
+    vec3 prism = 0.56 + 0.44 * cos(ang * 5.2 - uTime * 2.9 + above * 2.8 + vec3(0.0, 2.09, 4.18));
+    baseCol = mix(baseCol, prism, uLeakColorB.a * (0.42 + 0.45 * rayA));
+  }
+
+  float energy = (plumeBody * 0.68 + rayField * 0.92 + seamSpillDown * 0.55 + seamCore * 1.35 + dustField) * intensity;
+  // 白昼模式下略增强饱和与亮度以保持清晰可见
+  energy *= mix(1.0, 1.22, uDayMix);
+
+  vec3 col = baseCol * energy + vec3(1.0, 0.98, 0.94) * (seamCore * 1.05 + dustField * 0.85 + plumeBody * 0.22) * intensity;
+  float alpha = clamp(energy * 0.82, 0.0, 1.0);
+  // 边缘柔化防止矩形边角可见
+  float boxFade = smoothstep(0.0, 0.08, vUV.x) * smoothstep(1.0, 0.92, vUV.x) * smoothstep(0.0, 0.14, vUV.y) * smoothstep(1.0, 0.92, vUV.y);
+  col *= boxFade;
+  alpha *= boxFade;
+
+  gl_FragColor = vec4(col, alpha);
+}
+`;
+
+export function createPackTopLeakShader() {
+  return Shader.from({
+    gl: { vertex: PERSPECTIVE_3D_VERT, fragment: PACK_TOP_LEAK_FRAG },
+    resources: {
+      poseUniforms: {
+        uModelMatrix: { value: m4Identity(), type: 'mat4x4<f32>' },
+        uViewport: { value: new Float32Array([1280, 720]), type: 'vec2<f32>' },
+        uZLocal: { value: 0, type: 'f32' },
+        uPerspective: { value: PERSPECTIVE, type: 'f32' },
+      },
+      leakUniforms: {
+        uLeakColorA: { value: new Float32Array([1.0, 0.84, 0.34, 0.0]), type: 'vec4<f32>' },
+        uLeakColorB: { value: new Float32Array([0.36, 0.9, 1.0, 0.0]), type: 'vec4<f32>' },
+        uTime: { value: 0, type: 'f32' },
+        uRankNorm: { value: 0.4, type: 'f32' },
+        uDayMix: { value: 0, type: 'f32' },
+      },
+    },
+  });
+}
+
 /* ---------- 2.5 翻牌前悬念：窄幅无丝线柔和圆点粒子光晕着色器（翻牌后自动隐藏） ---------- */
 const CARD_MIST_AURA_FRAG = /* glsl */ `
 precision highp float;
@@ -503,20 +601,20 @@ void main() {
 
   if (uBorderStyle < 1.5) {
     // ------------------------------------------------------------------
-    // Style 1 (RARE)：淡出至透明 · 紫蓝柔光双轨边框（参考 exp Style 2）
+    // Style 1 (RARE · Tier II)：淡出至透明 · 冰晶天蓝星轨双轨边框
     // ------------------------------------------------------------------
     float railInner = exp(-pow((sd + 0.0022) * 340.0, 2.0));
     float railOuter = exp(-pow((sd - 0.0032) * 260.0, 2.0));
     float softFade = exp(-outerD * 58.0) * smoothstep(-0.005, 0.002, sd);
 
-    vec3 deepViolet = vec3(0.30, 0.25, 0.68);
-    vec3 periwinkle = vec3(0.56, 0.64, 1.00);
-    vec3 lavender = vec3(0.79, 0.75, 1.00);
-    vec3 whiteCore = vec3(0.96, 0.98, 1.00);
+    vec3 deepAzure = vec3(0.08, 0.42, 0.78);
+    vec3 skyCyan = vec3(0.24, 0.85, 1.00);
+    vec3 iceBlue = vec3(0.68, 0.95, 1.00);
+    vec3 whiteCore = vec3(0.96, 0.99, 1.00);
 
     float energy = 0.42 + 0.58 * dualSweep + cornerBoost * 0.16;
-    vec3 railCol = mix(periwinkle, whiteCore, clamp(dualSweep * 0.72 + uCraftBoost * 0.18, 0.0, 1.0));
-    vec3 bloomCol = mix(deepViolet, lavender, exp(-outerD * 85.0));
+    vec3 railCol = mix(skyCyan, whiteCore, clamp(dualSweep * 0.72 + uCraftBoost * 0.18, 0.0, 1.0));
+    vec3 bloomCol = mix(deepAzure, iceBlue, exp(-outerD * 85.0));
 
     col = railCol * (railInner * 0.68 + railOuter * 0.52) * energy
         + bloomCol * softFade * (0.42 + 0.34 * dualSweep);
@@ -524,10 +622,11 @@ void main() {
 
   } else if (uBorderStyle < 2.5) {
     // ------------------------------------------------------------------
-    // Style 2 (HOLO)：多色渐变流光边框（参考 exp Style 3 柔和幻彩丝带）
+    // Style 2 (HOLO · Tier III)：紫罗兰全息虹彩渐变流光边框
     // ------------------------------------------------------------------
     float huePhase = theta / (2.0 * PI) - t * 0.16;
-    vec3 prismCol = pastelPrismPalette(huePhase);
+    vec3 violetBase = mix(vec3(0.66, 0.36, 1.00), vec3(0.88, 0.52, 1.00), 0.5 + 0.5 * sin(theta * 2.0 + t * 1.4));
+    vec3 prismCol = mix(violetBase, pastelPrismPalette(huePhase), 0.45);
 
     // 锐利内锚线 + 极低幅丝滑正弦光带包裹 + 窄幅淡出柔光
     float anchorCore = exp(-pow((sd + 0.0015) * 380.0, 2.0));
@@ -1068,41 +1167,19 @@ void main() {
   float lumaGrace = mix(1.0, 0.28, smoothstep(0.54, 0.93, artLuma));
   float whiteGuard = mix(1.0, 0.20, smoothstep(0.60, 0.93, artLuma));
 
-  // 分区遮罩（画窗 / 外框 / 下方铭牌 + 铭牌文字墨迹检测）
+  // 全阶级统一无遮挡全幅卡面：中心画作清透保真，边缘自然增强光学流彩（彻底无铭牌矩形挖孔）
+  float innerArtSdf = roundedBoxSDF(vUV, vec2(0.5, 0.48), vec2(0.41, 0.41), 0.016);
+  float inCenterArt = 1.0 - smoothstep(-0.025, 0.025, innerArtSdf);
+  float isBorderZone = 1.0 - inCenterArt;
   float holoRegion = 1.0;
-  float isBorderZone = 0.0;
   float plaqueMask = 0.0;
   float textInkMask = 0.0;
 
-  if (uIsFullArt < 0.5) {
-    float plaqueSdf = roundedBoxSDF(vUV, vec2(0.5, 0.832), vec2(0.436, 0.126), 0.017);
-    plaqueMask = 1.0 - smoothstep(-0.002, 0.002, plaqueSdf);
-    holoRegion = 1.0 - plaqueMask;
-
-    float winSdf = roundedBoxSDF(vUV, vec2(0.5, 0.3645), vec2(0.436, 0.3225), 0.019);
-    float inWindow = 1.0 - smoothstep(-0.002, 0.002, winSdf);
-    isBorderZone = holoRegion * (1.0 - inWindow);
-
-    // 精准提取下方铭牌上的文字、标签与装饰星徽（浅底提取深色字，深底提取亮色字）
-    float inkDetect = uIsLightPlaque > 0.5
-      ? smoothstep(0.66, 0.30, artLuma)
-      : smoothstep(0.24, 0.54, artLuma);
-    float innerPlaque = 1.0 - smoothstep(-0.016, -0.004, plaqueSdf);
-    textInkMask = plaqueMask * innerPlaque * inkDetect;
-
-    if (uRarityRank < 1.5 && uVariant < 0.5) {
-      holoRegion = inWindow;
-    }
-  } else {
-    float innerArtSdf = roundedBoxSDF(vUV, vec2(0.5, 0.48), vec2(0.41, 0.41), 0.016);
-    float inCenterArt = 1.0 - smoothstep(-0.02, 0.02, innerArtSdf);
-    isBorderZone = 1.0 - inCenterArt;
-
-    // 全幅精装卡下方铭文区（y=0.77..0.96）同样提取高对比文字墨迹施加随角异色
+  if (uIsFullArt > 0.5) {
+    // 预带精美装饰画框的全幅秘藏/LIVE卡下方文字墨迹微弱随角异色
     float lowerBand = smoothstep(0.76, 0.82, vUV.y) * smoothstep(0.97, 0.93, vUV.y) *
                       smoothstep(0.08, 0.14, vUV.x) * smoothstep(0.92, 0.86, vUV.x);
-    textInkMask = lowerBand * smoothstep(0.38, 0.72, artLuma);
-    holoRegion = mix(1.0, 0.55, lowerBand * (1.0 - textInkMask));
+    textInkMask = lowerBand * smoothstep(0.44, 0.76, artLuma);
   }
 
   // ---- 核心 Color Flop（随角异色）光程场：同时驱动画面与下方文字 ----
@@ -1112,8 +1189,8 @@ void main() {
   float flopPhase = viewAngle * 0.92 + spatialShift * 0.65;
 
   // 各稀有度专属随角异色色相带
-  vec3 flopRare   = mix(vec3(0.42, 0.48, 1.00), vec3(0.84, 0.42, 1.00), 0.5 + 0.5 * sin(flopPhase * 5.2));
-  vec3 flopHolo   = thinFilmFlop(flopPhase * 1.15, vec3(0.0, 0.33, 0.67));
+  vec3 flopRare   = mix(vec3(0.22, 0.80, 1.00), vec3(0.45, 0.92, 1.00), 0.5 + 0.5 * sin(flopPhase * 5.2));
+  vec3 flopHolo   = mix(vec3(0.66, 0.38, 1.00), thinFilmFlop(flopPhase * 1.15, vec3(0.55, 0.15, 0.85)), 0.52);
   vec3 flopUltra  = mix(vec3(1.00, 0.82, 0.30), thinFilmFlop(flopPhase * 1.05 + 0.12, vec3(0.05, 0.38, 0.72)), 0.58);
   vec3 flopSecret = thinFilmFlop(flopPhase * 1.35 + uTime * 0.08, vec3(0.0, 0.28, 0.62));
   vec3 flopLive   = thinFilmFlop(flopPhase * 1.55 + uTime * 0.18, vec3(0.10, 0.42, 0.76));
@@ -1305,23 +1382,116 @@ void main() {
   float edgeFresnel = smoothstep(-0.045, -0.002, outerSdf) * pow(clamp(uHyp, 0.0, 1.0), 1.35);
   col += mix(vec3(0.95, 0.96, 1.0), activeTextFlop, 0.62) * edgeFresnel * (0.20 + reliefMag * 0.22) * uGlareScale;
 
-  // 卡片斜切内高光边（按 6 阶稀有度与异画工艺呈现不同流动金属边）
-  float rimLine = smoothstep(-0.009, -0.001, outerSdf);
+  // 6 阶无遮挡精雕金属细边框（仅占最外缘 2%~3.2%，完整保留中央画作同时一眼辨识 6 阶稀有度与异画工艺）
+  float dEdge = -outerSdf;
+  float frameW = 0.0112;
+  if (uRarityRank >= 5.5) frameW = 0.0145;
+  else if (uRarityRank >= 4.5) frameW = uIsFullArt > 0.5 ? 0.0122 : 0.0155;
+  else if (uRarityRank >= 3.5) frameW = 0.0172;
+  else if (uRarityRank >= 2.5) frameW = 0.0154;
+  else if (uRarityRank >= 1.5) frameW = 0.0138;
+
+  // 金属斜切受光与扫光（随 3D 倾角流动）
+  float bevelGrad = clamp(1.0 - dEdge / max(0.001, frameW), 0.0, 1.0);
+  float cornerAngle = atan(vUV.y - 0.5, (vUV.x - 0.5) * CARD_ASPECT);
+  float frameSweep = 0.55 + 0.45 * sin(cornerAngle * 2.0 + tilt.x * 4.5 - tilt.y * 3.5 + uTime * (uRarityRank >= 4.5 ? 1.8 : 0.7));
+  float specGlint = exp(-pow((dot(vUV - 0.5, vec2(0.85, 0.52)) - tilt.x * 0.7 + tilt.y * 0.45) * 4.5, 2.0));
+
+  vec3 fDark = vec3(0.46, 0.45, 0.43);
+  vec3 fMid  = vec3(0.76, 0.74, 0.70);
+  vec3 fHi   = vec3(0.95, 0.93, 0.89);
+  float frameAlpha = 0.78;
+  float innerPinStrength = 0.36;
+
   if (uRarityRank >= 5.5) {
-    float rimPhase = 0.5 + 0.5 * sin(vUV.x * 6.0 + vUV.y * 10.0 - uTime * 3.4);
-    vec3 liveRim = mix(vec3(0.0, 0.98, 0.86), vec3(1.0, 0.42, 0.88), rimPhase);
-    liveRim = mix(liveRim, vec3(1.0, 0.88, 0.44), 0.35 * (0.5 + 0.5 * cos(vUV.y * 8.0 + uTime * 2.2)));
-    col = mix(col, liveRim, rimLine * 0.86);
+    // Tier 6 LIVE：液态极光三彩流动金属边
+    float p1 = 0.5 + 0.5 * sin(vUV.x * 6.5 + vUV.y * 10.5 - uTime * 3.2);
+    float p2 = 0.5 + 0.5 * cos(vUV.y * 8.5 - vUV.x * 4.5 + uTime * 2.4);
+    vec3 liveC = mix(vec3(0.0, 0.98, 0.86), vec3(1.0, 0.40, 0.88), p1);
+    liveC = mix(liveC, vec3(1.0, 0.90, 0.46), p2 * 0.42);
+    fDark = liveC * 0.55;
+    fMid  = liveC;
+    fHi   = mix(liveC, vec3(1.0, 1.0, 0.98), 0.62);
+    frameAlpha = 0.94;
+    innerPinStrength = 0.88;
   } else if (uRarityRank >= 4.5) {
-    col = mix(col, mix(vec3(1.0, 0.82, 0.44), flopSecret, 0.42), rimLine * 0.72);
+    // Tier 5 SECRET：玫瑰鎏金 × 粉青幻彩双色精雕框
+    float sp = 0.5 + 0.5 * sin(cornerAngle * 2.0 - uTime * 1.9);
+    vec3 secC = mix(vec3(1.0, 0.76, 0.38), mix(vec3(1.0, 0.42, 0.86), vec3(0.38, 0.92, 1.0), sp), 0.48);
+    fDark = secC * 0.48;
+    fMid  = mix(secC, flopSecret, 0.35);
+    fHi   = vec3(1.0, 0.96, 0.84);
+    frameAlpha = 0.90;
+    innerPinStrength = 0.82;
   } else if (uRarityRank >= 3.5) {
-    col = mix(col, mix(vec3(1.0, 0.86, 0.42), flopUltra, 0.35), rimLine * 0.56);
-  } else if (uVariant >= 1.5) {
-    col = mix(col, activeTextFlop, rimLine * 0.55);
+    // Tier 4 ULTRA：皇家香槟鎏金双层精雕框
+    fDark = vec3(0.56, 0.36, 0.06);
+    fMid  = mix(vec3(0.98, 0.78, 0.24), flopUltra, 0.28);
+    fHi   = vec3(1.0, 0.97, 0.80);
+    frameAlpha = 0.92;
+    innerPinStrength = 0.86;
+  } else if (uRarityRank >= 2.5) {
+    // Tier 3 HOLO：紫罗兰全息虹彩金属框
+    fDark = vec3(0.32, 0.14, 0.62);
+    fMid  = mix(vec3(0.68, 0.42, 1.0), mix(rainbow, flopHolo, 0.62), 0.45);
+    fHi   = vec3(0.95, 0.88, 1.0);
+    frameAlpha = 0.89;
+    innerPinStrength = 0.76;
+  } else if (uRarityRank >= 1.5) {
+    // Tier 2 RARE：冰晶天蓝星轨金属框
+    fDark = vec3(0.08, 0.38, 0.66);
+    fMid  = mix(vec3(0.24, 0.84, 1.0), flopRare, 0.42);
+    fHi   = vec3(0.84, 0.99, 1.0);
+    frameAlpha = 0.86;
+    innerPinStrength = 0.66;
+  }
+
+  // 异画闪膜对边框的额外金属光泽强化
+  if (uVariant >= 1.5) {
+    fMid = mix(fMid, activeTextFlop, 0.48);
+    fHi = mix(fHi, vec3(1.0), 0.35);
+    frameAlpha = max(frameAlpha, 0.90);
   } else if (uVariant > 0.5) {
-    col = mix(col, mix(vec3(0.92, 0.96, 1.0), activeTextFlop, 0.5), rimLine * 0.48);
-  } else {
-    col = mix(col, vec3(0.95), rimLine * (uRarityRank >= 2.5 ? 0.32 : 0.16));
+    fMid = mix(fMid, mix(vec3(0.86, 0.92, 1.0), activeTextFlop, 0.5), 0.42);
+    frameAlpha = max(frameAlpha, 0.86);
+  }
+
+  // 1. 外层金属倒角主框带
+  float outerBand = 1.0 - smoothstep(frameW - 0.0016, frameW + 0.0012, dEdge);
+  // 斜面立体明暗（外缘微亮 + 中段拉丝金属色 + 内缘深邃压槽）
+  float ridge = smoothstep(0.0, 0.38, bevelGrad) * (1.0 - smoothstep(0.55, 1.0, bevelGrad));
+  vec3 frameCol = mix(fDark, fMid, 0.38 + 0.62 * frameSweep);
+  frameCol = mix(frameCol, fHi, ridge * 0.58 + specGlint * 0.42);
+  // 最外 1px 镜面抛光棱线
+  float crispOuterRim = 1.0 - smoothstep(0.0018, 0.0042, dEdge);
+  frameCol = mix(frameCol, fHi, crispOuterRim * 0.65);
+
+  // 2. 紧贴内缘的细暗槽（增强金属浮雕立体厚度，不吞噬画作）
+  float grooveMask = smoothstep(frameW - 0.001, frameW + 0.0015, dEdge) * (1.0 - smoothstep(frameW + 0.0025, frameW + 0.0052, dEdge));
+  col = mix(col, col * 0.42, grooveMask * 0.68);
+
+  // 3. 精致内嵌金属细线 + 四角折角星辉（高阶四角自动增亮呈典藏角花效果）
+  vec2 ap = abs(vUV - 0.5) * vec2(CARD_ASPECT, 1.0);
+  vec2 fromCorner = vec2(CARD_ASPECT * 0.5, 0.5) - ap;
+  float nearCorner = smoothstep(0.115, 0.068, max(fromCorner.x, fromCorner.y));
+  float pinPos = frameW + 0.0062;
+  float innerPin = exp(-pow((dEdge - pinPos) / 0.0016, 2.0));
+  // 低阶仅四角若隐若现细线，Rare 及以上呈连贯金属细线 + 四角加强 L 形折角
+  float pinVis = uRarityRank < 1.5 ? nearCorner * 0.55 : mix(0.46, 1.0, nearCorner);
+  vec3 pinCol = mix(fMid, fHi, 0.45 + 0.4 * nearCorner + specGlint * 0.25);
+
+  // 4. Ultra / Secret / LIVE 专属四角内弯微型菱形星钻（完全收纳于角落安全区内）
+  float cornerDiamond = 0.0;
+  if (uRarityRank >= 3.5 && uIsFullArt < 0.5) {
+    vec2 cDot = fromCorner - vec2(frameW + 0.0145);
+    float manhattan = abs(cDot.x) + abs(cDot.y);
+    cornerDiamond = 1.0 - smoothstep(0.0048, 0.0068, manhattan);
+  }
+
+  col = mix(col, frameCol, outerBand * frameAlpha);
+  col = mix(col, pinCol, innerPin * innerPinStrength * pinVis);
+  if (cornerDiamond > 0.01) {
+    col = mix(col, fHi, cornerDiamond * 0.88);
   }
 
   gl_FragColor = vec4(clamp(col, 0.0, 1.0) * cardAlpha, cardAlpha);
@@ -1439,17 +1609,42 @@ export function createCardBackShader(texture) {
   });
 }
 
-/* ---------- 8. 角标贴图 3D 透视着色器（NEW / 异画戳记） ---------- */
+/* ---------- 8. 角标与悬浮艺术字 3D 透视着色器（支持流光扫掠 + 等级徽章点亮光晕闪耀） ---------- */
 const BADGE_3D_FRAG = /* glsl */ `
 precision highp float;
 
 varying vec2 vUV;
 uniform sampler2D uTexture;
 uniform float uAlpha;
+uniform float uFlash;
+uniform float uSweep;
+uniform float uRing;
+uniform vec3 uGlowColor;
 
 void main() {
   vec4 t = texture2D(uTexture, vUV);
-  gl_FragColor = t * uAlpha;
+  vec2 d = vUV - vec2(0.5);
+  float dist = length(d);
+
+  // 斜向金属高光扫掠（严格裁切于非透明像素 t.a，绝不产生任何矩形背景块）
+  float sweepActive = smoothstep(-0.45, -0.25, uSweep) * (1.0 - smoothstep(1.35, 1.65, uSweep));
+  float diag = (vUV.x * 0.85 + vUV.y * 0.45) - uSweep;
+  float sweepBand = exp(-pow(diag * 7.2, 2.0)) * sweepActive;
+
+  vec3 sheenCol = mix(uGlowColor, vec3(1.0, 0.99, 0.94), 0.58);
+  vec3 rgb = (t.rgb + sheenCol * (uFlash * 0.95 + sweepBand * 0.62) * t.a) * uAlpha;
+  float a = t.a * uAlpha;
+
+  // 等级徽章点亮瞬间的柔和环形圣光（严格收敛于圆内 r < 0.50，无矩形硬边）
+  if (uRing > 0.005) {
+    float edgeMask = smoothstep(0.50, 0.36, dist);
+    float ringGlow = exp(-pow((dist - 0.34) * 10.5, 2.0)) * 0.90 + exp(-pow(dist * 3.8, 2.0)) * 0.48;
+    float flare = ringGlow * edgeMask * uRing;
+    rgb += mix(uGlowColor, vec3(1.0, 0.98, 0.92), 0.45) * flare;
+    a = clamp(a + flare * 0.58, 0.0, 1.0);
+  }
+
+  gl_FragColor = vec4(rgb, a);
 }
 `;
 
@@ -1466,6 +1661,10 @@ export function createBadge3DShader(texture) {
       },
       badgeUniforms: {
         uAlpha: { value: 1, type: 'f32' },
+        uFlash: { value: 0, type: 'f32' },
+        uSweep: { value: -1, type: 'f32' },
+        uRing: { value: 0, type: 'f32' },
+        uGlowColor: { value: new Float32Array([1, 1, 1]), type: 'vec3<f32>' },
       },
     },
   });

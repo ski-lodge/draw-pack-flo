@@ -30,6 +30,7 @@ import {
   createFoilLiningShader,
   createGlowDiscShader,
   createPackFoilShader,
+  createPackTopLeakShader,
   createSolid3DShader,
   hexToRgbNorm,
 } from './shaders.js';
@@ -229,7 +230,16 @@ export class FoilPackRenderer {
     }
 
     this.backContainer.addChild(this.backMesh);
-    this.frontContainer.addChild(this.frontMesh, this.bodyLipShadowMesh, this.bodyLipMesh);
+
+    // 摇包验包 / 欧皇包：卡包顶部封口向上溢出的 3D 体积光柱与封口光缝层
+    this.topLeakGeom = createUnitQuadGeometry(1, 1, false);
+    this.topLeakShader = createPackTopLeakShader();
+    this.topLeakMesh = new Mesh({ geometry: this.topLeakGeom, shader: this.topLeakShader });
+    this.topLeakMesh.blendMode = 'add';
+    this.topLeakMesh.cullable = false;
+    this.topLeakMesh.visible = false;
+
+    this.frontContainer.addChild(this.frontMesh, this.bodyLipShadowMesh, this.bodyLipMesh, this.topLeakMesh);
 
     // 12 段级联卷曲封条容器
     this.flapContainer = new Container();
@@ -283,6 +293,15 @@ export class FoilPackRenderer {
     this.auraTargetOpacity = 0;
     this.auraScale = 0.86;
     this.godAuraActive = false;
+
+    // 顶部封口溢出光效状态（随摇包脉冲爆亮并缓慢呼吸消散）
+    this.leakColorA = [1, 0.84, 0.34];
+    this.leakColorB = [0.36, 0.9, 1.0];
+    this.leakPrism = 0;
+    this.leakRankNorm = 0.4;
+    this.leakIntensity = 0;
+    this.leakTargetIntensity = 0;
+    this.leakImpulse = 0;
 
     this._packMat = m4Identity();
     this._backMat = m4Identity();
@@ -360,6 +379,7 @@ export class FoilPackRenderer {
       this.backShader,
       this.bodyLipShader,
       this.bodyLipShadowShader,
+      this.topLeakShader,
       ...this.gussets.map((g) => g.shader),
       ...this.stripSegments.flatMap((s) => [s.frontShader, s.liningShader, s.lipShader]),
     ];
@@ -369,12 +389,27 @@ export class FoilPackRenderer {
       pu.uViewport[1] = vh;
     }
 
-    // 地面阴影与光晕几何尺寸
+    // 地面阴影、环境光晕与顶部溢出光柱 3D 几何尺寸
     this._setQuadSize(this.shadowGeom, packW * 1.18, packW * 0.34);
-    this._setQuadSize(this.auraGeom, packW * 2.1, packH * 1.65);
+    this._setQuadSize(this.auraGeom, packW * 2.25, packH * 1.72);
+    this._rebuildTopLeakGeometry();
 
     this.rebuildUntornBodyGeometry();
     this.rebuildGussetGeometry();
+  }
+
+  _rebuildTopLeakGeometry() {
+    const w = this.packW;
+    const h = this.packH;
+    const halfW = w * 0.98;
+    const yTop = -h * 0.5 - h * 0.68;
+    const yBot = -h * 0.5 + h * 0.13;
+    const p = this.topLeakGeom.positions;
+    p[0] = -halfW; p[1] = yTop;
+    p[2] = halfW;  p[3] = yTop;
+    p[4] = halfW;  p[5] = yBot;
+    p[6] = -halfW; p[7] = yBot;
+    this.topLeakGeom.getBuffer('aPosition').update();
   }
 
   _setQuadSize(geom, w, h) {
@@ -593,9 +628,13 @@ export class FoilPackRenderer {
     seg.lipGeom.getBuffer('aUV').update();
   }
 
-  setPeekAura(colorStr, active) {
-    if (colorStr) hexToRgbNorm(colorStr, this.auraColorRgb);
-    this.auraTargetOpacity = active ? 0.85 : 0;
+  setPeekAura(_colorStr, _active) {
+    // 摇包验包已改为从撕口两端逸出的 1x1 荧光微粒（不再使用夸张的顶部光柱与大光环）
+    this.auraTargetOpacity = 0;
+    this.leakTargetIntensity = 0;
+    this.leakImpulse = 0;
+    this.leakIntensity = 0;
+    if (this.topLeakMesh) this.topLeakMesh.visible = false;
   }
 
   setGodAura(active) {
@@ -618,19 +657,25 @@ export class FoilPackRenderer {
     dayMix,
     stageShakeX,
     stageShakeY,
+    baseX = 0,
+    baseY = 0,
+    baseZ = 0,
   }) {
     const vw = this.vw, vh = this.vh;
     const fallY = packFall ? packFall.y : 0;
 
-    // 1. 更新地面阴影（等价 #groundShadow）
+    // 1. 更新地面阴影（等价 #groundShadow，多包排布时基于各自槽位中心 baseX 计算衰减）
     const shadowAlphaBase =
-      stageState === 'enter' || stageState === 'idle'
-        ? clamp(1 - Math.abs(packPose.x.x) / 300, 0, 1)
+      stageState === 'enter' || stageState === 'idle' || stageState === 'multi-staged'
+        ? clamp(1 - Math.abs(packPose.x.x - baseX) / 300, 0, 1)
         : packFall
           ? clamp(1 - packFall.y / 160, 0, 1)
           : 0;
-    const shadowScale = clamp(1 - packPose.y.x / 300, 0.5, 1.4);
-    this.shadowMesh.position.set(vw * 0.5 + packPose.x.x + stageShakeX, vh * 0.5 + this.packH * 0.5 + 26 + stageShakeY);
+    const shadowScale = clamp(1 - (packPose.y.x - baseY) / 300, 0.5, 1.4);
+    this.shadowMesh.position.set(
+      vw * 0.5 + packPose.x.x + stageShakeX,
+      vh * 0.5 + baseY + this.packH * 0.5 + 24 + stageShakeY
+    );
     this.shadowMesh.scale.set(shadowScale, shadowScale);
     const shCol = this.shadowShader.resources.glowUniforms.uniforms.uGlowColor;
     shCol[0] = dayMix * 0.08;
@@ -651,11 +696,14 @@ export class FoilPackRenderer {
     this.auraScale += ((targetA > 0.05 ? breatheScale : 0.86) - this.auraScale) * Math.min(1, dt * 6);
     this.auraMesh.visible = this.auraOpacity > 0.005;
     if (this.auraMesh.visible) {
-      this.auraMesh.position.set(vw * 0.5 + packPose.x.x + stageShakeX, vh * 0.47 + stageShakeY);
+      this.auraMesh.position.set(vw * 0.5 + packPose.x.x + stageShakeX, vh * 0.42 + packPose.y.x + stageShakeY);
       this.auraMesh.scale.set(this.auraScale, this.auraScale);
       const ac = this.auraShader.resources.glowUniforms.uniforms.uGlowColor;
-      ac[0] = rgb[0]; ac[1] = rgb[1]; ac[2] = rgb[2]; ac[3] = this.auraOpacity * 0.75;
+      ac[0] = rgb[0]; ac[1] = rgb[1]; ac[2] = rgb[2]; ac[3] = this.auraOpacity * 0.78;
     }
+
+    // 顶部大光柱已禁用（改为撕口两端 1x1 荧光像素微粒溢出，避免视觉夸张遮挡）
+    this.topLeakMesh.visible = false;
 
     // 3. 卡包可见性判定
     if (!this.visible || fallY > vh + this.packH * 0.4) {
@@ -667,7 +715,7 @@ export class FoilPackRenderer {
 
     // 4. 构造卡包 3D 模型矩阵（与 CSS translate3d -> rotateX -> rotateY -> rotateZ -> scale3d 完全一致）
     const M = m4Identity(this._packMat);
-    m4Translate(M, packPose.x.x + stageShakeX, packPose.y.x + fallY + stageShakeY, 0);
+    m4Translate(M, packPose.x.x + stageShakeX, packPose.y.x + fallY + stageShakeY, baseZ);
     m4RotateX(M, packPose.rx.x);
     m4RotateY(M, packPose.ry.x);
     m4RotateZ(M, packPose.rz.x);
@@ -698,6 +746,9 @@ export class FoilPackRenderer {
       this._writePose(this.bodyLipMesh.shader, M, PACK_DEPTH * 0.5 + 0.6);
       this._writePose(this.bodyLipShadowMesh.shader, M, PACK_DEPTH * 0.5 + 0.3);
     }
+
+    // 顶部光柱已停用，保留干净卡包外观
+    this.topLeakMesh.visible = false;
 
     // 5. 更新 18 片侧边厚度切片（按深度排序）
     for (const g of this.gussets) {
@@ -799,5 +850,41 @@ export class FoilPackRenderer {
     fu.uShineOp = shineOp;
     fu.uCurlShade = curlShade;
     fu.uTime = clockSec;
+  }
+
+  destroy() {
+    if (this._destroyed) return;
+    this._destroyed = true;
+    const shaders = [
+      this.shadowShader,
+      this.auraShader,
+      this.frontShader,
+      this.backShader,
+      this.bodyLipShadowShader,
+      this.bodyLipShader,
+      this.topLeakShader,
+      ...this.gussets.map((g) => g.shader),
+      ...this.stripSegments.flatMap((s) => [s.frontShader, s.liningShader, s.lipShader]),
+    ];
+    const geoms = [
+      this.shadowGeom,
+      this.auraGeom,
+      this.frontGeom,
+      this.backGeom,
+      this.bodyLipShadowGeom,
+      this.bodyLipGeom,
+      this.topLeakGeom,
+      ...this.gussets.map((g) => g.geom),
+      ...this.stripSegments.flatMap((s) => [s.frontGeom, s.liningGeom, s.lipGeom]),
+    ];
+    this.auraContainer.destroy({ children: true });
+    this.backContainer.destroy({ children: true });
+    this.frontContainer.destroy({ children: true });
+    for (const sh of shaders) sh.destroy(false);
+    for (const g of geoms) g.destroy(true);
+    if (this.frontTex && this.frontTex !== Texture.WHITE) this.frontTex.destroy(true);
+    if (this.backTex && this.backTex !== Texture.WHITE) this.backTex.destroy(true);
+    this.frontTex = Texture.WHITE;
+    this.backTex = Texture.WHITE;
   }
 }

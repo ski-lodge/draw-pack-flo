@@ -18,6 +18,16 @@ function hexStrToInt(hex) {
 const STAR_BASE = [0, -7, 1.4, -1.4, 7, 0, 1.4, 1.4, 0, 7, -1.4, 1.4, -7, 0, -1.4, -1.4];
 const CONF_STAR = [0, -6, 1.3, -1.3, 6, 0, 1.3, 1.3, 0, 6, -1.3, 1.3, -6, 0, -1.3, -1.3];
 
+/** 摇包验包 · 6 阶稀有度专属 1x1 像素核心 + 周围荧光色表（Tier II 稀有=冰蓝，Tier III 全息=星紫） */
+export const PEEK_PIXEL_PALETTE = {
+  common: { core: 0xe2e8f0, glow: 0x94a3b8, glowR: 4.0, label: '银白', hex: '#cbd5e1' },
+  rare: { core: 0x67e8f9, glow: 0x0ea5e9, glowR: 4.9, label: '冰蓝', hex: '#38bdf8' },
+  holo: { core: 0xd8b4fe, glow: 0x9333ea, glowR: 5.4, label: '星紫', hex: '#a855f7' },
+  ultra: { core: 0xffe066, glow: 0xf59e0b, glowR: 5.8, label: '鎏金', hex: '#ffd454' },
+  secret: { core: 0xff7ae5, glow: 0xec4899, glowR: 6.2, label: '玫红', hex: '#ff5cd6' },
+  live: { core: 0x2effdf, glow: 0x00d9b8, glowR: 6.8, label: '极光翠', hex: '#00f5d4' },
+};
+
 export class VfxRenderer {
   constructor(isCoarsePointer = false, prefersReducedMotion = false) {
     this.isCoarsePointer = isCoarsePointer;
@@ -39,6 +49,10 @@ export class VfxRenderer {
 
     this.shockRings = [];
     this.sparkParticles = [];
+    this.peekPixelParticles = [];
+    this.pendingTearEmitters = [];
+    this._prevNotchLeft = null;
+    this._prevNotchRight = null;
     this.confettiBits = [];
     this._polyScratch = new Array(16);
   }
@@ -207,7 +221,7 @@ export class VfxRenderer {
         scaleMax: 1.45,
       });
     } else if (rarity === 'holo') {
-      ['#5ce6ff', '#a896ff'].forEach((col, i) => {
+      ['#c084fc', '#8b5cf6'].forEach((col, i) => {
         this.pushShockRing({
           x: sx,
           y: sy,
@@ -221,7 +235,7 @@ export class VfxRenderer {
       });
       this.emitScreenSparks(sx, sy, {
         count: this.isCoarsePointer ? 18 : 30,
-        colors: ['#5ce6ff', '#a896ff', '#75ffe8', '#ffffff'],
+        colors: ['#d8b4fe', '#a855f7', '#818cf8', '#ffffff'],
         speedMin: 140,
         speedMax: 460,
         gravity: 580,
@@ -231,10 +245,10 @@ export class VfxRenderer {
         scaleMax: 1.32,
       });
     } else if (rarity === 'rare') {
-      this.pushShockRing({ x: sx, y: sy, r0: baseRadius * 0.32, r1: baseRadius * 1.55, age: 0, life: 0.38, color: '#9c8cff', width: 2.6 });
+      this.pushShockRing({ x: sx, y: sy, r0: baseRadius * 0.32, r1: baseRadius * 1.55, age: 0, life: 0.38, color: '#38bdf8', width: 2.6 });
       this.emitScreenSparks(sx, sy, {
         count: this.isCoarsePointer ? 12 : 18,
-        colors: ['#b5a8ff', '#7c6bff', '#ffffff'],
+        colors: ['#7dd3fc', '#38bdf8', '#ffffff'],
         speedMin: 100,
         speedMax: 320,
         gravity: 600,
@@ -258,6 +272,103 @@ export class VfxRenderer {
         scaleMax: 0.72,
       });
     }
+  }
+
+  /**
+   * 摇包验包 · 实时追踪移动卡包撕裂线左右两端的 1×1 荧光像素微粒发射器
+   * - 按包内 5 张卡的实际稀有度分别配色：每张卡固定逸出 20 颗，5 张合计 100 颗
+   * - 在摇包晃动全过程（0~0.36s）逐帧按卡包当前实时 3D 矩阵计算左右撕口坐标，确保粒子源点紧跟包体晃动
+   */
+  emitTearEndPixelParticles(entries = [], tearVertices) {
+    if (this.prefersReducedMotion || !entries.length) return;
+    const leftNotchY = tearVertices ? tearYAt(tearVertices, 1) : 11.8;
+    const rightNotchY = tearVertices ? tearYAt(tearVertices, 99) : 11.8;
+    const PARTICLES_PER_CARD = 20;
+
+    for (let cIdx = 0; cIdx < entries.length; cIdx++) {
+      const rarity = entries[cIdx]?.def?.rarity || 'common';
+      this._queueRarityTearParticles(rarity, PARTICLES_PER_CARD, leftNotchY, rightNotchY, 0.36);
+    }
+  }
+
+  /** 开发核查工具专用：单测某一稀有度 20 颗 1×1 荧光像素微粒 */
+  emitSingleRarityTestParticles(rarity = 'rare', tearVertices) {
+    if (this.prefersReducedMotion) return;
+    const leftNotchY = tearVertices ? tearYAt(tearVertices, 1) : 11.8;
+    const rightNotchY = tearVertices ? tearYAt(tearVertices, 99) : 11.8;
+    this._queueRarityTearParticles(rarity, 20, leftNotchY, rightNotchY, 0.28);
+  }
+
+  _queueRarityTearParticles(rarity, count, leftNotchY, rightNotchY, spanSec) {
+    const style = PEEK_PIXEL_PALETTE[rarity] || PEEK_PIXEL_PALETTE.common;
+    for (let i = 0; i < count; i++) {
+      const isLeft = i < count / 2;
+      this.pendingTearEmitters.push({
+        delay: rand(0, spanSec),
+        isLeft,
+        lx: isLeft ? rand(0.4, 2.5) : rand(97.5, 99.6),
+        ly: (isLeft ? leftNotchY : rightNotchY) + rand(-1.5, 1.5),
+        style,
+      });
+    }
+  }
+
+  clearPendingTearEmitters() {
+    this.pendingTearEmitters.length = 0;
+    this._prevNotchLeft = null;
+    this._prevNotchRight = null;
+  }
+
+  /** 等级徽章「叮」点亮瞬间：精准落于徽章屏幕坐标的轻盈圣光环 + 四芒星细闪 */
+  spawnBadgeIgnite(sx, sy, rarity = 'common') {
+    if (this.prefersReducedMotion) return;
+    const rank = RARITY_META[rarity]?.rank || 1;
+    const palettes = {
+      live: ['#00f5d4', '#ff66dc', '#ffe58f', '#ffffff'],
+      secret: ['#ffe28a', '#ff66dc', '#6ae4ff', '#ffffff'],
+      ultra: ['#ffd454', '#fff2b0', '#ffaa2e', '#ffffff'],
+      holo: ['#d8b4fe', '#a855f7', '#f3e8ff', '#ffffff'],
+      rare: ['#7dd3fc', '#38bdf8', '#e0f7ff', '#ffffff'],
+      common: ['#ffffff', '#ece5d8', '#cdd9ea'],
+    };
+    const colors = palettes[rarity] || palettes.common;
+
+    this.pushShockRing({
+      x: sx,
+      y: sy,
+      r0: 5,
+      r1: 26 + rank * 3.5,
+      age: 0,
+      life: 0.34 + rank * 0.02,
+      color: colors[0],
+      width: 2.0 + rank * 0.25,
+    });
+
+    if (rank >= 4) {
+      this.pushShockRing({
+        x: sx,
+        y: sy,
+        r0: 4,
+        r1: 38 + rank * 4,
+        age: -0.04,
+        life: 0.42,
+        color: colors[1] || '#ffffff',
+        width: 1.6,
+      });
+    }
+
+    const baseCount = this.isCoarsePointer ? 5 + rank : 7 + rank * 2;
+    this.emitScreenSparks(sx, sy, {
+      count: baseCount,
+      colors,
+      speedMin: 46,
+      speedMax: 135 + rank * 18,
+      gravity: 120,
+      lifeMin: 0.24,
+      lifeMax: 0.44 + rank * 0.035,
+      scaleMin: 0.34,
+      scaleMax: 0.64 + rank * 0.06,
+    });
   }
 
   _drawTransformedStar(gfx, baseVerts, sx, sy, scaleX, scaleY, cosR, sinR, color, alpha) {
@@ -319,6 +430,10 @@ export class VfxRenderer {
       for (let i = 0; i < this.sparkParticles.length; i++) {
         const sp = this.sparkParticles[i];
         sp.age += dt;
+        if (sp.age < 0) {
+          this.sparkParticles[writeIdx++] = sp;
+          continue;
+        }
         if (sp.age >= sp.life) continue;
         sp.vy += sp.gravity * dt;
         sp.vx *= 1 - Math.min(0.9, 2.4 * dt);
@@ -333,6 +448,94 @@ export class VfxRenderer {
         this.sparkParticles[writeIdx++] = sp;
       }
       this.sparkParticles.length = writeIdx;
+    }
+
+    // 2.4 实时追踪移动/晃动卡包撕口两端，逐帧在当前最新 3D 位置生成待逸出粒子
+    if (this.pendingTearEmitters.length && packLocalToStage) {
+      const safeDt = Math.max(0.004, dt);
+      const lY = tearVertices ? tearYAt(tearVertices, 1) : 11.8;
+      const rY = tearVertices ? tearYAt(tearVertices, 99) : 11.8;
+      const curL = stageToScreen(...packLocalToStage(1.2, lY, 10), vw, vh);
+      const curR = stageToScreen(...packLocalToStage(98.8, rY, 10), vw, vh);
+      const lvX = this._prevNotchLeft ? clamp((curL[0] - this._prevNotchLeft[0]) / safeDt, -520, 520) : 0;
+      const lvY = this._prevNotchLeft ? clamp((curL[1] - this._prevNotchLeft[1]) / safeDt, -420, 420) : 0;
+      const rvX = this._prevNotchRight ? clamp((curR[0] - this._prevNotchRight[0]) / safeDt, -520, 520) : 0;
+      const rvY = this._prevNotchRight ? clamp((curR[1] - this._prevNotchRight[1]) / safeDt, -420, 420) : 0;
+      this._prevNotchLeft = curL;
+      this._prevNotchRight = curR;
+
+      let pWrite = 0;
+      for (let i = 0; i < this.pendingTearEmitters.length; i++) {
+        const em = this.pendingTearEmitters[i];
+        em.delay -= dt;
+        if (em.delay > 0) {
+          this.pendingTearEmitters[pWrite++] = em;
+          continue;
+        }
+        const [wx, wy, wz] = packLocalToStage(em.lx, em.ly, 10);
+        const [sx, sy] = stageToScreen(wx, wy, wz, vw, vh);
+        const spreadAngle = rand(-0.66, 0.66);
+        const ang = em.isLeft ? Math.PI + spreadAngle : spreadAngle;
+        const speed = rand(46, 205);
+        const inheritVx = (em.isLeft ? lvX : rvX) * 0.14;
+        const inheritVy = (em.isLeft ? lvY : rvY) * 0.14;
+
+        this.peekPixelParticles.push({
+          x: sx,
+          y: sy,
+          vx: Math.cos(ang) * speed + inheritVx,
+          vy: Math.sin(ang) * speed - rand(4, 22) + inheritVy,
+          driftY: rand(-18, 14),
+          age: 0,
+          life: rand(0.62, 1.22),
+          coreColor: em.style.core,
+          glowColor: em.style.glow,
+          glowR: em.style.glowR * rand(0.85, 1.18),
+          twinklePhase: rand(0, Math.PI * 2),
+        });
+      }
+      this.pendingTearEmitters.length = pWrite;
+    } else {
+      this._prevNotchLeft = null;
+      this._prevNotchRight = null;
+    }
+
+    // 2.5 摇包验包 1×1 像素荧光微粒（撕口两端左右逸出）
+    if (this.peekPixelParticles.length) {
+      let writeIdx = 0;
+      for (let i = 0; i < this.peekPixelParticles.length; i++) {
+        const p = this.peekPixelParticles[i];
+        p.age += dt;
+        if (p.age < 0) {
+          this.peekPixelParticles[writeIdx++] = p;
+          continue;
+        }
+        if (p.age >= p.life) continue;
+
+        const damp = 1 - Math.min(0.88, 1.85 * dt);
+        p.vx *= damp;
+        p.vy = p.vy * damp + p.driftY * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+
+        const u = p.age / p.life;
+        const fadeIn = Math.min(1, u / 0.1);
+        const fadeOut = Math.pow(1 - u, 1.35);
+        const twinkle = 0.78 + 0.22 * Math.sin(clockSec * 15 + p.twinklePhase);
+        const alpha = fadeIn * fadeOut * twinkle;
+        const glowScale = 1 - u * 0.28;
+
+        // 外圈柔和荧光晕 + 内圈高饱和荧光 + 中心锐利 1x1 像素点
+        this.glowGfx.circle(p.x, p.y, p.glowR * glowScale).fill({ color: p.glowColor, alpha: alpha * 0.28 });
+        this.glowGfx.circle(p.x, p.y, p.glowR * 0.44 * glowScale).fill({ color: p.coreColor, alpha: alpha * 0.62 });
+        const px = Math.round(p.x) - 0.5;
+        const py = Math.round(p.y) - 0.5;
+        this.solidGfx.rect(px, py, 1, 1).fill({ color: 0xffffff, alpha: Math.min(1, alpha * 1.15) });
+        this.glowGfx.rect(px, py, 1, 1).fill({ color: p.coreColor, alpha });
+
+        this.peekPixelParticles[writeIdx++] = p;
+      }
+      this.peekPixelParticles.length = writeIdx;
     }
 
     // 3. 3D 翻滚彩纸屑

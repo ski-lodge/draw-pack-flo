@@ -127,8 +127,176 @@ export function getFoilCraftSvg(craftKey, size = 24) {
   </svg>`;
 }
 
-export function getBuffIconSvg(buffKey) {
-  return UI_ICONS[buffKey] || UI_ICONS.stardust;
+let iconUidSeq = 0;
+
+/**
+ * 典藏级多色全息道具宝石徽标（每个道具独立渐变、高光切面与星芒点缀，自动生成唯一 gradient ID 避免同页冲突）
+ */
+export function getBuffIconSvg(buffKey, size = 24) {
+  const uid = `bi-${buffKey || 'dust'}-${++iconUidSeq}`;
+  switch (buffKey) {
+    case 'pack':
+      return `<svg class="v-icon relic-svg relic-pack" viewBox="0 0 36 36" width="${size}" height="${size}" aria-hidden="true">
+        <defs>
+          <linearGradient id="${uid}-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#4ade80"/>
+            <stop offset="52%" stop-color="#10b981"/>
+            <stop offset="100%" stop-color="#065f46"/>
+          </linearGradient>
+          <linearGradient id="${uid}-rim" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#fef08a"/>
+            <stop offset="50%" stop-color="#6ee7b7"/>
+            <stop offset="100%" stop-color="#f59e0b"/>
+          </linearGradient>
+        </defs>
+        <rect x="7" y="3.5" width="22" height="29" rx="3.4" fill="url(#${uid}-bg)" fill-opacity="0.28" stroke="url(#${uid}-rim)" stroke-width="1.7"/>
+        <path d="M7 8.4h22M7 27.6h22" stroke="url(#${uid}-rim)" stroke-width="1.35" stroke-opacity="0.88"/>
+        <path d="M9.5 11.2 21 8.4l-9 18.6Z" fill="#ffffff" fill-opacity="0.16"/>
+        <path d="M18 11.2 20.3 16.1 25.2 18 20.3 19.9 18 24.8 15.7 19.9 10.8 18 15.7 16.1Z" fill="url(#${uid}-rim)"/>
+        <circle cx="18" cy="18" r="2.1" fill="#ffffff"/>
+      </svg>`;
+
+    case 'luck':
+      return `<svg class="v-icon relic-svg relic-luck" viewBox="0 0 36 36" width="${size}" height="${size}" aria-hidden="true">
+        <defs>
+          <linearGradient id="${uid}-leaf" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#a7f3d0"/>
+            <stop offset="48%" stop-color="#00f5d4"/>
+            <stop offset="100%" stop-color="#10b981"/>
+          </linearGradient>
+          <linearGradient id="${uid}-gold" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#fff8d6"/>
+            <stop offset="55%" stop-color="#ffd454"/>
+            <stop offset="100%" stop-color="#f59e0b"/>
+          </linearGradient>
+        </defs>
+        <circle cx="18" cy="18" r="14.5" fill="url(#${uid}-leaf)" fill-opacity="0.12" stroke="url(#${uid}-leaf)" stroke-opacity="0.45" stroke-width="1.2" stroke-dasharray="3 2.5"/>
+        <path d="M18 17.5C15.2 11.6 9.4 11.8 10.2 16.8c.5 3.1 4.2 3.3 7.8.7Zm0 0c2.8-5.9 8.6-5.7 7.8-.7-.5 3.1-4.2 3.3-7.8-.7Zm0 1c-5.9 2.8-5.7 8.6-.7 7.8 3.1-.5 3.3-4.2.7-7.8Zm0 0c5.9 2.8 5.7 8.6.7 7.8-3.1-.5-3.3-4.2-.7-7.8Z" fill="url(#${uid}-leaf)" fill-opacity="0.78" stroke="#d1fae5" stroke-width="1.15" stroke-linejoin="round"/>
+        <path d="M18 5.4 19.6 9.4 23.6 11 19.6 12.6 18 16.6 16.4 12.6 12.4 11 16.4 9.4Z" fill="url(#${uid}-gold)"/>
+        <circle cx="18" cy="18" r="2.6" fill="#fffbeb"/>
+        <circle cx="28.2" cy="8.5" r="1.4" fill="#ffe58f"/>
+        <circle cx="8" cy="27.2" r="1.2" fill="#5eead4"/>
+      </svg>`;
+
+    case 'regret':
+      return `<svg class="v-icon relic-svg relic-regret" viewBox="0 0 36 36" width="${size}" height="${size}" aria-hidden="true">
+        <defs>
+          <linearGradient id="${uid}-arc" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#f5d0fe"/>
+            <stop offset="50%" stop-color="#c084fc"/>
+            <stop offset="100%" stop-color="#6366f1"/>
+          </linearGradient>
+          <linearGradient id="${uid}-hand" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#fff4cc"/>
+            <stop offset="100%" stop-color="#f5b841"/>
+          </linearGradient>
+        </defs>
+        <circle cx="18.5" cy="18.5" r="11.5" fill="url(#${uid}-arc)" fill-opacity="0.18"/>
+        <path d="M11.6 11.4H6.2V6" fill="none" stroke="url(#${uid}-arc)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M7.4 11.4A12.4 12.4 0 1 1 8.3 25.8" fill="none" stroke="url(#${uid}-arc)" stroke-width="2.2" stroke-linecap="round"/>
+        <circle cx="18.5" cy="18.5" r="7.2" fill="none" stroke="#e9d5ff" stroke-opacity="0.45" stroke-width="1.1" stroke-dasharray="2 2"/>
+        <path d="M18.5 12.6v6.2l4.4 2.7" fill="none" stroke="url(#${uid}-hand)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="18.5" cy="18.5" r="2.1" fill="#fff7dc"/>
+      </svg>`;
+
+    case 'selector':
+      return `<svg class="v-icon relic-svg relic-selector" viewBox="0 0 36 36" width="${size}" height="${size}" aria-hidden="true">
+        <defs>
+          <linearGradient id="${uid}-sky" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#bae6fd"/>
+            <stop offset="48%" stop-color="#38bdf8"/>
+            <stop offset="100%" stop-color="#6366f1"/>
+          </linearGradient>
+          <linearGradient id="${uid}-gold" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#fff6d1"/>
+            <stop offset="55%" stop-color="#ffd454"/>
+            <stop offset="100%" stop-color="#d97706"/>
+          </linearGradient>
+        </defs>
+        <polygon points="18,3 30.8,10.5 30.8,25.5 18,33 5.2,25.5 5.2,10.5" fill="url(#${uid}-sky)" fill-opacity="0.2" stroke="url(#${uid}-sky)" stroke-width="1.7"/>
+        <circle cx="18" cy="18" r="9.4" fill="none" stroke="url(#${uid}-gold)" stroke-width="1.35" stroke-opacity="0.88"/>
+        <path d="M18 6.8 20.6 15.4 29.2 18 20.6 20.6 18 29.2 15.4 20.6 6.8 18 15.4 15.4Z" fill="url(#${uid}-gold)"/>
+        <polygon points="18,12.8 23.2,18 18,23.2 12.8,18" fill="#ffffff" fill-opacity="0.86"/>
+      </svg>`;
+
+    case 'god':
+      return `<svg class="v-icon relic-svg relic-god" viewBox="0 0 36 36" width="${size}" height="${size}" aria-hidden="true">
+        <defs>
+          <linearGradient id="${uid}-crown" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#00f5d4"/>
+            <stop offset="42%" stop-color="#ffd454"/>
+            <stop offset="78%" stop-color="#ff66dc"/>
+            <stop offset="100%" stop-color="#fff2a8"/>
+          </linearGradient>
+          <linearGradient id="${uid}-band" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#ffd454"/>
+            <stop offset="50%" stop-color="#ffffff"/>
+            <stop offset="100%" stop-color="#00f5d4"/>
+          </linearGradient>
+        </defs>
+        <circle cx="18" cy="18" r="15.2" fill="url(#${uid}-crown)" fill-opacity="0.14"/>
+        <path d="M5.5 25.6 8 11.4l6.2 5.4L18 8.2l3.8 8.6 6.2-5.4 2.5 14.2H5.5Z" fill="url(#${uid}-crown)" fill-opacity="0.85" stroke="#fff9e2" stroke-width="1.4" stroke-linejoin="round"/>
+        <rect x="7" y="27.2" width="22" height="3.2" rx="1.6" fill="url(#${uid}-band)"/>
+        <circle cx="18" cy="6.2" r="2.2" fill="#00f5d4" stroke="#ffffff" stroke-width="0.9"/>
+        <circle cx="7.4" cy="9.6" r="1.7" fill="#ff66dc" stroke="#ffffff" stroke-width="0.8"/>
+        <circle cx="28.6" cy="9.6" r="1.7" fill="#ffd454" stroke="#ffffff" stroke-width="0.8"/>
+        <path d="M18 15.2 19.6 18.8 23.2 20.4 19.6 22 18 25.6 16.4 22 12.8 20.4 16.4 18.8Z" fill="#ffffff" fill-opacity="0.92"/>
+      </svg>`;
+
+    case 'boxExpand':
+      return `<svg class="v-icon relic-svg relic-boxExpand" viewBox="0 0 36 36" width="${size}" height="${size}" aria-hidden="true">
+        <defs>
+          <linearGradient id="${uid}-box" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#ffe58f"/>
+            <stop offset="48%" stop-color="#ff5e7e"/>
+            <stop offset="100%" stop-color="#9333ea"/>
+          </linearGradient>
+          <linearGradient id="${uid}-key" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#ffffff"/>
+            <stop offset="45%" stop-color="#ffd454"/>
+            <stop offset="100%" stop-color="#00f5d4"/>
+          </linearGradient>
+        </defs>
+        <polygon points="18,3.2 31.2,10.2 31.2,25.8 18,32.8 4.8,25.8 4.8,10.2" fill="url(#${uid}-box)" fill-opacity="0.24" stroke="url(#${uid}-box)" stroke-width="1.75" stroke-linejoin="round"/>
+        <path d="M5.5 11.2 18 17.8l12.5-6.6M18 17.8v14.2" fill="none" stroke="url(#${uid}-box)" stroke-opacity="0.72" stroke-width="1.35"/>
+        <path d="M18 7.6 20.1 12.2 24.8 14.3 20.1 16.4 18 21 15.9 16.4 11.2 14.3 15.9 12.2Z" fill="url(#${uid}-key)"/>
+        <circle cx="18" cy="14.3" r="1.9" fill="#ffffff"/>
+        <path d="M24.2 23.2h5.2M26.8 20.6v5.2" stroke="#ffe58f" stroke-width="2" stroke-linecap="round"/>
+      </svg>`;
+
+    case 'stardust':
+      return `<svg class="v-icon relic-svg relic-stardust" viewBox="0 0 36 36" width="${size}" height="${size}" aria-hidden="true">
+        <defs>
+          <linearGradient id="${uid}-star" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#fffbeb"/>
+            <stop offset="48%" stop-color="#ffd454"/>
+            <stop offset="100%" stop-color="#f59e0b"/>
+          </linearGradient>
+        </defs>
+        <path d="M18 3.6 21.8 14.2 32.4 18 21.8 21.8 18 32.4 14.2 21.8 3.6 18 14.2 14.2Z" fill="url(#${uid}-star)" stroke="#fff7d6" stroke-width="1.2" stroke-linejoin="round"/>
+        <polygon points="18,10.5 22.5,18 18,25.5 13.5,18" fill="#ffffff" fill-opacity="0.72"/>
+        <circle cx="28.2" cy="8.2" r="2.1" fill="#fde68a"/>
+        <circle cx="8.2" cy="27.8" r="1.7" fill="#fbbf24"/>
+      </svg>`;
+
+    case 'gift':
+    case 'share':
+      return `<svg class="v-icon relic-svg relic-gift" viewBox="0 0 36 36" width="${size}" height="${size}" aria-hidden="true">
+        <defs>
+          <linearGradient id="${uid}-box" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#ff99c8"/>
+            <stop offset="55%" stop-color="#ffd454"/>
+            <stop offset="100%" stop-color="#00f5d4"/>
+          </linearGradient>
+        </defs>
+        <rect x="6.5" y="13.8" width="23" height="16.4" rx="3" fill="url(#${uid}-box)" fill-opacity="0.24" stroke="url(#${uid}-box)" stroke-width="1.7"/>
+        <rect x="5" y="12.2" width="26" height="5" rx="1.8" fill="url(#${uid}-box)" fill-opacity="0.44" stroke="#fff6db" stroke-width="1.2"/>
+        <path d="M18 12.2v18M18 12.2c-1.1-4.5-6.6-6-7.7-2.6-.9 2.6 3.1 2.6 7.7 2.6Zm0 0c1.1-4.5 6.6-6 7.7-2.6.9 2.6-3.1 2.6-7.7 2.6Z" fill="none" stroke="#ffe799" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>`;
+
+    default:
+      return UI_ICONS[buffKey] || UI_ICONS.stardust;
+  }
 }
 
 /**
@@ -183,27 +351,28 @@ export function getRarityCrestSvg(rarity, size = 28) {
       return `<svg class="rarity-crest crest-holo" viewBox="0 0 36 36" width="${size}" height="${size}" aria-hidden="true">
         <defs>
           <linearGradient id="rg-${uid}" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#9cf6ff"/>
-            <stop offset="55%" stop-color="#3ad8ff"/>
-            <stop offset="100%" stop-color="#6b8aff"/>
+            <stop offset="0%" stop-color="#f3d8ff"/>
+            <stop offset="52%" stop-color="#a855f7"/>
+            <stop offset="100%" stop-color="#6366f1"/>
           </linearGradient>
         </defs>
-        <polygon points="18,4.5 30,11.5 30,24.5 18,31.5 6,24.5 6,11.5" fill="url(#rg-${uid})" fill-opacity="0.16" stroke="url(#rg-${uid})" stroke-width="1.6"/>
+        <polygon points="18,4.5 30,11.5 30,24.5 18,31.5 6,24.5 6,11.5" fill="url(#rg-${uid})" fill-opacity="0.18" stroke="url(#rg-${uid})" stroke-width="1.6"/>
         <polygon points="18,8.5 25.5,18 18,27.5 10.5,18" fill="url(#rg-${uid})"/>
-        <polygon points="18,12.5 22,18 18,23.5 14,18" fill="#efffff" fill-opacity="0.72"/>
+        <polygon points="18,12.5 22,18 18,23.5 14,18" fill="#fbf2ff" fill-opacity="0.78"/>
       </svg>`;
 
     case 'rare':
       return `<svg class="rarity-crest crest-rare" viewBox="0 0 36 36" width="${size}" height="${size}" aria-hidden="true">
         <defs>
           <linearGradient id="rg-${uid}" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#c6bdff"/>
-            <stop offset="100%" stop-color="#7c6bff"/>
+            <stop offset="0%" stop-color="#aef7ff"/>
+            <stop offset="55%" stop-color="#3ad8ff"/>
+            <stop offset="100%" stop-color="#2563eb"/>
           </linearGradient>
         </defs>
-        <rect x="6.5" y="6.5" width="23" height="23" rx="6" fill="url(#rg-${uid})" fill-opacity="0.15" stroke="url(#rg-${uid})" stroke-width="1.5"/>
+        <rect x="6.5" y="6.5" width="23" height="23" rx="6" fill="url(#rg-${uid})" fill-opacity="0.16" stroke="url(#rg-${uid})" stroke-width="1.5"/>
         <polygon points="14.5,10.5 20,18 14.5,25.5 9,18" fill="url(#rg-${uid})"/>
-        <polygon points="21.5,10.5 27,18 21.5,25.5 16,18" fill="#dfd9ff" fill-opacity="0.85"/>
+        <polygon points="21.5,10.5 27,18 21.5,25.5 16,18" fill="#e0f9ff" fill-opacity="0.88"/>
       </svg>`;
 
     default:

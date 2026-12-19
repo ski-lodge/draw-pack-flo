@@ -20,6 +20,7 @@ export const BUFF_DESC_MAP = {
   regret: '对某一包结果不满意时，可一键回退整包重抽',
   selector: '在典藏册里任选 1 张未拥有卡直接收录',
   god: '不消耗普通库存，直接开启一包五张全高罕欧皇包',
+  boxExpand: '为指定 IP 卡包盒永久扩容 +1 可选卡包槽位（上限 5 包）',
 };
 
 function toBase64Url(str) {

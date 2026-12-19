@@ -17,7 +17,9 @@ import {
   m4RotateY,
   m4RotateZ,
   m4Scale,
+  m4TransformPoint,
   m4Translate,
+  stageToScreen,
 } from '../physics.js';
 import {
   createBadge3DShader,
@@ -32,6 +34,7 @@ import {
   getBadgeTexture,
   getCachedCardFrontTexture,
   getCardBackTexture,
+  getCardFloatingTextTexture,
   getCardPlaceholderTexture,
   getCraftIconBadgeTexture,
   getOrBakeCardFrontTexture,
@@ -58,20 +61,53 @@ function createBadgeQuad(x0, y0, w, h) {
   });
 }
 
+function getRarityGlowRgb(rarity) {
+  if (rarity === 'live') return [0.06, 0.98, 0.86];
+  if (rarity === 'secret') return [1.0, 0.46, 0.9];
+  if (rarity === 'ultra') return [1.0, 0.84, 0.34];
+  if (rarity === 'holo') return [0.72, 0.46, 1.0];
+  if (rarity === 'rare') return [0.28, 0.86, 1.0];
+  return [0.95, 0.93, 0.88];
+}
+
 export class Card3DView {
-  constructor(def, { foilVariant = null, packBrand = null, isCoarsePointer = false, cardW = 210, vw = 1280, vh = 720, showBorderMist = true } = {}) {
+  constructor(
+    def,
+    {
+      foilVariant = null,
+      packBrand = null,
+      isCoarsePointer = false,
+      cardW = 210,
+      vw = 1280,
+      vh = 720,
+      showBorderMist = true,
+      animateReveal = true,
+      onBadgeIgnite = null,
+    } = {}
+  ) {
     this.def = def;
     this.foilVariant = foilVariant;
     this.packBrand = packBrand;
     this.meta = RARITY_META[def.rarity];
     this.isCoarsePointer = isCoarsePointer;
     this.showBorderMist = showBorderMist;
+    this.animateReveal = animateReveal;
+    this.onBadgeIgnite = onBadgeIgnite;
     this.cardW = cardW;
     this.cardH = cardW / CARD_ASPECT;
     this.vw = vw;
     this.vh = vh;
     this.destroyed = false;
     this.textureReady = false;
+
+    this._frontShownAt = null;
+    this._badgeIgnited = !animateReveal;
+    this._glowRgb = getRarityGlowRgb(def.rarity);
+    this._crestCenterX = 0;
+    this._crestCenterY = 0;
+    this._stampCenterX = 0;
+    this._stampCenterY = 0;
+    this._ptScratch = [0, 0, 0];
 
     this.liveMedia = getCachedLiveMedia(def);
     this.liveLoading = false;
@@ -175,8 +211,9 @@ export class Card3DView {
     this.borderFxMesh.visible = false;
     this.container.addChild(this.borderFxMesh);
 
-    // 6. 3D 悬浮角标体系（仅开包状态标 + 纯图标稀有度宝石章 + 纯图标异画工艺章，彻底无分类/等级/工艺文字遮挡）
+    // 6. 独立 3D 悬浮文字与角标体系（翻面 1 秒内 0 遮挡 → 纯文字悬浮显现 → 叮！左上角等级徽章点亮显现）
     this.newBadgeVisible = false;
+    this._statusBadgeType = null;
     this.newGeom = createBadgeQuad(0, 0, 1, 1);
     this.newShader = createBadge3DShader(getBadgeTexture('new', 'NEW'));
     this.newMesh = new Mesh({ geometry: this.newGeom, shader: this.newShader });
@@ -184,21 +221,32 @@ export class Card3DView {
     this.newMesh.visible = false;
     this.container.addChild(this.newMesh);
 
-    // 全幅精装卡（SECRET / LIVE）：左下角悬浮 3D 纯图标稀有度宝石徽章（彻底避开画中角色名与顶部原画角标）
-    this.crestMesh = null;
-    this.crestGeom = null;
-    this.crestShader = null;
-    if (def.fullArt) {
-      const crestTex = getRarityCrestBadgeTexture(def.rarity);
-      this.crestGeom = createBadgeQuad(0, 0, 1, 1);
-      this.crestShader = createBadge3DShader(crestTex);
-      this.crestMesh = new Mesh({ geometry: this.crestGeom, shader: this.crestShader, texture: crestTex });
-      this.crestMesh.cullable = false;
-      this.crestMesh.visible = false;
-      this.container.addChild(this.crestMesh);
+    // 非预装框原画卡（Common / Rare / Holo / Ultra）：纯透明底 3D 悬浮卡名与卡号（无任何矩形区块遮挡）
+    this.textMesh = null;
+    this.textGeom = null;
+    this.textShader = null;
+    if (!def.fullArt) {
+      const textTex = getCardFloatingTextTexture(def);
+      this.textGeom = createBadgeQuad(0, 0, 1, 1);
+      this.textShader = createBadge3DShader(textTex);
+      this.textShader.resources.badgeUniforms.uniforms.uGlowColor.set(this._glowRgb);
+      this.textMesh = new Mesh({ geometry: this.textGeom, shader: this.textShader, texture: textTex });
+      this.textMesh.cullable = false;
+      this.textMesh.visible = false;
+      this.container.addChild(this.textMesh);
     }
 
-    // 异画闪膜工艺纯图标徽章（逆闪 / 棱镜，全幅卡落位右下角对称处，有框卡落位铭牌右下专属徽槽）
+    // 全 6 阶统一左上角 3D 悬浮纯图标稀有度宝石徽章（翻面文字显现后伴随「叮」声点亮登场）
+    const crestTex = getRarityCrestBadgeTexture(def.rarity);
+    this.crestGeom = createBadgeQuad(0, 0, 1, 1);
+    this.crestShader = createBadge3DShader(crestTex);
+    this.crestShader.resources.badgeUniforms.uniforms.uGlowColor.set(this._glowRgb);
+    this.crestMesh = new Mesh({ geometry: this.crestGeom, shader: this.crestShader, texture: crestTex });
+    this.crestMesh.cullable = false;
+    this.crestMesh.visible = false;
+    this.container.addChild(this.crestMesh);
+
+    // 异画闪膜工艺纯图标徽章（逆闪 / 棱镜，全阶级统一落位右下角与稀有度徽章左右对称）
     this.stampMesh = null;
     this.stampGeom = null;
     this.stampShader = null;
@@ -209,6 +257,10 @@ export class Card3DView {
     this._cardMat = m4Identity();
     this._backMat = m4Identity();
     this._shadowMat = m4Identity();
+    this._textMat = m4Identity();
+    this._crestMat = m4Identity();
+    this._stampMat = m4Identity();
+    this._newMat = m4Identity();
 
     this.resize(vw, vh, cardW);
 
@@ -225,9 +277,11 @@ export class Card3DView {
       return;
     }
     const tex = getCraftIconBadgeTexture(foilVariant.key);
+    const stampGlow = foilVariant.key === 'prism' ? [0.14, 0.98, 0.88] : [0.82, 0.72, 1.0];
     if (!this.stampMesh) {
       this.stampGeom = createBadgeQuad(0, 0, 1, 1);
       this.stampShader = createBadge3DShader(tex);
+      this.stampShader.resources.badgeUniforms.uniforms.uGlowColor.set(stampGlow);
       this.stampMesh = new Mesh({ geometry: this.stampGeom, shader: this.stampShader, texture: tex });
       this.stampMesh.cullable = false;
       this.stampMesh.visible = false;
@@ -235,6 +289,7 @@ export class Card3DView {
       this._layoutBadges();
     } else {
       this.stampShader.resources.uTexture = tex.source;
+      this.stampShader.resources.badgeUniforms.uniforms.uGlowColor.set(stampGlow);
       this.stampMesh.texture = tex;
     }
   }
@@ -298,16 +353,18 @@ export class Card3DView {
     }
   }
 
-  /** 设置左上角 3D 状态印记（NEW / 心愿达成 / +N 星尘） */
+  /** 设置顶部居中 3D 状态印记（NEW / 心愿达成 / +N 星尘向上渐隐浮升） */
   setStatusBadge(type, text) {
     if (!type || !text) {
       this.newBadgeVisible = false;
+      this._statusBadgeType = null;
       return;
     }
     const tex = getBadgeTexture(type, text);
     this.newShader.resources.uTexture = tex.source;
     this.newMesh.texture = tex;
     this.newBadgeVisible = true;
+    this._statusBadgeType = type;
     this._statusBadgeWide = type !== 'new';
     this._layoutBadges();
   }
@@ -316,37 +373,44 @@ export class Card3DView {
     const hw = this.cardW * 0.5;
     const hh = this.cardH * 0.5;
 
-    // 1. 仅拆包翻面时短暂提示的状态标（NEW / 心愿达成 / +N 星尘）：顶部居中，完美避开左右上角画作徽标
+    // 1. 顶部居中状态标（NEW / 心愿达成 / +N 星尘向上渐隐），与左上角等级徽章留出充足间距
     const bw = this.cardW * (this._statusBadgeWide ? 0.42 : 0.34);
     const bh = bw * (72 / 256);
-    this._updateRectOffset(this.newGeom, -bw * 0.5, -hh + this.cardH * 0.026, bw, bh);
+    this._updateRectOffset(this.newGeom, -bw * 0.5, -hh + this.cardH * 0.032, bw, bh);
 
-    // 2. 全幅精装卡（SECRET / LIVE）：左下角纯图标 6 阶稀有度宝石章，避开底部居中角色名
+    // 2. 纯透明底 3D 悬浮卡名与中文卡名区（精准 3:1 比例匹配 720×240 贴图，居中落位底部）
+    if (this.textGeom) {
+      const th = this.cardH * 0.1875;
+      this._updateRectOffset(this.textGeom, -hw, hh - this.cardH * 0.198, this.cardW, th);
+      const pu = this.textShader.resources.poseUniforms.uniforms;
+      pu.uViewport[0] = this.vw;
+      pu.uViewport[1] = this.vh;
+    }
+
+    // 3. 全 6 阶统一左上角 3D 悬浮纯图标稀有度宝石徽章（含 21px 透明边缘供点亮圣光环自然绽放）
+    const badgeSz = this.cardW * 0.172;
+    const badgePadX = this.cardW * 0.034;
+    const topPadY = this.cardH * 0.024;
+    const bottomPadY = this.cardH * 0.038;
+
     if (this.crestGeom) {
-      const sz = this.cardW * 0.148;
-      const padX = this.cardW * 0.052;
-      const padY = this.cardH * 0.036;
-      this._updateRectOffset(this.crestGeom, -hw + padX, hh - padY - sz, sz, sz);
+      const x0 = -hw + badgePadX;
+      const y0 = -hh + topPadY;
+      this._crestCenterX = x0 + badgeSz * 0.5;
+      this._crestCenterY = y0 + badgeSz * 0.5;
+      this._updateRectOffset(this.crestGeom, x0, y0, badgeSz, badgeSz);
       const pu = this.crestShader.resources.poseUniforms.uniforms;
       pu.uViewport[0] = this.vw;
       pu.uViewport[1] = this.vh;
     }
 
-    // 3. 异画工艺纯图标徽章（逆闪 / 棱镜）
+    // 4. 全 6 阶统一右下角异画工艺纯图标徽章（逆闪 / 棱镜）
     if (this.stampGeom) {
-      if (this.def.fullArt) {
-        // 全幅卡：右下角与稀有度徽章左右对称，完全不挡顶部角标、发丝与底部居中角色名
-        const sz = this.cardW * 0.148;
-        const padX = this.cardW * 0.052;
-        const padY = this.cardH * 0.036;
-        this._updateRectOffset(this.stampGeom, hw - padX - sz, hh - padY - sz, sz, sz);
-      } else {
-        // 有框卡：精准落位在下方铭牌右下角专属徽槽（NO.编号对侧），100% 不触碰画窗原画
-        const sz = this.cardW * 0.118;
-        const rightEdge = hw - this.cardW * 0.094;
-        const bottomCenterY = hh - this.cardH * 0.074;
-        this._updateRectOffset(this.stampGeom, rightEdge - sz, bottomCenterY - sz * 0.5, sz, sz);
-      }
+      const x0 = hw - badgePadX - badgeSz;
+      const y0 = hh - bottomPadY - badgeSz;
+      this._stampCenterX = x0 + badgeSz * 0.5;
+      this._stampCenterY = y0 + badgeSz * 0.5;
+      this._updateRectOffset(this.stampGeom, x0, y0, badgeSz, badgeSz);
       const pu = this.stampShader.resources.poseUniforms.uniforms;
       pu.uViewport[0] = this.vw;
       pu.uViewport[1] = this.vh;
@@ -377,6 +441,7 @@ export class Card3DView {
       this.backShader,
       this.frontShader,
       this.newShader,
+      ...(this.textShader ? [this.textShader] : []),
       ...(this.crestShader ? [this.crestShader] : []),
       ...(this.stampShader ? [this.stampShader] : []),
     ];
@@ -510,13 +575,13 @@ export class Card3DView {
         cB[0] = 0.74; cB[1] = 0.56; cB[2] = 1.00; cB[3] = 1.10;
         cC[0] = 1.00; cC[1] = 0.98; cC[2] = 0.86; cC[3] = 1.0;
       } else if (this.def.rarity === 'holo') {
-        cA[0] = 0.38; cA[1] = 0.88; cA[2] = 1.00; cA[3] = Math.min(0.80, 0.58 + hoverBoost);
-        cB[0] = 0.62; cB[1] = 0.52; cB[2] = 1.00; cB[3] = 0.96;
-        cC[0] = 0.92; cC[1] = 0.99; cC[2] = 1.00; cC[3] = 1.0;
+        cA[0] = 0.68; cA[1] = 0.42; cA[2] = 1.00; cA[3] = Math.min(0.82, 0.60 + hoverBoost);
+        cB[0] = 0.92; cB[1] = 0.56; cB[2] = 1.00; cB[3] = 0.98;
+        cC[0] = 0.97; cC[1] = 0.92; cC[2] = 1.00; cC[3] = 1.0;
       } else {
-        cA[0] = 0.56; cA[1] = 0.62; cA[2] = 1.00; cA[3] = Math.min(0.68, 0.46 + hoverBoost * 0.7);
-        cB[0] = 0.76; cB[1] = 0.72; cB[2] = 1.00; cB[3] = 0.82;
-        cC[0] = 0.95; cC[1] = 0.96; cC[2] = 1.00; cC[3] = 1.0;
+        cA[0] = 0.24; cA[1] = 0.82; cA[2] = 1.00; cA[3] = Math.min(0.68, 0.48 + hoverBoost * 0.7);
+        cB[0] = 0.54; cB[1] = 0.94; cB[2] = 1.00; cB[3] = 0.84;
+        cC[0] = 0.90; cC[1] = 0.99; cC[2] = 1.00; cC[3] = 1.0;
       }
     }
 
@@ -557,11 +622,13 @@ export class Card3DView {
     }
 
     this.frontMesh.visible = frontFacing;
-    this.newMesh.visible = frontFacing && this.newBadgeVisible;
-    if (this.crestMesh) this.crestMesh.visible = frontFacing;
-    if (this.stampMesh) this.stampMesh.visible = frontFacing && Boolean(this.foilVariant);
 
-    if (frontFacing) {
+    if (!frontFacing) {
+      this.newMesh.visible = false;
+      if (this.textMesh) this.textMesh.visible = false;
+      if (this.crestMesh) this.crestMesh.visible = false;
+      if (this.stampMesh) this.stampMesh.visible = false;
+    } else {
       if (!this.textureReady || (this.def.liveMedia && !this.liveMedia)) {
         this.ensureTextureLoaded();
       }
@@ -586,15 +653,181 @@ export class Card3DView {
       hu.uHyp = Math.min(1, Math.hypot(nx, ny));
       hu.uTime = clockSec;
 
-      // 3D 悬浮浮雕纯图标角标（抬升至 zLocal=2.7~2.9，在侧视旋转时呈现真实悬浮立体深度）
-      if (this.newMesh.visible) this._writePose(this.newShader, M, 2.75);
-      if (this.crestMesh && this.crestMesh.visible) {
-        this._writePose(this.crestShader, M, 2.9);
-        if (this.def.rarity === 'live') {
-          this.crestShader.resources.badgeUniforms.uniforms.uAlpha = 0.90 + 0.10 * Math.sin(clockSec * 4.2);
+      // 三阶段显现编排（整体提前 0.8s，更明快利落）：
+      //   Stage 1 (0.00s ~ 0.20s): 100% 纯净无遮挡全幅原画初见展示（无文字、无徽章、无角标）
+      //   Stage 2 (0.20s ~ 0.58s): 纯悬浮中英文卡名柔和浮现（无任何背景框/遮罩带）
+      //   Stage 3 (0.62s / 0.32s): 伴随清脆「叮」声，左上角等级宝石徽章点亮闪耀弹入，同时触发星尘向上渐隐
+      if (this.animateReveal && revealed && this._frontShownAt === null) {
+        this._frontShownAt = clockSec;
+      }
+      const elapsed = this.animateReveal
+        ? this._frontShownAt !== null
+          ? Math.max(0, clockSec - this._frontShownAt)
+          : 0
+        : 99;
+
+      const hasFloatingText = Boolean(this.textMesh);
+      const TEXT_START = 0.2;
+      const TEXT_DUR = 0.38;
+      const BADGE_START = hasFloatingText ? 0.62 : 0.32;
+
+      // Stage 2: 纯悬浮卡片文字（卡名 + 卡号，无底框区块）
+      if (this.textMesh) {
+        if (!this.animateReveal) {
+          this.textMesh.visible = true;
+          const tu = this.textShader.resources.badgeUniforms.uniforms;
+          tu.uAlpha = 1;
+          tu.uFlash = 0;
+          tu.uSweep = -1;
+          tu.uRing = 0;
+          this._writePose(this.textShader, M, 2.45);
+        } else if (elapsed < TEXT_START) {
+          this.textMesh.visible = false;
+        } else {
+          this.textMesh.visible = true;
+          const tRel = elapsed - TEXT_START;
+          const u = clamp(tRel / TEXT_DUR, 0, 1);
+          const ease = 1 - Math.pow(1 - u, 3);
+          const tu = this.textShader.resources.badgeUniforms.uniforms;
+          tu.uAlpha = ease;
+          tu.uFlash = 0;
+          tu.uRing = 0;
+          tu.uSweep = tRel < 0.58 ? -0.35 + (tRel / 0.46) * 1.75 : -1;
+
+          const liftY = (1 - ease) * (this.cardH * 0.018);
+          m4Copy(this._textMat, M);
+          if (liftY > 0.05) m4Translate(this._textMat, 0, liftY, 0);
+          this._writePose(this.textShader, this._textMat, 2.45);
         }
       }
-      if (this.stampMesh && this.stampMesh.visible) this._writePose(this.stampShader, M, 2.9);
+
+      // Stage 3: 等级徽章「叮」点亮显现（弹性弹入 + 环形圣光 + 斜向金属扫光 + 屏幕星芒回调）
+      if (this.crestMesh) {
+        if (!this.animateReveal) {
+          this.crestMesh.visible = true;
+          const cu = this.crestShader.resources.badgeUniforms.uniforms;
+          cu.uAlpha = this.def.rarity === 'live' ? 0.9 + 0.1 * Math.sin(clockSec * 4.2) : 1;
+          cu.uFlash = 0;
+          cu.uSweep = -1;
+          cu.uRing = 0;
+          this._writePose(this.crestShader, M, 2.95);
+        } else if (elapsed < BADGE_START) {
+          this.crestMesh.visible = false;
+        } else {
+          this.crestMesh.visible = true;
+          if (!this._badgeIgnited) {
+            this._badgeIgnited = true;
+            m4TransformPoint(M, this._crestCenterX, this._crestCenterY, 3.0, this._ptScratch);
+            const [sx, sy] = stageToScreen(this._ptScratch[0], this._ptScratch[1], this._ptScratch[2], this.vw, this.vh);
+            this.onBadgeIgnite?.({ sx, sy, def: this.def, foilVariant: this.foilVariant });
+          }
+          const b = elapsed - BADGE_START;
+          const popU = clamp(b / 0.38, 0, 1);
+          const s = popU >= 1 ? 1 : 0.28 + 0.72 * (1 + 4.2 * Math.pow(popU - 1, 3) + 3.2 * Math.pow(popU - 1, 2));
+          const cu = this.crestShader.resources.badgeUniforms.uniforms;
+          const liveBreath = this.def.rarity === 'live' && b > 0.45 ? 0.9 + 0.1 * Math.sin(clockSec * 4.2) : 1;
+          cu.uAlpha = clamp(b / 0.09, 0, 1) * liveBreath;
+          cu.uFlash = b < 0.45 ? Math.pow(Math.max(0, 1 - b / 0.45), 1.75) : 0;
+          cu.uRing = b < 0.48 ? Math.sin(clamp(b / 0.44, 0, 1) * Math.PI) * Math.pow(Math.max(0, 1 - b / 0.48), 0.7) : 0;
+          cu.uSweep = b < 0.56 ? -0.35 + (b / 0.48) * 1.75 : -1;
+
+          m4Copy(this._crestMat, M);
+          if (Math.abs(s - 1) > 0.001) {
+            m4Translate(this._crestMat, this._crestCenterX, this._crestCenterY, 0);
+            m4Scale(this._crestMat, s, s, 1);
+            m4Translate(this._crestMat, -this._crestCenterX, -this._crestCenterY, 0);
+          }
+          this._writePose(this.crestShader, this._crestMat, 2.95);
+        }
+      }
+
+      // 异画闪膜工艺纯图标徽章：随等级徽章之后 70ms 同步点亮
+      if (this.stampMesh) {
+        const hasFoilStamp = Boolean(this.foilVariant);
+        const stampStart = BADGE_START + 0.07;
+        if (!hasFoilStamp) {
+          this.stampMesh.visible = false;
+        } else if (!this.animateReveal) {
+          this.stampMesh.visible = true;
+          const su = this.stampShader.resources.badgeUniforms.uniforms;
+          su.uAlpha = 1;
+          su.uFlash = 0;
+          su.uSweep = -1;
+          su.uRing = 0;
+          this._writePose(this.stampShader, M, 2.95);
+        } else if (elapsed < stampStart) {
+          this.stampMesh.visible = false;
+        } else {
+          this.stampMesh.visible = true;
+          const b = elapsed - stampStart;
+          const popU = clamp(b / 0.34, 0, 1);
+          const s = popU >= 1 ? 1 : 0.36 + 0.64 * (1 + 3.6 * Math.pow(popU - 1, 3) + 2.6 * Math.pow(popU - 1, 2));
+          const su = this.stampShader.resources.badgeUniforms.uniforms;
+          su.uAlpha = clamp(b / 0.1, 0, 1);
+          su.uFlash = b < 0.4 ? Math.pow(Math.max(0, 1 - b / 0.4), 1.8) : 0;
+          su.uRing = b < 0.42 ? Math.sin(clamp(b / 0.38, 0, 1) * Math.PI) * 0.72 : 0;
+          su.uSweep = b < 0.5 ? -0.35 + (b / 0.44) * 1.75 : -1;
+
+          m4Copy(this._stampMat, M);
+          if (Math.abs(s - 1) > 0.001) {
+            m4Translate(this._stampMat, this._stampCenterX, this._stampCenterY, 0);
+            m4Scale(this._stampMat, s, s, 1);
+            m4Translate(this._stampMat, -this._stampCenterX, -this._stampCenterY, 0);
+          }
+          this._writePose(this.stampShader, this._stampMat, 2.95);
+        }
+      }
+
+      // 顶部状态标（NEW / 心愿达成 / +N 星尘）：
+      // - 避开 1 秒纯净原画展示期，随徽章节拍出现；
+      // - 重复卡转换星尘（type === 'dust'）执行优雅的「向上渐隐」浮升动效并自动消失，彻底防止持续遮挡卡面！
+      if (!this.newBadgeVisible) {
+        this.newMesh.visible = false;
+      } else if (!this.animateReveal) {
+        this.newMesh.visible = this._statusBadgeType !== 'dust';
+        if (this.newMesh.visible) {
+          this.newShader.resources.badgeUniforms.uniforms.uAlpha = 1;
+          this._writePose(this.newShader, M, 2.75);
+        }
+      } else if (elapsed < BADGE_START) {
+        this.newMesh.visible = false;
+      } else if (this._statusBadgeType === 'dust') {
+        const dtDust = elapsed - BADGE_START;
+        const DUST_LIFE = 1.95;
+        if (dtDust >= DUST_LIFE) {
+          this.newMesh.visible = false;
+        } else {
+          this.newMesh.visible = true;
+          const fadeIn = clamp(dtDust / 0.24, 0, 1);
+          const fadeOut = 1 - clamp((dtDust - 1.05) / (DUST_LIFE - 1.05), 0, 1);
+          const alpha = fadeIn * fadeOut * fadeOut;
+          const riseProg = 1 - Math.pow(1 - clamp(dtDust / DUST_LIFE, 0, 1), 1.65);
+          const riseY = -riseProg * (this.cardH * 0.145);
+
+          const nbu = this.newShader.resources.badgeUniforms.uniforms;
+          nbu.uAlpha = alpha;
+          nbu.uFlash = dtDust < 0.28 ? (1 - dtDust / 0.28) * 0.45 : 0;
+          nbu.uRing = 0;
+          nbu.uSweep = -1;
+
+          m4Copy(this._newMat, M);
+          m4Translate(this._newMat, 0, riseY, 0);
+          this._writePose(this.newShader, this._newMat, 2.82);
+        }
+      } else {
+        this.newMesh.visible = true;
+        const nu = clamp((elapsed - BADGE_START) / 0.26, 0, 1);
+        const nease = 1 - Math.pow(1 - nu, 3);
+        const nbu = this.newShader.resources.badgeUniforms.uniforms;
+        nbu.uAlpha = nease;
+        nbu.uFlash = 0;
+        nbu.uRing = 0;
+        nbu.uSweep = -1;
+        const dropY = -(1 - nease) * (this.cardH * 0.012);
+        m4Copy(this._newMat, M);
+        if (Math.abs(dropY) > 0.05) m4Translate(this._newMat, 0, dropY, 0);
+        this._writePose(this.newShader, this._newMat, 2.75);
+      }
     }
 
     return frontFacing;
@@ -617,6 +850,7 @@ export class Card3DView {
       this.backShader,
       this.frontShader,
       this.newShader,
+      ...(this.textShader ? [this.textShader] : []),
       ...(this.crestShader ? [this.crestShader] : []),
       ...(this.stampShader ? [this.stampShader] : []),
     ];
@@ -628,6 +862,7 @@ export class Card3DView {
       this.backGeom,
       this.frontGeom,
       this.newGeom,
+      ...(this.textGeom ? [this.textGeom] : []),
       ...(this.crestGeom ? [this.crestGeom] : []),
       ...(this.stampGeom ? [this.stampGeom] : []),
     ];

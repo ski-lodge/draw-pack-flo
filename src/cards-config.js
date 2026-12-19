@@ -31,8 +31,8 @@ export const RARITY_ORDER = ['common', 'rare', 'holo', 'ultra', 'secret', 'live'
 
 export const RARITY_META = {
   common: { rank: 1, mark: '◆', label: 'COMMON', aura: 'rgba(180, 195, 220, 0.0)', auraHex: 0xb4c3dc, shockColor: '#ffffff', autoFlip: true, isLive: false },
-  rare: { rank: 2, mark: '◆◆', label: 'RARE', aura: '#7c6bff', auraHex: 0x7c6bff, shockColor: '#9b8cff', autoFlip: false, isLive: false },
-  holo: { rank: 3, mark: '◆◆◆', label: 'HOLO RARE', aura: '#3ad8ff', auraHex: 0x3ad8ff, shockColor: '#5ce6ff', autoFlip: false, isLive: false },
+  rare: { rank: 2, mark: '◆◆', label: 'RARE', aura: '#3ad8ff', auraHex: 0x3ad8ff, shockColor: '#5ce6ff', autoFlip: false, isLive: false },
+  holo: { rank: 3, mark: '◆◆◆', label: 'HOLO RARE', aura: '#9b6bff', auraHex: 0x9b6bff, shockColor: '#c084fc', autoFlip: false, isLive: false },
   ultra: { rank: 4, mark: '★★★', label: 'ULTRA RARE', aura: '#ffbe2e', auraHex: 0xffbe2e, shockColor: '#ffd454', autoFlip: false, isLive: false },
   secret: { rank: 5, mark: '✦✦✦', label: 'SECRET RARE', aura: '#ff5cd6', auraHex: 0xff5cd6, shockColor: '#ff7ae6', autoFlip: false, isLive: false },
   live: { rank: 6, mark: '✧✦✧', label: 'LIVE RARE', aura: '#00f5d4', auraHex: 0x00f5d4, shockColor: '#00f5d4', autoFlip: false, isLive: true },
@@ -52,7 +52,7 @@ export const FOIL_VARIANTS = [
   { key: 'prism', label: '棱镜星尘', code: 2 },
 ];
 
-export const PITY_THRESHOLD = 3; // 每 3 包必出 Ultra / Secret / Live
+export const PITY_THRESHOLD = 5; // 与 GAME_CONFIG.pity.soft.threshold 保持一致（5 包小保底）
 
 export const LIGHT_PLAQUE = ['rgba(250, 247, 243, 0.94)', 'rgba(235, 227, 220, 0.96)'];
 export const DARK_PLAQUE = ['rgba(18, 22, 42, 0.93)', 'rgba(10, 12, 26, 0.96)'];

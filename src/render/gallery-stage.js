@@ -14,7 +14,8 @@ import { createGlowDiscShader, hexToRgbNorm } from './shaders.js';
 import { getOrBakeCardFrontTexture } from '../textures.js';
 import { getOrLoadLiveMedia } from './live-media.js';
 import { GAME_CONFIG } from '../config/game-config.js';
-import { getRarityCrestSvg, UI_ICONS } from '../ui/icons.js';
+import { getCardVoiceEntry } from '../config/voice-lines.js';
+import { getBuffIconSvg, getRarityCrestSvg, UI_ICONS } from '../ui/icons.js';
 
 function createDiscQuad() {
   return new MeshGeometry({
@@ -35,6 +36,7 @@ export class GalleryStudioController {
     getProfile,
     onToggleFavorite,
     onSublimateFoil,
+    onPlayCardVoice,
     onBackToBinder,
     onBackToPack,
   }) {
@@ -47,6 +49,7 @@ export class GalleryStudioController {
     this.getProfile = getProfile;
     this.onToggleFavorite = onToggleFavorite;
     this.onSublimateFoil = onSublimateFoil;
+    this.onPlayCardVoice = onPlayCardVoice;
     this.onBackToBinder = onBackToBinder;
     this.onBackToPack = onBackToPack;
 
@@ -82,8 +85,11 @@ export class GalleryStudioController {
     this.metaEl = $('#galleryCardMeta');
     this.backBinderBtn = $('#galleryBackBinderBtn');
     this.backPackBtn = $('#galleryBackPackBtn');
+    this.voiceBtn = $('#galleryVoiceBtn');
     this.favBtn = $('#galleryFavBtn');
     this.panelToggleBtn = $('#galleryPanelToggle');
+    this.toolRailEl = $('#galleryToolRail');
+    this.railToggleBtn = $('#galleryRailToggle');
     this.panelEl = $('#galleryPanel');
     this.flipBackBtn = $('#galleryFlipBtn');
     this.variantGroup = $('#galleryVariantGroup');
@@ -179,6 +185,18 @@ export class GalleryStudioController {
       this.panelToggleBtn.setAttribute('aria-expanded', String(!collapsed));
     });
 
+    this.railToggleBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.sound.call('click');
+      const isCollapsed = this.toolRailEl?.classList.toggle('collapsed');
+      this.railToggleBtn.setAttribute('aria-expanded', String(!isCollapsed));
+      if (isCollapsed && this.panelEl && !this.panelEl.classList.contains('collapsed')) {
+        this.panelEl.classList.add('collapsed');
+        this.panelToggleBtn?.classList.remove('active');
+        this.panelToggleBtn?.setAttribute('aria-expanded', 'false');
+      }
+    });
+
     this.flipBackBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       this.sound.call('cardFlip', this.unlockedDefs[this.activeIdx]?.rarity || 'rare', 2);
@@ -202,6 +220,13 @@ export class GalleryStudioController {
       const foilVariant = FOIL_VARIANTS.find((v) => v.key === this.variantKey) || null;
       this.cardView?.setFoilVariant(foilVariant);
       this._syncControlsUI();
+    });
+
+    this.voiceBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const def = this.unlockedDefs[this.activeIdx];
+      if (!def) return;
+      this.onPlayCardVoice?.(def);
     });
 
     this.favBtn?.addEventListener('click', (e) => {
@@ -357,13 +382,22 @@ export class GalleryStudioController {
     const rec = def ? binderState.owned[def.id] : null;
     const prof = this.getProfile?.();
 
+    if (this.voiceBtn && def) {
+      const voiceEntry = getCardVoiceEntry(def);
+      this.voiceBtn.hidden = !voiceEntry;
+      if (voiceEntry) {
+        this.voiceBtn.title = `播放${voiceEntry.speaker}角色语音`;
+        this.voiceBtn.innerHTML = `<span class="rail-btn-glyph" aria-hidden="true">♫</span><span class="rail-btn-text">角色语音</span>`;
+      }
+    }
+
     if (this.favBtn && def) {
       const isFav =
         prof?.favoriteCard?.packId === activePack.id &&
         prof?.favoriteCard?.cardId === def.id;
       this.favBtn.classList.toggle('is-fav', isFav);
       this.favBtn.setAttribute('aria-pressed', String(isFav));
-      this.favBtn.innerHTML = `${isFav ? UI_ICONS.heartSolid : UI_ICONS.heart}<span>${isFav ? '本命守护中' : '设为本命'}</span>`;
+      this.favBtn.innerHTML = `${isFav ? UI_ICONS.heartSolid : UI_ICONS.heart}<span class="rail-btn-text">${isFav ? '本命守护' : '设为本命'}</span>`;
     }
 
     this.variantGroup.querySelectorAll('[data-variant]').forEach((btn) => {
@@ -384,9 +418,12 @@ export class GalleryStudioController {
         this.sublimateBtn.hidden = false;
         this.sublimateBtn.disabled = alreadyOwned;
         this.sublimateBtn.classList.toggle('owned', alreadyOwned);
+        this.sublimateBtn.title = alreadyOwned
+          ? `已永久点亮【${vObj.label}】`
+          : `消耗 ${cost} 星尘永久点亮【${vObj?.label || '异画'}】`;
         this.sublimateBtn.innerHTML = alreadyOwned
-          ? `✓ 已永久点亮【${vObj.label}】`
-          : `${UI_ICONS.stardust}<span>${cost} 星尘永久点亮【${vObj?.label || '异画'}】</span>`;
+          ? `<span>✓ 已点亮</span>`
+          : `${getBuffIconSvg('stardust', 15)}<span>${cost}星尘</span>`;
       }
     }
 
@@ -399,10 +436,12 @@ export class GalleryStudioController {
   }
 
   _computeCardWidth() {
-    // 预留顶部标题安全区 (~156px) 与底部胶片条安全区 (~120px)，并计入 z=110 处约 1.09x 透视放大
-    const availH = Math.max(220, (this.vh - 298) / 1.09);
-    const availW = Math.max(180, (this.vw - 72) * 0.68);
-    return Math.min(310, availW, availH * CARD_ASPECT);
+    // 预留顶部标题安全区与底部胶片条/语音字幕安全区，桌面与手机端均零重叠
+    const isNarrow = this.vw <= 860;
+    const reserveV = isNarrow ? 396 : 390;
+    const availH = Math.max(190, (this.vh - reserveV) / 1.09);
+    const availW = Math.max(166, (this.vw - (isNarrow ? 44 : 72)) * (isNarrow ? 0.76 : 0.68));
+    return Math.min(300, availW, availH * CARD_ASPECT);
   }
 
   _buildDock() {
@@ -539,6 +578,7 @@ export class GalleryStudioController {
       vw: this.vw,
       vh: this.vh,
       showBorderMist: false,
+      animateReveal: false,
     });
     this.cardView.setMaterialTuning({ holo: this.holo, glitter: this.glitter, glare: this.glare });
     this.cardLayer.addChild(this.cardView.container);
@@ -667,7 +707,7 @@ export class GalleryStudioController {
       this.curAuraRgb[i] += (this.targetAuraRgb[i] - this.curAuraRgb[i]) * lerp;
     }
 
-    const cardCenterY = 18 + Math.sin(clockSec * 1.55) * 6 * motion;
+    const cardCenterY = (this.vw <= 860 ? -10 : -26) + Math.sin(clockSec * 1.55) * 6 * motion;
     const screenCardY = this.vh * 0.4 + (this.vh * 0.1 + cardCenterY) * (1400 / 1290);
     const cardH = (this._computeCardWidth() / CARD_ASPECT) * (1400 / 1290);
 

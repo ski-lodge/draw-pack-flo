@@ -3,6 +3,7 @@
  */
 
 import { GAME_CONFIG } from '../config/game-config.js';
+import { getFortuneTierMeta } from '../config/fortunes.js';
 import { DEFAULT_PACK_ID, getAllPacks, getPackById } from '../packs-registry.js';
 
 export const PROFILE_VERSION = 5;
@@ -23,7 +24,9 @@ export function createEmptyProfile() {
     favoriteCard: null, // { packId, cardId } | null
     wishes: {}, // { [packId]: cardId }
     fortuneHistory: [], // [{ date, tier, seal, text, todo }]
-    buffs: { luck: 0, regret: 0, selector: 0, god: 0 },
+    buffs: { luck: 0, regret: 0, selector: 0, god: 0, boxExpand: 0 },
+    packBoxUnlocked: false,
+    packBoxes: {}, // { [ipId]: { slots: 2..5 } } 各 IP 独立卡盒槽位容量
     daily: {
       lastLoginDate: null,
       loginStreak: 0,
@@ -89,6 +92,8 @@ export function createEmptyProfile() {
       festWinter: 0,
       distinctFestivals: 0,
       oracleUsed: 0,
+      shopkeeperNags: 0,
+      boxExpansions: 0,
     },
     festivalKeys: [],
     revealedHints: [],
@@ -105,17 +110,22 @@ function normalizeFortuneObj(f, fallbackDate = null) {
   if (!f) return null;
   if (typeof f === 'string') {
     return {
+      id: '',
       date: fallbackDate || '',
       tier: 'good',
-      seal: '晨星吉签',
+      seal: '晴空朗吉签',
+      omen: '晴空蓝 · 稳步',
       text: f,
       todo: '宜：保持好心情 · 享受当下的轻松时刻',
     };
   }
+  const tierMeta = getFortuneTierMeta(f.tier || 'good');
   return {
+    id: f.id || '',
     date: f.date || fallbackDate || '',
-    tier: f.tier || 'good',
-    seal: f.seal || (f.tier === 'legend' ? '极光上上签' : f.tier === 'great' ? '晴风上吉签' : f.tier === 'calm' ? '蓄力安宁签' : '微光小吉签'),
+    tier: tierMeta.key,
+    seal: f.seal || tierMeta.label,
+    omen: f.omen || tierMeta.desc,
     text: f.text || '今天也是充满希望的一天。',
     todo: f.todo || '宜：按自己的节奏稳步前行',
   };
@@ -179,10 +189,21 @@ export function normalizeProfile(raw) {
         ? { packId: raw.favoriteCard.packId, cardId: raw.favoriteCard.cardId }
         : null,
     fortuneHistory: Array.isArray(raw.fortuneHistory)
-      ? raw.fortuneHistory.map((x) => normalizeFortuneObj(x)).filter(Boolean).slice(0, 16)
+      ? raw.fortuneHistory.map((x) => normalizeFortuneObj(x)).filter(Boolean).slice(0, 366)
       : [],
     packs: {},
+    packBoxUnlocked: Boolean(raw.packBoxUnlocked),
+    packBoxes: {},
   };
+
+  const initSlots = GAME_CONFIG.packBox?.initialSlots || 2;
+  const maxSlots = GAME_CONFIG.packBox?.maxSlots || 5;
+  if (raw.packBoxes && typeof raw.packBoxes === 'object') {
+    for (const [ipId, box] of Object.entries(raw.packBoxes)) {
+      const s = Math.max(initSlots, Math.min(maxSlots, Number(box?.slots) || initSlots));
+      p.packBoxes[ipId] = { slots: s };
+    }
+  }
 
   p.version = PROFILE_VERSION;
   p.activePackId = getPackById(raw.activePackId || DEFAULT_PACK_ID).id;
@@ -329,14 +350,25 @@ export function mergeProfiles(a, b) {
     .sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0))
     .slice(0, 20);
 
-  // 合并历史签语手札（按日期去重并倒序保留最近 16 条）
+  // 合并历史签语手札（按日期去重并倒序保留整年 366 条，支持日历完整回溯）
   const fortuneByDate = new Map();
   for (const item of [...older.fortuneHistory, ...newer.fortuneHistory]) {
     if (item?.date) fortuneByDate.set(item.date, item);
   }
   out.fortuneHistory = [...fortuneByDate.values()]
     .sort((x, y) => String(y.date).localeCompare(String(x.date)))
-    .slice(0, 16);
+    .slice(0, 366);
+
+  out.packBoxUnlocked = Boolean(older.packBoxUnlocked || newer.packBoxUnlocked);
+  const allBoxIps = new Set([
+    ...Object.keys(older.packBoxes || {}),
+    ...Object.keys(newer.packBoxes || {}),
+  ]);
+  for (const ipId of allBoxIps) {
+    const sA = Number(older.packBoxes?.[ipId]?.slots) || (GAME_CONFIG.packBox?.initialSlots || 2);
+    const sB = Number(newer.packBoxes?.[ipId]?.slots) || (GAME_CONFIG.packBox?.initialSlots || 2);
+    out.packBoxes[ipId] = { slots: Math.max(sA, sB) };
+  }
 
   for (const [packId, st] of Object.entries(older.packs)) {
     const target = getPackState(out, packId);

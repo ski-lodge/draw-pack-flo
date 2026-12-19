@@ -5,12 +5,14 @@
  * 每日补给数量、保底次数、星尘价格或签语文案，只需要改这个文件。
  */
 
+import { FORTUNE_CATALOG } from './fortunes.js';
+
 export const GAME_CONFIG = {
   /** 时区：用于判断「今天 / 昨天 / 周一刷新」，保证 0 点准时刷新每日补给 */
   timeZone: 'Asia/Shanghai',
 
   /** 是否显示开发调试按钮（默认仅本地开发显示，正式打包上线自动隐藏） */
-  debugTools: import.meta.env.DEV,
+  debugTools: typeof import.meta.env !== 'undefined' && Boolean(import.meta.env.DEV),
 
   /* ---------------- 1. 专属赠礼纪念信笺（送朋友前把下面的文字改成你的心里话！） ---------------- */
   giftLetter: {
@@ -74,7 +76,7 @@ export const GAME_CONFIG = {
     /** 如果重复卡带有「逆闪异画 / 棱镜星尘」闪膜，星尘产量额外 ×1.5 */
     foilBonusMultiplier: 1.5,
     /** 在 3D 赏卡展台中，为任意已拥有卡牌永久点亮一种异画闪膜所需的星尘 */
-    foilUpgradeCost: 150,
+    foilUpgradeCost: 160,
     /** 星尘工坊可兑换道具列表 */
     shopItems: [
       { id: 'shop-ticket', cost: 25, type: 'ticket', amount: 1, iconKey: 'pack', title: '补充包 +1', desc: '凝结星尘，兑换 1 个未拆封补充包' },
@@ -82,7 +84,41 @@ export const GAME_CONFIG = {
       { id: 'shop-regret', cost: 55, type: 'buff', buff: 'regret', amount: 1, iconKey: 'regret', title: '后悔卡', desc: '对当包结果不满意时，可撤销并免费重拆' },
       { id: 'shop-selector', cost: 110, type: 'buff', buff: 'selector', amount: 1, iconKey: 'selector', title: '自选典藏契约', desc: '在典藏册任选 1 张未拥有卡（至高 SECRET）直接收录' },
       { id: 'shop-god', cost: 200, type: 'buff', buff: 'god', amount: 1, iconKey: 'god', title: '欧皇全闪包', desc: '独立装填 1 包五张全高罕的至尊欧皇包' },
+      { id: 'shop-box-expand', cost: 680, type: 'buff', buff: 'boxExpand', amount: 1, iconKey: 'boxExpand', title: '典藏扩盒令', desc: '稀世秘钥！指定任一 IP 卡包盒永久扩容 +1 槽位（上限 5 包，各 IP 独立）' },
     ],
+  },
+
+  /* ---------------- 5.5 典藏卡包盒系统（累计签到解锁 · 各 IP 独立容量 2~5 包 · 店家彩蛋） ---------------- */
+  packBox: {
+    /** 累计签到满 N 天自动解锁抽卡台「典藏卡包盒」 */
+    unlockLoginDays: 3,
+    /** 首次解锁时每个 IP 卡盒初始可选卡包数量 */
+    initialSlots: 2,
+    /** 单个 IP 卡盒可选卡包上限 */
+    maxSlots: 5,
+    /** 开启欧皇全闪包时极低概率附赠「典藏扩盒令」的奇迹概率（0.8%） */
+    godPackDropChance: 0.008,
+    /** 反复换包/摇包验包触发的卡牌店老板催促彩蛋台词 */
+    shopkeeperNags: [
+      { threshold: 4, mood: 'smile', text: '老板探出头笑道：「客人，这几包手感都不错，挑顺眼的赶紧撕一包试试手气呗～」' },
+      { threshold: 7, mood: 'sweat', text: '老板擦着柜台调侃：「再摇下去里面的高罕卡都要摇晕啦！放心，咱家店从不称重，全凭缘分！」' },
+      { threshold: 10, mood: 'urge', text: '老板扶了扶眼镜：「后面还有好几位藏家排队挑盒呢……您都换着捏了十来回了，真不带走一包？」' },
+      { threshold: 14, mood: 'tea', text: '老板无奈端来一杯麦茶：「行行行，卡店玄学大师认证！这盒给你留着慢慢挑，别把铝箔搓掉漆就行哈哈～」' },
+    ],
+    shopkeeperLoopNags: [
+      { mood: 'cat', text: '店里的招财猫都在盯着你手里的包摇尾巴：「喵——快撕开吧！」' },
+      { mood: 'sweat', text: '老板小声嘀咕：「开卡牌店十年，头一回见把整盒补充包摇出火星子的……」' },
+      { mood: 'urge', text: '老板笑眯眯敲了敲桌面：「再挑下去天都要黑啦，不如就撕手头这一包见分晓！」' },
+    ],
+    /** 触发老板催促后，拆完这一包时老板根据实际抽卡结果给出的不同彩蛋反应 */
+    shopkeeperReactions: {
+      god: '老板手里的抹布直接掉在柜台上：「天呐……真让你从盒里摸出整包欧皇全闪了？！以后您来挑盒我亲自泡好茶伺候！」',
+      live: '老板眼睛瞬间瞪得滚圆：「极光动态神迹卡！！怪不得你刚才死活不松手，你这双手是自带玄学雷达吧？！」',
+      secret: '老板拍案叫绝：「好家伙，秘藏全幅都被你精准摸出来了！卡店玄学大师实至名归，这波我服！」',
+      ultra: '老板笑着竖起大拇指：「漂亮！鎏金超稀有到手，果然好包不怕慢挑，恭喜出货！」',
+      holo: '老板乐呵呵地点点头：「稳稳拿下一张全息紫闪！不亏不亏，挑包眼光挺准的嘛～」',
+      low: '老板憋住笑拍了拍你肩膀：「哈哈哈哈摇了半天结果就这？别灰心，保底进度又往前一大步，下包肯定出金！」',
+    },
   },
 
   /* ---------------- 6. 每日第一次通过 NFC 碰一碰的随机奖励 ---------------- */
@@ -101,47 +137,15 @@ export const GAME_CONFIG = {
       { id: 'regret', weight: 12, type: 'buff', buff: 'regret', amount: 1, iconKey: 'regret', title: '时光后悔卡', desc: '对某一包结果不满意时，可一键回退整包重抽' },
       { id: 'selector', weight: 8, type: 'buff', buff: 'selector', amount: 1, iconKey: 'selector', title: '自选典藏契约', desc: '在典藏册里任选 1 张心仪角色直接收录' },
       { id: 'god', weight: 4, type: 'buff', buff: 'god', amount: 1, iconKey: 'god', title: '至尊欧皇包', desc: '不消耗普通库存，直接开启一包全闪高罕包' },
+      { id: 'boxExpand', weight: 1, type: 'buff', buff: 'boxExpand', amount: 1, iconKey: 'boxExpand', title: '奇迹 · 典藏扩盒令', desc: '百里挑一的共鸣奇迹！可为任一 IP 卡包盒永久扩容 +1 槽位（上限 5 包）' },
     ],
   },
 
   /** 自选卡最高可选稀有度（rank：1 普通 … 5 秘藏，6 LIVE） */
   selectorMaxRank: 5,
 
-  /* ---------------- 7. 每天第一包的「今日鎏金签语」（共 24 支暖心正向吉签） ---------------- */
-  fortunes: {
-    legend: [
-      { seal: '极光上上签', text: '今天运气爆棚！想做的事，放手去做吧。', todo: '宜：推进一件酝酿已久的计划 · 把好运分给喜欢的人' },
-      { seal: '星冕特吉签', text: '群星正朝你眨眼，今天许下的心愿格外容易生根发芽。', todo: '宜：大胆表达心意 · 吃一顿平时舍不得的大餐' },
-      { seal: '天选流光签', text: '欧气满溢的一天，连路边的微风都在替你鼓掌。', todo: '宜：拍照记录生活 · 尝试一件新鲜有趣的小事' },
-      { seal: '鎏金神迹签', text: '万分之一的光芒落在了你手心，今天你就是主角。', todo: '宜：奖励自己一份礼物 · 带着好心情出门走走' },
-      { seal: '破晓极昼签', text: '好运像刚撕开的彩虹光流一样挡都挡不住！', todo: '宜：听一首燃曲 · 把棘手的小任务一口气搞定' },
-      { seal: '星穹满愿签', text: '所念皆有回响，今天会遇到让你嘴角上扬的瞬间。', todo: '宜：和朋友分享趣事 · 留心身边的温柔细节' },
-    ],
-    great: [
-      { seal: '晴风上吉签', text: '今天手气很棒，适合主动联系一位好久不见的朋友。', todo: '宜：发一条问候消息 · 点一杯加冰或温热的招牌饮品' },
-      { seal: '金辉吉庆签', text: '好运正在路上，今天适合做点有意义的事。', todo: '宜：读几页书或看一部好片 · 为自己鼓个掌' },
-      { seal: '晨星明朗签', text: '金色光芒已经亮起，今天的努力都会变成看得见的收获。', todo: '宜：专注完成一件小目标 · 傍晚去吹吹晚风' },
-      { seal: '暖阳顺遂签', text: '诸事顺心的一天，连等红绿灯都会刚刚好。', todo: '宜：穿一件喜欢的衣服 · 吃一块香甜的点心' },
-      { seal: '苍月澄明签', text: '像在草地上偶遇盛开的苍月草，惊喜就在转角等你。', todo: '宜：散步放空十分钟 · 听一张舒缓的歌单' },
-      { seal: '流金喜乐签', text: '状态在线、灵感充沛，今天做什么都会很顺手！', todo: '宜：动手整理桌面 · 记录一个突然冒出来的好点子' },
-    ],
-    good: [
-      { seal: '微光小吉签', text: '平稳就是福气，今天适合按自己的节奏慢慢来。', todo: '宜：泡一杯热茶或咖啡 · 不赶时间地吃顿好饭' },
-      { seal: '林间清风签', text: '小小的闪光也值得开心，生活本就是由温柔碎片拼成的。', todo: '宜：伸个懒腰深呼吸 · 抬头看看今天的云' },
-      { seal: '花径怡然签', text: '今天适合整理房间或相册，好运会从干净的角落冒出来。', todo: '宜：断舍离一件旧物 · 给桌面换个顺眼的摆设' },
-      { seal: '琥珀温润签', text: '不疾不徐刚刚好，今天没有需要焦虑的事。', todo: '宜：听雨声或白噪音 · 准点下班/收工休息' },
-      { seal: '银羽轻盈签', text: '像旅途中安静的午后茶歇，松弛感会带来意想不到的好心情。', todo: '宜：少看一会儿手机 · 发呆充电五分钟' },
-      { seal: '翠影常安签', text: '步履轻快、心绪澄澈，今天也是稳稳向前的一天。', todo: '宜：吃点清爽的水果 · 给自己一句肯定' },
-    ],
-    calm: [
-      { seal: '蓄力安宁签', text: '今天的运气不在这里，在其他地方，去现实里发现它吧。', todo: '宜：留心生活中的小确幸 · 也许晚饭会有意外惊喜' },
-      { seal: '静夜守望签', text: '卡池正在悄悄为你蓄力，真正的大惊喜留在了更重要的时刻。', todo: '宜：早点洗漱休息 · 把精力留给重要的人和事' },
-      { seal: '篝火微暖签', text: '就算没有满天烟花，篝火旁安静的夜晚也同样珍贵。', todo: '宜：早睡半小时 · 盖好被子做个好梦' },
-      { seal: '霜林潜光签', text: '保底进度又往前迈了一步，所有的等待都在铺垫下一次闪耀。', todo: '宜：喝杯温水润润嗓子 · 明天再来碰碰运气' },
-      { seal: '云端小憩签', text: '把这包平淡留在卡桌，把今天的好运全部带进生活里。', todo: '宜：放下紧绷的神经 · 奖励自己一段完全自由的时间' },
-      { seal: '星轨蓄能签', text: '旅途总有平缓的路段，走过它，前面就是漫天星河。', todo: '宜：听一首治愈的老歌 · 对镜子里的自己笑一下' },
-    ],
-  },
+  /* ---------------- 7. 每天第一包的「今日命运签语」（8 大特色签类 · 共 100 支正向吉签） ---------------- */
+  fortunes: FORTUNE_CATALOG,
 };
 
 /* ---------------- 8. 六阶稀有度与闪膜光学图鉴说明（用于「等级说明」展板） ---------------- */
@@ -172,28 +176,28 @@ export const RARITY_CODEX = [
     cnName: '皇家鎏金超稀有卡',
     enName: 'ULTRA RARE',
     color: '#ffbe2e',
-    rateDesc: '命中槽约 31.3%（第4槽另有 8%）· 小保底（5包）必出此阶或更高',
+    rateDesc: '命中槽 31.3%（第 2–4 槽另有 1%~8.5% 惊喜掉落）· 小保底（5包）必出此阶或更高',
     craftDesc: '皇家日冕放射金束 + 金翠玫三色薄膜随角异色 + 下方雕刻铭文金属偏光 + 独立金色结果台光环。',
     dustDesc: '重复转化：+30 星尘',
   },
   {
     rarity: 'holo',
-    tierCode: 'TIER III · 全息虹彩',
-    cnName: '全息棱镜闪卡',
+    tierCode: 'TIER III · 紫罗兰全息虹彩',
+    cnName: '全息虹彩紫闪卡',
     enName: 'HOLO RARE',
-    color: '#3ad8ff',
-    rateDesc: '命中槽基础保底（约 54%）· 前4槽亦有概率惊喜升阶',
-    craftDesc: '112° 衍射光栅彩虹折射 + 随倾角游走的青紫彩带 + 铭牌银青随角异色文字 + 双尺度星尘细闪。',
+    color: '#b07cff',
+    rateDesc: '命中槽基础保底（54%）· 第 1–4 槽亦有 3%~26% 惊喜出货',
+    craftDesc: '112° 衍射光栅紫罗兰虹彩折射 + 随倾角游走的星紫彩带 + 紫晶金属精雕边 + 双尺度星尘细闪。',
     dustDesc: '重复转化：+12 星尘',
   },
   {
     rarity: 'rare',
-    tierCode: 'TIER II · 星轨稀有',
-    cnName: '星轨微光稀有卡',
+    tierCode: 'TIER II · 冰蓝星轨稀有',
+    cnName: '星轨冰蓝稀有卡',
     enName: 'RARE',
-    color: '#9b8cff',
-    rateDesc: '第4槽基础保底（约 68%）· 前3槽约 23%~26%',
-    craftDesc: '紫蓝双色薄膜偏振异色（Color Flop）+ 丝绸斜向扫光 + 铭牌微光金属字。',
+    color: '#3ad8ff',
+    rateDesc: '第 4 槽基础保底（64%）· 前 3 槽约 23%~28%',
+    craftDesc: '冰晶天蓝双色薄膜偏振异色（Color Flop）+ 丝绸斜向扫光 + 冰蓝金属微光边框。',
     dustDesc: '重复转化：+5 星尘',
   },
   {
@@ -275,7 +279,7 @@ export const ACHIEVEMENTS = [
 
   // ---- 签到与长情陪伴 (9) ----
   { id: 'login-days-7', visible: true, group: '签到', tier: 'bronze', title: '七日星约', desc: '累计登录 7 天', stat: 'loginDays', goal: 7, reward: { tickets: 1 } },
-  { id: 'login-days-30', visible: true, group: '签到', tier: 'silver', title: '满月守望', desc: '累计登录 30 天', stat: 'loginDays', goal: 30, reward: { tickets: 3 } },
+  { id: 'login-days-30', visible: true, group: '签到', tier: 'silver', title: '满月守望', desc: '累计登录 30 天', stat: 'loginDays', goal: 30, reward: { buff: 'boxExpand', amount: 1 } },
   { id: 'login-days-60', group: '签到', tier: 'gold', title: '两季同行', desc: '累计登录 60 天', stat: 'loginDays', goal: 60, reward: { buff: 'selector', amount: 1 } },
   { id: 'login-days-100', group: '签到', tier: 'aurora', title: '百日典藏家', desc: '累计登录 100 天', stat: 'loginDays', goal: 100, reward: { buff: 'god', amount: 1 } },
   { id: 'login-3', group: '签到', tier: 'bronze', title: '初来乍到', desc: '连续签到 3 天', stat: 'maxLoginStreak', goal: 3, reward: { tickets: 1 } },
@@ -324,7 +328,7 @@ export const ACHIEVEMENTS = [
   { id: 'unique-65', group: '收藏', tier: 'aurora', title: '全馆大满贯', desc: '全馆累计收录 65 张不同卡牌', stat: 'totalUniqueCards', goal: 65, reward: { buff: 'god', amount: 2 } },
   { id: 'multi-ip-2', group: '探索', tier: 'bronze', title: '跨界旅人', desc: '在至少 2 个不同卡包系列中收录卡牌', stat: 'packsExplored', goal: 2, reward: { tickets: 1 } },
   { id: 'multi-ip-4', group: '探索', tier: 'silver', title: '全馆巡礼', desc: '在全部 4 个卡包系列中均有收录卡牌', stat: 'packsExplored', goal: 4, reward: { tickets: 2 } },
-  { id: 'complete-1', group: '收藏', tier: 'aurora', title: '集齐一套', desc: '任意一个卡包系列收集率达到 100%', stat: 'completedSets', goal: 1, reward: { buff: 'god', amount: 1 } },
+  { id: 'complete-1', group: '收藏', tier: 'aurora', title: '集齐一套', desc: '任意一个卡包系列收集率达到 100%', stat: 'completedSets', goal: 1, reward: { buff: 'boxExpand', amount: 1 } },
 
   // ---- 星尘工坊、保底、心愿与道具 (7) ----
   { id: 'dust-100', visible: true, group: '工坊', tier: 'bronze', title: '星尘炼金', desc: '累计凝结获得 100 点星尘', stat: 'stardustEarned', goal: 100, reward: { buff: 'luck', amount: 1 } },
@@ -357,6 +361,8 @@ export const ACHIEVEMENTS = [
   { id: 'fest-winter', group: '节日', tier: 'gold', title: '霜夜礼赞', desc: '在万圣夜、冬至或圣诞佳节期间拆开一包补充包', stat: 'festWinter', goal: 1, reward: { buff: 'regret', amount: 1 } },
   { id: 'fest-all-3', group: '节日', tier: 'aurora', title: '四季巡礼', desc: '在 3 个不同的节日中都留下过拆包足迹', stat: 'distinctFestivals', goal: 3, reward: { buff: 'god', amount: 1 } },
   { id: 'oracle-3', group: '奇遇', tier: 'bronze', title: '星盘问卜', desc: '使用星尘占卜探寻过 3 条隐藏成就线索', stat: 'oracleUsed', goal: 3, reward: { stardust: 25 } },
+  { id: 'box-shopkeeper', group: '奇遇', tier: 'silver', title: '卡店玄学大师', desc: '在卡包盒反复挑包摇包验包，触发老板催促彩蛋', stat: 'shopkeeperNags', goal: 1, reward: { stardust: 35 } },
+  { id: 'box-expand-1', group: '收藏', tier: 'gold', title: '藏盒掌柜', desc: '首次使用典藏扩盒令为任意 IP 卡包盒扩容槽位', stat: 'boxExpansions', goal: 1, reward: { tickets: 2 } },
 ];
 
 /** 道具显示元数据（搭配 src/ui/icons.js 矢量图标渲染） */
@@ -365,6 +371,7 @@ export const BUFF_META = {
   regret: { iconKey: 'regret', name: '后悔卡', short: '后悔' },
   selector: { iconKey: 'selector', name: '自选契约', short: '自选' },
   god: { iconKey: 'god', name: '欧皇包', short: '欧皇' },
+  boxExpand: { iconKey: 'boxExpand', name: '典藏扩盒令', short: '扩盒' },
 };
 
 /** 隐藏成就的诗意神秘线索（用于星尘占卜提示玩法，不直接剧透标题与精准数值） */
@@ -400,6 +407,8 @@ const HIDDEN_HINT_BY_ID = {
   'multi-ip-2': '切换不同系列的卡包，在多个世界线里留下你的收藏足迹。',
   'multi-ip-4': '踏遍展台收录的每一个卡包系列，成为真正的全馆巡礼者。',
   'complete-1': '将某一个系列的每一张图鉴尽数点亮，达成完美典藏。',
+  'box-shopkeeper': '解锁卡包盒后别急着撕开，试着在盒里反复换包、摇包验包，老板也许会坐不住。',
+  'box-expand-1': '获得稀世「典藏扩盒令」后，挑选你最偏爱的 IP 卡盒进行首次扩容。',
 };
 
 const HIDDEN_HINT_BY_GROUP = {

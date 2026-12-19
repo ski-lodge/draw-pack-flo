@@ -16,6 +16,7 @@ import {
   COMPANION_LINES,
   GAME_CONFIG,
 } from '../config/game-config.js';
+import { selectFortuneForPackRoll } from '../config/fortunes.js';
 import { getAllPacks, getPackById } from '../packs-registry.js';
 import { pickOne } from '../physics.js';
 import { currentLocalHour, daysBetween, detectFestivalToday, todayKey } from './date-utils.js';
@@ -320,30 +321,68 @@ export function settleDailyAndNfc(profile, { isNfc = false } = {}) {
   return events;
 }
 
-/** 生成拆包前快照（供「后悔卡」无损回退整包、星尘、心愿与保底） */
-export function createPrePullSnapshot(profile, packId, ticketCost = 1) {
+/**
+ * 生成拆包前完整原子快照（供「后悔卡」无损回退整包库存、幸运 Buff、星尘、心愿、保底、当日签语与成就）
+ * 规则：欧皇全闪包与开发免费包不允许使用后悔卡（防止误毁全高罕包或刷取奇迹掉落）
+ */
+export function createPrePullSnapshot(
+  profile,
+  packId,
+  { ticketCost = 1, consumedLuck = false, isGodPack = false, freeReroll = false } = {}
+) {
   const st = getPackState(profile, packId);
   return {
     packId,
     ticketCost,
+    consumedLuck: Boolean(consumedLuck),
+    isGodPack: Boolean(isGodPack),
+    freeReroll: Boolean(freeReroll),
+    ticketsBefore: profile.tickets || 0,
     stardustBefore: profile.stardust || 0,
+    buffsJson: JSON.stringify(profile.buffs || {}),
     wishesJson: JSON.stringify(profile.wishes || {}),
     packStateJson: JSON.stringify(st),
-    statsJson: JSON.stringify(profile.stats),
+    statsJson: JSON.stringify(profile.stats || {}),
+    dailyJson: JSON.stringify(profile.daily || {}),
+    fortuneHistoryJson: JSON.stringify(profile.fortuneHistory || []),
+    festivalKeysJson: JSON.stringify(profile.festivalKeys || []),
+    achievementsJson: JSON.stringify(profile.achievements || {}),
   };
 }
 
 export function consumeRegretAndRollback(profile, snapshot) {
-  if (!snapshot || (profile.buffs.regret || 0) <= 0) return false;
-  profile.buffs.regret -= 1;
-  profile.tickets = (profile.tickets || 0) + (snapshot.ticketCost ?? 1);
+  if (!snapshot) return { ok: false, reason: '当前没有可回退的抽卡记录' };
+  if (snapshot.isGodPack) {
+    return { ok: false, reason: '欧皇全闪包已保底五张全高罕，不可使用后悔卡回退' };
+  }
+  if (snapshot.freeReroll) {
+    return { ok: false, reason: '当前为免费试抽包，无需消耗后悔卡' };
+  }
+  const prevBuffs = JSON.parse(snapshot.buffsJson || '{}');
+  if ((prevBuffs.regret || 0) <= 0 || (profile.buffs?.regret || 0) <= 0) {
+    return { ok: false, reason: '当前没有可用的「时光后悔卡」' };
+  }
+
+  // 完整原子回滚至拆包前状态，并仅扣除 1 张后悔卡（若本包消耗了幸运加持，也同步无损返还）
+  profile.tickets = snapshot.ticketsBefore ?? (profile.tickets + (snapshot.ticketCost ?? 1));
   profile.stardust = snapshot.stardustBefore ?? profile.stardust;
+  profile.buffs = { ...prevBuffs, regret: Math.max(0, (prevBuffs.regret || 1) - 1) };
   profile.wishes = JSON.parse(snapshot.wishesJson || '{}');
   profile.packs[snapshot.packId] = JSON.parse(snapshot.packStateJson);
-  profile.stats = JSON.parse(snapshot.statsJson);
+  profile.stats = JSON.parse(snapshot.statsJson || '{}');
+  profile.daily = JSON.parse(snapshot.dailyJson || '{}');
+  profile.fortuneHistory = JSON.parse(snapshot.fortuneHistoryJson || '[]');
+  profile.festivalKeys = JSON.parse(snapshot.festivalKeysJson || '[]');
+  profile.achievements = JSON.parse(snapshot.achievementsJson || '{}');
+
   profile.stats.regretUsed = (profile.stats.regretUsed || 0) + 1;
   profile.updatedAt = Date.now();
-  return true;
+  const unlockedAchievements = evaluateAchievements(profile);
+  return {
+    ok: true,
+    restoredLuck: Boolean(snapshot.consumedLuck),
+    unlockedAchievements,
+  };
 }
 
 /** 撕开卡包瞬间结算：扣减库存、推进大小保底、记录奇遇时段、生成当日鎏金签票并归档至手札 */
@@ -403,8 +442,15 @@ export function settlePackBurst(
   packState.pity.soft = hitSoftTier ? 0 : (packState.pity.soft || 0) + 1;
   packState.pity.hard = hitHardTier ? 0 : (packState.pity.hard || 0) + 1;
 
+  let godBonusBoxExpand = false;
   if (packRoll.isGodPack) {
     profile.stats.godPacks = (profile.stats.godPacks || 0) + 1;
+    const dropRate = GAME_CONFIG.packBox?.godPackDropChance ?? 0.008;
+    if (Math.random() < dropRate) {
+      profile.buffs.boxExpand = (profile.buffs.boxExpand || 0) + 1;
+      recordDailyBuffObtained(profile, 'boxExpand', 1, '欧皇全闪包天降奇迹');
+      godBonusBoxExpand = true;
+    }
   }
 
   let highCountInPack = 0;
@@ -440,21 +486,16 @@ export function settlePackBurst(
 
   let firstPullFortune = null;
   if (profile.daily.lastFortuneDate !== today) {
-    const tier =
-      packRoll.maxRank >= 6 || packRoll.isGodPack
-        ? 'legend'
-        : packRoll.maxRank >= 4
-          ? 'great'
-          : packRoll.maxRank === 3
-            ? 'good'
-            : 'calm';
-    const picked = pickOne(GAME_CONFIG.fortunes[tier]);
+    const wishId = profile.wishes?.[packDef.id] || null;
+    const wishTriggered = Boolean(wishId && packRoll.entries?.some((e) => e?.def?.id === wishId));
+    const picked = selectFortuneForPackRoll(packRoll, {
+      wishTriggered,
+      isFestival: Boolean(fest),
+      hadLuckBuff: Boolean(consumeLuck),
+    });
     firstPullFortune = {
       date: today,
-      tier,
-      seal: picked.seal,
-      text: picked.text,
-      todo: picked.todo,
+      ...picked,
     };
     profile.daily.lastFortuneDate = today;
     profile.daily.lastFortune = firstPullFortune;
@@ -462,12 +503,50 @@ export function settlePackBurst(
     profile.fortuneHistory = [
       firstPullFortune,
       ...(profile.fortuneHistory || []).filter((h) => h.date !== today),
-    ].slice(0, 16);
+    ].slice(0, 366);
   }
 
   profile.updatedAt = Date.now();
   const unlockedAchievements = evaluateAchievements(profile);
-  return { firstPullFortune, unlockedAchievements };
+  return { firstPullFortune, unlockedAchievements, godBonusBoxExpand };
+}
+
+/** 典藏卡包盒：是否已达到累计签到解锁条件（或已显式解锁） */
+export function isPackBoxUnlocked(profile) {
+  const reqDays = GAME_CONFIG.packBox?.unlockLoginDays ?? 3;
+  return Boolean(profile?.packBoxUnlocked) || (Number(profile?.stats?.loginDays) || 0) >= reqDays;
+}
+
+/** 获取指定 IP 卡包盒当前可选卡包槽位数（各 IP 独立，初始 2，上限 5） */
+export function getIpBoxSlots(profile, ipId) {
+  const initSlots = GAME_CONFIG.packBox?.initialSlots ?? 2;
+  const maxSlots = GAME_CONFIG.packBox?.maxSlots ?? 5;
+  if (!ipId) return initSlots;
+  const raw = Number(profile?.packBoxes?.[ipId]?.slots);
+  if (!Number.isFinite(raw)) return initSlots;
+  return Math.max(initSlots, Math.min(maxSlots, Math.floor(raw)));
+}
+
+/** 使用 1 枚「典藏扩盒令」为指定 IP 卡盒永久增加 1 个可选卡包槽位（上限 5 包） */
+export function expandIpPackBox(profile, ipId) {
+  if (!ipId) return { ok: false, reason: '请先选择需要扩容的 IP 卡盒' };
+  const maxSlots = GAME_CONFIG.packBox?.maxSlots ?? 5;
+  if ((profile.buffs?.boxExpand || 0) <= 0) {
+    return { ok: false, reason: '当前没有可用的「典藏扩盒令」' };
+  }
+  const curSlots = getIpBoxSlots(profile, ipId);
+  if (curSlots >= maxSlots) {
+    return { ok: false, reason: `该 IP 卡包盒已达到最大容量（${maxSlots} / ${maxSlots} 包）` };
+  }
+  if (!profile.packBoxes || typeof profile.packBoxes !== 'object') {
+    profile.packBoxes = {};
+  }
+  profile.buffs.boxExpand -= 1;
+  profile.packBoxes[ipId] = { slots: curSlots + 1 };
+  profile.stats.boxExpansions = (profile.stats.boxExpansions || 0) + 1;
+  profile.updatedAt = Date.now();
+  const unlockedAchievements = evaluateAchievements(profile);
+  return { ok: true, ipId, slots: curSlots + 1, maxSlots, unlockedAchievements };
 }
 
 /** 翻开单张卡：新卡点亮图鉴 / 心愿达成结算 / 重复卡自动凝结星尘 */

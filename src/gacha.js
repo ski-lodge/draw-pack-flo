@@ -99,12 +99,24 @@ export function generatePackRoll(
     ];
     defs = rarities.map(pickFromRarity);
   } else {
+    // 严格核对并对齐 RARITY_CODEX 与各槽位递进体验：
+    // - 前 3 槽：以常驻/稀有为主并逐槽提升全息与极低概率金卡惊喜，幸运加持按阶梯温和提权
+    // - 第 4 槽：保底 Tier II 稀有起步，并有高比例全息、8.5% 金卡与 1.5% 秘藏惊喜
+    // - 第 5 槽（命中槽）：严格对齐图鉴公示（HOLO 54% / ULTRA 31.3% / SECRET 11.5% / LIVE 3.2%）；
+    //   开启幸运加持时，高罕（ULTRA+）相对权重提升约 2.8 倍（同时避免小保底/大保底被误跳过）
     const boost = luckBoost ? 2.8 : 1;
-    const slot1 = pickFromRarity(rollRarityByWeights([['common', 76], ['rare', 24 * boost]], buckets));
-    const slot2 = pickFromRarity(rollRarityByWeights([['common', 72], ['rare', 23], ['holo', 5 * boost]], buckets));
-    const slot3 = pickFromRarity(rollRarityByWeights([['common', 66], ['rare', 26], ['holo', 8 * boost]], buckets));
+    const midBoost = luckBoost ? 1.65 : 1;
+    const slot1 = pickFromRarity(
+      rollRarityByWeights([['common', 74], ['rare', 23 * midBoost], ['holo', 3 * boost]], buckets)
+    );
+    const slot2 = pickFromRarity(
+      rollRarityByWeights([['common', 68], ['rare', 25 * midBoost], ['holo', 6 * boost], ['ultra', 1 * boost]], buckets)
+    );
+    const slot3 = pickFromRarity(
+      rollRarityByWeights([['common', 60], ['rare', 28 * midBoost], ['holo', 10 * boost], ['ultra', 2 * boost]], buckets)
+    );
     const slot4 = pickFromRarity(
-      rollRarityByWeights([['rare', 68], ['holo', 24 * boost], ['ultra', 8 * boost]], buckets)
+      rollRarityByWeights([['rare', 64], ['holo', 26 * midBoost], ['ultra', 8.5 * boost], ['secret', 1.5 * boost]], buckets)
     );
 
     let hitRarity;
@@ -113,19 +125,19 @@ export function generatePackRoll(
     } else if (hitSoftPity) {
       hitRarity = rollRarityByWeights(
         [
-          ['ultra', 64],
-          ['secret', 26 * boost],
-          ['live', 10 * boost],
+          ['ultra', 68],
+          ['secret', 24 * midBoost],
+          ['live', 8 * boost],
         ],
         buckets
       );
     } else {
       hitRarity = rollRarityByWeights(
         [
-          ['holo', luckBoost ? 28 : 54],
-          ['ultra', 30 * boost],
-          ['secret', 11 * boost],
-          ['live', 5 * boost],
+          ['holo', 54],
+          ['ultra', 31.3 * boost],
+          ['secret', 11.5 * boost],
+          ['live', 3.2 * boost],
         ],
         buckets
       );

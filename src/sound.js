@@ -3,6 +3,8 @@
  * 含铝箔揉捏、随手速变化的撕裂声、摇包验包声、悬念感应音与五阶稀有度翻牌和弦爆发
  */
 
+import { createShakeSfxBank } from './audio/shake-sfx.js';
+
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 
 function pentatonicFreq(step) {
@@ -12,14 +14,32 @@ function pentatonicFreq(step) {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
-export function createSoundController() {
+const SFX_MAX_GAIN = 0.92;
+
+export function createSoundController({
+  initialMuted = null,
+  initialVolume = 0.85,
+  onDuckBgm = null,
+  onMuteChange = null,
+  onVolumeChange = null,
+} = {}) {
   let ctx = null;
   let api = null;
   let muted = false;
+  let volume = clamp(Number.isFinite(Number(initialVolume)) ? Number(initialVolume) : 0.85, 0, 1);
+  const shakeBank = createShakeSfxBank();
 
-  try {
-    muted = localStorage.getItem('prism-frieren-muted') === '1';
-  } catch {}
+  if (typeof initialMuted === 'boolean') {
+    muted = initialMuted;
+  } else {
+    try {
+      muted = localStorage.getItem('prism-frieren-muted') === '1';
+    } catch {}
+  }
+
+  function effectiveGain() {
+    return muted || volume <= 0.001 ? 0 : SFX_MAX_GAIN * volume;
+  }
 
   function initAudio() {
     if (api) {
@@ -45,7 +65,7 @@ export function createSoundController() {
       const reverb = ctx.createConvolver();
       const wet = ctx.createGain();
       wet.gain.value = 0.3;
-      master.gain.value = muted ? 0 : 0.78;
+      master.gain.value = effectiveGain();
 
       master.connect(compressor).connect(ctx.destination);
       reverb.connect(wet).connect(master);
@@ -206,10 +226,15 @@ export function createSoundController() {
       ripSource.start();
 
       let currentRip = 0;
+      let lastDingAt = 0;
+      shakeBank.preload(ctx);
 
       api = {
-        setMuted(flag) {
-          master.gain.setTargetAtTime(flag ? 0 : 0.78, now(), 0.015);
+        syncGain() {
+          master.gain.setTargetAtTime(effectiveGain(), now(), 0.015);
+        },
+        setMuted() {
+          master.gain.setTargetAtTime(effectiveGain(), now(), 0.015);
         },
         setRip(intensity) {
           const v = clamp(intensity, 0, 1);
@@ -222,18 +247,42 @@ export function createSoundController() {
           ripSource.playbackRate.setTargetAtTime(0.72 + 0.82 * v, t, 0.02);
         },
         grab() {
-          playFilteredNoise({ buffer: foilCrackle, freqStart: 3100, freqEnd: 2100, q: 0.7, gain: 0.28, attack: 0.003, dur: 0.09 });
-        },
-        shake(maxRank = 2) {
-          const t = now();
-          playFilteredNoise({ at: t, buffer: foilCrackle, freqStart: 2400, freqEnd: 3600, q: 0.8, gain: 0.22, attack: 0.005, dur: 0.11, panStart: -0.35, panEnd: 0.35 });
-          playFilteredNoise({ at: t + 0.08, buffer: foilCrackle, freqStart: 3200, freqEnd: 2000, q: 0.8, gain: 0.18, attack: 0.005, dur: 0.1, panStart: 0.35, panEnd: -0.2 });
-          if (maxRank >= 6) {
-            playBell(pentatonicFreq(12), { at: t + 0.05, gain: 0.048, dur: 0.55, send: 0.88, pan: -0.25 });
-            playBell(pentatonicFreq(15), { at: t + 0.11, gain: 0.052, dur: 0.62, send: 0.9, pan: 0.25 });
-          } else if (maxRank >= 4) {
-            playBell(pentatonicFreq(maxRank === 5 ? 12 : 9), { at: t + 0.06, gain: 0.045, dur: 0.45, send: 0.8 });
+          if (!shakeBank.playGrab(ctx, route)) {
+            playFilteredNoise({ buffer: foilCrackle, freqStart: 3100, freqEnd: 2100, q: 0.7, gain: 0.28, attack: 0.003, dur: 0.09 });
           }
+        },
+        shake(cardRarities = [], isGodPack = false, intensity = 1) {
+          const t = now();
+          const rarities = Array.isArray(cardRarities)
+            ? cardRarities
+            : [cardRarities >= 6 ? 'live' : cardRarities >= 5 ? 'secret' : cardRarities >= 4 ? 'ultra' : cardRarities >= 3 ? 'holo' : cardRarities >= 2 ? 'rare' : 'common'];
+          const res = shakeBank.playShake(ctx, route, {
+            cardRarities: rarities,
+            intensity: isGodPack ? Math.max(1.12, intensity) : intensity,
+            playBell,
+          });
+          if (!res?.playedFoil) {
+            playFilteredNoise({ at: t, buffer: foilCrackle, freqStart: 2400, freqEnd: 3500, q: 0.8, gain: 0.16, attack: 0.005, dur: 0.1, panStart: -0.35, panEnd: 0.35 });
+          }
+          return res;
+        },
+        peekTestRarity(rarity = 'rare') {
+          return shakeBank.playSingleRarityTest(ctx, route, rarity, playBell);
+        },
+        godPackArmed() {
+          const t = now();
+          onDuckBgm?.(true, 1.8);
+          playFilteredNoise({ at: t, freqStart: 800, freqEnd: 4600, q: 0.9, gain: 0.085, attack: 0.14, dur: 0.65, send: 0.8 });
+          // 天籁鎏金竖琴滑音 + 温暖圣光和弦
+          [2, 4, 5, 7, 9, 10, 12, 14].forEach((st, idx) => {
+            playBell(pentatonicFreq(st), {
+              at: t + 0.02 + idx * 0.042,
+              gain: 0.052,
+              dur: 0.82,
+              send: 0.94,
+              pan: clamp(-0.6 + idx * 0.17, -0.8, 0.8),
+            });
+          });
         },
         ouch() {
           playToneContour(1220, [[0, 0.84], [0.05, 1.26], [0.13, 1.02]], { gain: 0.05, vibrato: 0.04 });
@@ -251,17 +300,67 @@ export function createSoundController() {
           playFilteredNoise({ at: t, freqStart: 4800, freqEnd: 1750, q: 0.9, gain: 0.15, attack: 0.002, dur: 0.1 });
           playToneContour(310, [[0, 0.8], [0.05, 3.3]], { at: t, gain: 0.28, send: 0.15 });
           playFilteredNoise({ at: t + 0.01, freqStart: 520, freqEnd: 3300, q: 0.8, gain: 0.09, attack: 0.2, dur: 0.68, send: 0.6 });
-          const bellCount = isGodPack ? 9 : 4;
-          for (let i = 0; i < bellCount; i++) {
-            const step = (isGodPack ? 9 : 7) + Math.floor(Math.random() * 6);
-            playBell(pentatonicFreq(step), {
-              at: t + 0.08 + i * 0.055,
-              gain: 0.032,
-              dur: 0.42,
-              send: 0.85,
-              pan: Math.random() * 1.4 - 0.7,
+
+          if (isGodPack) {
+            // 欧皇全闪包专属爆包号角：柔和压低 BGM + 深沉次低音冲击 + 圣光铜管和弦铺底 + 12 音立体声竖琴瀑布
+            onDuckBgm?.(true, 2.7);
+            playToneContour(120, [[0, 1.0], [0.32, 0.44]], { at: t, gain: 0.22, attack: 0.006, send: 0.35, wave: 'sine' });
+
+            const chordHz = [261.63, 392.0, 493.88, 587.33, 659.25]; // Cmaj9 鎏金凯旋和弦
+            const lp = ctx.createBiquadFilter();
+            lp.type = 'lowpass';
+            lp.frequency.setValueAtTime(520, t + 0.04);
+            lp.frequency.exponentialRampToValueAtTime(3400, t + 0.55);
+            lp.frequency.exponentialRampToValueAtTime(1100, t + 1.85);
+            const cg = ctx.createGain();
+            cg.gain.setValueAtTime(0.0001, t + 0.04);
+            cg.gain.linearRampToValueAtTime(0.068, t + 0.24);
+            cg.gain.exponentialRampToValueAtTime(0.0001, t + 1.95);
+            lp.connect(cg);
+            route(cg, 0.78);
+            for (const f of chordHz) {
+              const o1 = ctx.createOscillator();
+              o1.type = 'sawtooth';
+              o1.frequency.setValueAtTime(f, t + 0.04);
+              o1.connect(lp);
+              o1.start(t + 0.04);
+              o1.stop(t + 2.02);
+            }
+
+            const steps = [5, 6, 7, 8, 9, 10, 11, 12, 10, 12, 13, 14];
+            steps.forEach((step, i) => {
+              playBell(pentatonicFreq(step), {
+                at: t + 0.06 + i * 0.052,
+                gain: 0.048,
+                dur: 0.78,
+                send: 0.94,
+                pan: clamp(-0.72 + (i / (steps.length - 1)) * 1.44, -0.85, 0.85),
+              });
             });
+          } else {
+            for (let i = 0; i < 4; i++) {
+              const step = 7 + Math.floor(Math.random() * 6);
+              playBell(pentatonicFreq(step), {
+                at: t + 0.08 + i * 0.055,
+                gain: 0.032,
+                dur: 0.42,
+                send: 0.85,
+                pan: Math.random() * 1.4 - 0.7,
+              });
+            }
           }
+        },
+        godSpreadSting() {
+          const t = now();
+          [7, 9, 10, 12, 14].forEach((st, idx) => {
+            playBell(pentatonicFreq(st), {
+              at: t + idx * 0.048,
+              gain: 0.052,
+              dur: 0.9,
+              send: 0.95,
+              pan: -0.45 + idx * 0.22,
+            });
+          });
         },
         swirl(duration) {
           playFilteredNoise({ freqStart: 720, freqEnd: 1850, q: 0.9, gain: 0.11, attack: duration * 0.38, dur: duration, send: 0.4, panStart: -0.65, panEnd: 0.55 });
@@ -319,12 +418,78 @@ export function createSoundController() {
           const pan = (slotIndex - 2) * 0.18;
           playFilteredNoise({ filterType: 'lowpass', freqStart: 760, freqEnd: 480, q: 0.32, gain: 0.04, smoothBell: true, dur: 0.2, panStart: pan, panEnd: pan });
         },
+        badgeDing(rarity = 'common', slotIndex = 2) {
+          let t = now();
+          if (t < lastDingAt + 0.055) {
+            t = Math.min(now() + 0.18, lastDingAt + 0.055);
+          }
+          lastDingAt = t;
+          const pan = clamp((slotIndex - 2) * 0.18, -0.8, 0.8);
+
+          const baseStepMap = { common: 7, rare: 8, holo: 9, ultra: 10, secret: 10, live: 10 };
+          const baseStep = baseStepMap[rarity] ?? 7;
+          const baseFreq = pentatonicFreq(baseStep);
+
+          // 清脆高音金属“叮”起音瞬态 + 水晶钟铃泛音尾韵
+          playToneContour(baseFreq * 2, [[0, 1.0], [0.055, 1.005]], {
+            at: t,
+            gain: rarity === 'common' ? 0.02 : 0.028,
+            attack: 0.001,
+            send: 0.52,
+            pan,
+            wave: 'sine',
+          });
+
+          if (rarity === 'common') {
+            playBell(baseFreq, { at: t, gain: 0.054, dur: 0.44, send: 0.65, pan });
+            playBell(pentatonicFreq(10), { at: t + 0.024, gain: 0.015, dur: 0.28, send: 0.72, pan });
+          } else if (rarity === 'rare') {
+            playBell(baseFreq, { at: t, gain: 0.062, dur: 0.50, send: 0.74, pan });
+            playBell(pentatonicFreq(11), { at: t + 0.028, gain: 0.024, dur: 0.36, send: 0.80, pan });
+          } else if (rarity === 'holo') {
+            playBell(baseFreq, { at: t, gain: 0.068, dur: 0.56, send: 0.80, pan });
+            playBell(pentatonicFreq(12), { at: t + 0.028, gain: 0.030, dur: 0.44, send: 0.86, pan });
+          } else if (rarity === 'ultra') {
+            playBell(baseFreq, { at: t, gain: 0.075, dur: 0.66, send: 0.86, pan });
+            playBell(pentatonicFreq(12), { at: t + 0.03, gain: 0.036, dur: 0.52, send: 0.90, pan });
+          } else if (rarity === 'secret') {
+            playBell(baseFreq, { at: t, gain: 0.078, dur: 0.78, send: 0.92, pan });
+            playBell(pentatonicFreq(12), { at: t + 0.03, gain: 0.034, dur: 0.60, send: 0.92, pan: clamp(pan + 0.1, -1, 1) });
+            playBell(pentatonicFreq(13), { at: t + 0.064, gain: 0.026, dur: 0.56, send: 0.95, pan: clamp(pan - 0.1, -1, 1) });
+          } else {
+            playBell(baseFreq, { at: t, gain: 0.084, dur: 0.88, send: 0.95, pan });
+            playBell(pentatonicFreq(12), { at: t + 0.028, gain: 0.038, dur: 0.68, send: 0.95, pan: clamp(pan + 0.12, -1, 1) });
+            playBell(pentatonicFreq(14), { at: t + 0.062, gain: 0.030, dur: 0.64, send: 0.96, pan: clamp(pan - 0.12, -1, 1) });
+          }
+        },
         packArrive() {
           const t = now();
           playFilteredNoise({ at: t, freqStart: 900, freqEnd: 2550, gain: 0.06, attack: 0.28, dur: 0.72, send: 0.4, panStart: 0.7, panEnd: 0 });
           playFilteredNoise({ at: t + 0.7, buffer: foilCrackle, freqStart: 3000, freqEnd: 2150, q: 0.7, gain: 0.15, attack: 0.003, dur: 0.09 });
           playToneContour(pentatonicFreq(3), [[0, 0.9], [0.05, 1.03]], { at: t + 0.76, gain: 0.048 });
           playToneContour(pentatonicFreq(5), [[0, 0.9], [0.06, 1.03]], { at: t + 0.85, gain: 0.048 });
+        },
+        cardSwipe(panEnd = 0.55) {
+          const t = now();
+          playFilteredNoise({
+            at: t,
+            freqStart: 1350,
+            freqEnd: 3200,
+            q: 0.78,
+            gain: 0.095,
+            attack: 0.01,
+            dur: 0.16,
+            send: 0.32,
+            panStart: 0,
+            panEnd: clamp(panEnd, -0.85, 0.85),
+          });
+          playToneContour(680, [[0, 0.92], [0.09, 1.32]], {
+            at: t + 0.015,
+            gain: 0.032,
+            send: 0.38,
+            pan: clamp(panEnd * 0.6, -0.7, 0.7),
+            wave: 'sine',
+          });
         },
         click() {
           playToneContour(880, [[0, 0.9], [0.045, 1.14]], { gain: 0.04, send: 0 });
@@ -347,20 +512,38 @@ export function createSoundController() {
     get isMuted() {
       return muted;
     },
-    toggleMute() {
+    get volume() {
+      return volume;
+    },
+    setMuted(flag) {
       initAudio();
-      muted = !muted;
-      api?.setMuted(muted);
-      if (!muted) api?.click();
+      muted = Boolean(flag);
+      api?.syncGain();
+      onMuteChange?.(muted);
       try {
         localStorage.setItem('prism-frieren-muted', muted ? '1' : '0');
       } catch {}
       return muted;
     },
+    setVolume(nextVol) {
+      initAudio();
+      volume = clamp(Number.isFinite(Number(nextVol)) ? Number(nextVol) : volume, 0, 1);
+      api?.syncGain();
+      onVolumeChange?.(volume);
+      return volume;
+    },
+    toggleMute() {
+      const next = !muted;
+      this.setMuted(next);
+      if (!next && volume > 0.01) api?.click();
+      return next;
+    },
     call(method, ...args) {
       try {
-        api?.[method]?.(...args);
-      } catch {}
+        return api?.[method]?.(...args);
+      } catch {
+        return undefined;
+      }
     },
   };
 }
