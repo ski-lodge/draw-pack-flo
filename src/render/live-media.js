@@ -107,31 +107,97 @@ async function loadGifController(url) {
   };
 }
 
+const activeVideos = new Set(); // 供休眠/自动播放兜底统一管理
+
+// 若浏览器初始阻止静音自动播放，在首次任意点击/按键时唤醒待播视频
+let unlockHookBound = false;
+function bindAutoplayUnlockOnce() {
+  if (unlockHookBound || typeof window === 'undefined') return;
+  unlockHookBound = true;
+  const kick = () => {
+    for (const v of activeVideos) {
+      if (v.paused && v.readyState >= 2 && v.dataset.prismWanted === '1') {
+        v.play().catch(() => {});
+      }
+    }
+  };
+  window.addEventListener('pointerdown', kick, { passive: true });
+  window.addEventListener('keydown', kick, { passive: true });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      for (const v of activeVideos) {
+        if (!v.paused) v.pause();
+      }
+    } else {
+      kick();
+    }
+  });
+}
+
 function loadVideoController(url) {
+  bindAutoplayUnlockOnce();
   return new Promise((resolve, reject) => {
     const video = document.createElement('video');
     video.src = url;
     video.muted = true;
+    video.defaultMuted = true;
     video.loop = true;
     video.playsInline = true;
+    video.setAttribute('playsinline', '');
+    video.setAttribute('webkit-playsinline', '');
     video.autoplay = true;
     video.preload = 'auto';
     video.crossOrigin = 'anonymous';
+    video.dataset.prismWanted = '1';
 
-    const onError = () => reject(new Error(`Failed to load live video: ${url}`));
+    let settled = false;
+    const onError = () => {
+      if (settled) return;
+      settled = true;
+      activeVideos.delete(video);
+      reject(new Error(`Failed to load live video: ${url}`));
+    };
+
     const onReady = () => {
+      if (settled) return;
+      settled = true;
       video.removeEventListener('error', onError);
-      const outW = 360;
-      const outH = 640;
+      video.removeEventListener('loadeddata', onReady);
+      video.removeEventListener('canplay', onReady);
+
+      const isCoarse = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
+      const srcW = video.videoWidth || 540;
+      const srcH = video.videoHeight || 960;
+      const maxW = isCoarse ? 450 : 540;
+      const outW = Math.min(maxW, Math.max(360, srcW));
+      const outH = Math.round(outW / CARD_ASPECT);
+
       const canvas = document.createElement('canvas');
       canvas.width = outW;
       canvas.height = outH;
-      const ctx = canvas.getContext('2d');
+      const ctx = canvas.getContext('2d', { alpha: false });
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       const texture = Texture.from(canvas);
       texture.source.autoGarbageCollect = false;
 
       let lastVideoTime = -1;
       let tickId = 0;
+      let pendingNewFrame = true;
+      let lastAccessMs = performance.now();
+      let idleCheckTimer = null;
+
+      activeVideos.add(video);
+
+      // 优先使用 requestVideoFrameCallback 精确感知解码新帧，避免无效重绘
+      const useRvfc = typeof video.requestVideoFrameCallback === 'function';
+      const scheduleRvfc = () => {
+        if (!useRvfc) return;
+        video.requestVideoFrameCallback(() => {
+          pendingNewFrame = true;
+          if (!video.paused) scheduleRvfc();
+        });
+      };
 
       const drawNow = () => {
         const vw = video.videoWidth || outW;
@@ -150,23 +216,52 @@ function loadVideoController(url) {
         texture.source.update();
       };
 
+      // 空闲超过 1.2s 未被任何可见卡面采样时自动暂停解码，切回正面/展台立刻续播
+      const ensureIdleMonitor = () => {
+        if (idleCheckTimer) return;
+        idleCheckTimer = setInterval(() => {
+          if (performance.now() - lastAccessMs > 1200) {
+            video.dataset.prismWanted = '0';
+            if (!video.paused) video.pause();
+            clearInterval(idleCheckTimer);
+            idleCheckTimer = null;
+          }
+        }, 650);
+      };
+
       drawNow();
-      video.play().catch(() => {});
+      video.play().then(() => {
+        if (useRvfc) scheduleRvfc();
+      }).catch(() => {});
+      ensureIdleMonitor();
 
       resolve({
         kind: 'video',
         url,
         frameCount: 0,
-        durationMs: (video.duration || 2) * 1000,
+        durationMs: (video.duration || 4) * 1000,
         getFrame() {
-          if (video.paused && video.readyState >= 2) {
-            video.play().catch(() => {});
+          lastAccessMs = performance.now();
+          video.dataset.prismWanted = '1';
+          ensureIdleMonitor();
+
+          if (video.paused && video.readyState >= 2 && !document.hidden) {
+            video.play().then(() => {
+              if (useRvfc) scheduleRvfc();
+            }).catch(() => {});
           }
-          if (video.readyState >= 2 && Math.abs(video.currentTime - lastVideoTime) > 0.008) {
-            lastVideoTime = video.currentTime;
-            drawNow();
-            tickId++;
-            return { index: tickId, texture, updated: true };
+
+          if (video.readyState >= 2) {
+            const hasUpdate = useRvfc
+              ? pendingNewFrame
+              : Math.abs(video.currentTime - lastVideoTime) > 0.008;
+            if (hasUpdate) {
+              pendingNewFrame = false;
+              lastVideoTime = video.currentTime;
+              drawNow();
+              tickId++;
+              return { index: tickId, texture, updated: true };
+            }
           }
           return { index: tickId, texture, updated: false };
         },
@@ -174,6 +269,7 @@ function loadVideoController(url) {
     };
 
     video.addEventListener('loadeddata', onReady, { once: true });
+    video.addEventListener('canplay', onReady, { once: true });
     video.addEventListener('error', onError, { once: true });
     video.load();
   });

@@ -22,6 +22,7 @@ import {
 import {
   createBadge3DShader,
   createCardBackShader,
+  createCardBorderFxShader,
   createCardFrontShader,
   createCardMistAuraShader,
   createSolid3DShader,
@@ -78,9 +79,11 @@ export class Card3DView {
 
     this.container = new Container();
 
-    // 1. 每张高等级卡专属 3D 边框体积迷雾与微光粒子云团（未翻开悬念微光 + 翻开后常驻立体迷雾粒子）
+    // 1. 翻牌前悬念：紧致窄幅无丝线圆点粒子光晕（仅在未翻开背面悬念态可见，翻牌后彻底消失）
     this._mistSeed = Math.random() * 100;
-    this.auraGeom = createCardQuad(this.cardW * 1.66, this.cardH * 1.48);
+    this._borderRevealAlpha = 0;
+    this._lastClockSec = 0;
+    this.auraGeom = createCardQuad(this.cardW * 1.20, this.cardH * 1.12);
     this.auraShader = createCardMistAuraShader(this._mistSeed);
     this.auraShader.resources.mistUniforms.uniforms.uRarityRank = this.meta.rank;
     this.auraMesh = new Mesh({ geometry: this.auraGeom, shader: this.auraShader });
@@ -162,6 +165,15 @@ export class Card3DView {
     this.frontMesh.cullable = false;
     this.frontMesh.visible = false;
     this.container.addChild(this.frontMesh);
+
+    // 5.5 翻牌后专属多阶精雕流光边框层（替代翻牌前粒子，紧贴卡面外缘且绝不遮挡原画与悬浮角标）
+    this.borderFxGeom = createCardQuad(this.cardW * 1.20, this.cardH * 1.12);
+    this.borderFxShader = createCardBorderFxShader(this._mistSeed);
+    this.borderFxMesh = new Mesh({ geometry: this.borderFxGeom, shader: this.borderFxShader });
+    this.borderFxMesh.blendMode = 'add';
+    this.borderFxMesh.cullable = false;
+    this.borderFxMesh.visible = false;
+    this.container.addChild(this.borderFxMesh);
 
     // 6. 3D 悬浮角标体系（仅开包状态标 + 纯图标稀有度宝石章 + 纯图标异画工艺章，彻底无分类/等级/工艺文字遮挡）
     this.newBadgeVisible = false;
@@ -349,7 +361,8 @@ export class Card3DView {
 
     const hw = this.cardW * 0.5;
     const hh = this.cardH * 0.5;
-    this._updateRect(this.auraGeom, hw * 1.66, hh * 1.48);
+    this._updateRect(this.auraGeom, hw * 1.20, hh * 1.12);
+    this._updateRect(this.borderFxGeom, hw * 1.20, hh * 1.12);
     this._updateRect(this.shadowGeom, hw * 1.32, hh * 1.24);
     for (const e of this.edges) this._updateRect(e.geom, hw, hh);
     this._updateRect(this.backGeom, hw, hh);
@@ -358,6 +371,7 @@ export class Card3DView {
 
     const shaders = [
       this.auraShader,
+      this.borderFxShader,
       this.shadowShader,
       ...this.edges.map((e) => e.shader),
       this.backShader,
@@ -465,53 +479,72 @@ export class Card3DView {
       }
     }
 
+    const frameDt = this._lastClockSec > 0 ? clamp(clockSec - this._lastClockSec, 0.001, 0.06) : 1 / 60;
+    this._lastClockSec = clockSec;
+
     const hasFoil = Boolean(this.foilVariant);
-    const showPreRevealAura = this.showBorderMist && settled && !revealed && this.meta.rank >= 2 && !frontFacing;
-    const showPostRevealAura = this.showBorderMist && settled && revealed && (this.meta.rank >= 2 || hasFoil);
-    const showAura = showPreRevealAura || showPostRevealAura;
-    this.auraMesh.visible = showAura;
-    if (showAura) {
-      this._writePose(this.auraShader, M, showPostRevealAura ? -7.2 : -6.5);
+    // 阶段 1（翻牌前）：仅在未翻开背面悬念期显示窄幅无丝线圆点粒子；翻牌后立刻消失
+    const showPreRevealDots = this.showBorderMist && settled && !revealed && this.meta.rank >= 2 && !frontFacing;
+    this.auraMesh.visible = showPreRevealDots;
+    if (showPreRevealDots) {
+      this._writePose(this.auraShader, M, -6.2);
       const mu = this.auraShader.resources.mistUniforms.uniforms;
       mu.uTime = clockSec;
-      const effRank = Math.max(this.meta.rank, hasFoil ? 3 : 1);
-      mu.uRarityRank = effRank;
+      mu.uRarityRank = this.meta.rank;
 
       const cA = mu.uColorA;
       const cB = mu.uColorB;
       const cC = mu.uColorC;
-      const hoverBoost = hovered ? 0.22 : 0;
+      const hoverBoost = hovered ? 0.18 : 0;
 
       if (this.def.rarity === 'live') {
-        const w = 0.5 + 0.5 * Math.sin(clockSec * 1.4 + this._mistSeed);
-        cA[0] = 0.02 * (1 - w) + 0.56 * w;
-        cA[1] = 0.96 * (1 - w) + 0.48 * w;
-        cA[2] = 0.84 * (1 - w) + 1.00 * w;
-        cA[3] = Math.min(1.18, 0.96 + hoverBoost);
-        cB[0] = 1.0; cB[1] = 0.36; cB[2] = 0.86; cB[3] = 1.35;
-        cC[0] = 0.88; cC[1] = 1.0; cC[2] = 0.96; cC[3] = 1.0;
+        cA[0] = 0.04; cA[1] = 0.95; cA[2] = 0.84; cA[3] = Math.min(0.95, 0.78 + hoverBoost);
+        cB[0] = 1.00; cB[1] = 0.42; cB[2] = 0.86; cB[3] = 1.25;
+        cC[0] = 0.94; cC[1] = 1.00; cC[2] = 0.98; cC[3] = 1.0;
       } else if (this.def.rarity === 'secret') {
-        cA[0] = 1.00; cA[1] = 0.34; cA[2] = 0.84;
-        cA[3] = Math.min(1.12, 0.88 + hoverBoost);
-        cB[0] = 0.28; cB[1] = 0.90; cB[2] = 1.00; cB[3] = 1.25;
-        cC[0] = 1.00; cC[1] = 0.90; cC[2] = 0.62; cC[3] = 1.0;
+        cA[0] = 0.92; cA[1] = 0.44; cA[2] = 0.98; cA[3] = Math.min(0.92, 0.74 + hoverBoost);
+        cB[0] = 0.28; cB[1] = 0.84; cB[2] = 1.00; cB[3] = 1.18;
+        cC[0] = 1.00; cC[1] = 0.94; cC[2] = 0.80; cC[3] = 1.0;
       } else if (this.def.rarity === 'ultra') {
-        cA[0] = 1.00; cA[1] = 0.78; cA[2] = 0.24;
-        cA[3] = Math.min(1.05, 0.80 + hoverBoost);
-        cB[0] = 1.00; cB[1] = 0.52; cB[2] = 0.16; cB[3] = 1.15;
-        cC[0] = 1.00; cC[1] = 0.96; cC[2] = 0.74; cC[3] = 1.0;
-      } else if (this.def.rarity === 'holo' || (hasFoil && this.meta.rank < 3)) {
-        cA[0] = 0.22; cA[1] = 0.86; cA[2] = 1.00;
-        cA[3] = Math.min(0.95, (this.meta.rank >= 3 ? 0.68 : 0.46) + hoverBoost);
-        cB[0] = 0.58; cB[1] = 0.46; cB[2] = 1.00; cB[3] = 0.95;
-        cC[0] = 0.84; cC[1] = 0.98; cC[2] = 1.00; cC[3] = 1.0;
+        cA[0] = 1.00; cA[1] = 0.82; cA[2] = 0.34; cA[3] = Math.min(0.88, 0.68 + hoverBoost);
+        cB[0] = 0.74; cB[1] = 0.56; cB[2] = 1.00; cB[3] = 1.10;
+        cC[0] = 1.00; cC[1] = 0.98; cC[2] = 0.86; cC[3] = 1.0;
+      } else if (this.def.rarity === 'holo') {
+        cA[0] = 0.38; cA[1] = 0.88; cA[2] = 1.00; cA[3] = Math.min(0.80, 0.58 + hoverBoost);
+        cB[0] = 0.62; cB[1] = 0.52; cB[2] = 1.00; cB[3] = 0.96;
+        cC[0] = 0.92; cC[1] = 0.99; cC[2] = 1.00; cC[3] = 1.0;
       } else {
-        // Rare: 柔和紫蓝轻烟迷雾
-        cA[0] = 0.56; cA[1] = 0.48; cA[2] = 1.00;
-        cA[3] = Math.min(0.72, (showPreRevealAura ? 0.52 : 0.44) + hoverBoost * 0.7);
-        cB[0] = 0.34; cB[1] = 0.58; cB[2] = 1.00; cB[3] = 0.72;
-        cC[0] = 0.86; cC[1] = 0.84; cC[2] = 1.00; cC[3] = 1.0;
+        cA[0] = 0.56; cA[1] = 0.62; cA[2] = 1.00; cA[3] = Math.min(0.68, 0.46 + hoverBoost * 0.7);
+        cB[0] = 0.76; cB[1] = 0.72; cB[2] = 1.00; cB[3] = 0.82;
+        cC[0] = 0.95; cC[1] = 0.96; cC[2] = 1.00; cC[3] = 1.0;
       }
+    }
+
+    // 阶段 2（翻牌后）：粒子消失，平滑切换为多阶精雕流光边框特效（展台 showBorderMist=false 时不显示）
+    const wantBorderFx = this.showBorderMist && settled && revealed && frontFacing && (this.meta.rank >= 2 || hasFoil);
+    if (wantBorderFx) {
+      this._borderRevealAlpha = Math.min(1, this._borderRevealAlpha + frameDt * 3.2);
+    } else {
+      this._borderRevealAlpha = Math.max(0, this._borderRevealAlpha - frameDt * 5.0);
+    }
+    this.borderFxMesh.visible = this._borderRevealAlpha > 0.005 && frontFacing;
+    if (this.borderFxMesh.visible) {
+      this._writePose(this.borderFxShader, M, 0.88);
+      const bu = this.borderFxShader.resources.borderUniforms.uniforms;
+      bu.uTime = clockSec;
+      bu.uRevealAlpha = this._borderRevealAlpha;
+      bu.uHoverBoost = hovered ? 1 : 0;
+      bu.uCraftBoost = hasFoil ? (this.foilVariant.key === 'prism' ? 1.0 : 0.65) : 0;
+
+      // 按 5 阶高罕稀有度与异画工艺分配差异化边框特效（1=淡出柔光双轨 / 2=多色渐变流光 / 3=鎏金紫晶粒子 / 4=星云流光 / 5=极光星云复合）
+      let styleId = 1;
+      if (this.def.rarity === 'live') styleId = 5;
+      else if (this.def.rarity === 'secret') styleId = 4;
+      else if (this.def.rarity === 'ultra') styleId = 3;
+      else if (this.def.rarity === 'holo') styleId = 2;
+      else if (hasFoil && this.foilVariant.key === 'prism') styleId = 2;
+      else styleId = 1;
+      bu.uBorderStyle = styleId;
     }
 
     this.backMesh.visible = !frontFacing;
@@ -578,6 +611,7 @@ export class Card3DView {
     this.destroyed = true;
     const shaders = [
       this.auraShader,
+      this.borderFxShader,
       this.shadowShader,
       ...this.edges.map((e) => e.shader),
       this.backShader,
@@ -588,6 +622,7 @@ export class Card3DView {
     ];
     const geoms = [
       this.auraGeom,
+      this.borderFxGeom,
       this.shadowGeom,
       ...this.edges.map((e) => e.geom),
       this.backGeom,

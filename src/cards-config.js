@@ -1,6 +1,6 @@
 /**
- * PRISM ARCHIVE 公共稀有度体系（6 阶含 Tier-6 LIVE RARE 动态图）、配色与卡面构造器
- * 同步导出默认卡池 FRIEREN_S01（33 张：原 31 张典藏卡 + 2 张 Tier-6 LIVE RARE 动态 GIF 卡）
+ * PRISM ARCHIVE 公共稀有度体系（6 阶含 Tier-6 LIVE RARE 动态视频/GIF）、配色与卡面构造器
+ * 同步导出默认卡池 FRIEREN_S01（40 张：38 张高清典藏卡 + 2 张 Tier-6 LIVE RARE 动态卡）
  */
 
 export const PACK_BRAND = {
@@ -11,7 +11,7 @@ export const PACK_BRAND = {
   footerLeft: 'SERIES 01 // FRIEREN',
   footerRight: '5 FOIL CARDS',
   microSpec: 'METALLIZED EDITION · LIVE RARE INSIDE',
-  backHeadline: '33 Archival Chronicles\nHolo Foil & Live Rare Inside',
+  backHeadline: '40 Archival Chronicles\nHolo Foil & Live Rare Inside',
   backSpec: 'AUTHENTIC MYLAR FOIL PACK · LOT 2026-F01',
   backTag: 'PRISM COLLECTIBLE',
   coverEmblem: 'assets/pack/cover-emblem.webp',
@@ -70,6 +70,7 @@ export function makeCard({
   rarity,
   fullArt = false,
   cropY = 0.35,
+  assetSubdir = '',
   image = null,
   thumb = null,
   liveMedia = null,
@@ -82,6 +83,7 @@ export function makeCard({
   const num = serial.split('/')[0];
   const meta = RARITY_META[rarity];
   const defaultFile = `${num}_${id}.webp`;
+  const dirPrefix = assetSubdir ? `${assetSubdir}/` : '';
   const frameBg = `linear-gradient(155deg, ${frameColors[0]} 0%, ${frameColors[1]} 48%, ${frameColors[2]} 100%)`;
   const plaqueBg = `linear-gradient(180deg, ${plaqueColors[0]}, ${plaqueColors[1]})`;
   return {
@@ -95,8 +97,8 @@ export function makeCard({
     rarityLabel: meta.label,
     fullArt,
     cropY,
-    image: image || `assets/cards/${rarity}/${defaultFile}`,
-    thumb: thumb || `assets/thumbs/${rarity}/${defaultFile}`,
+    image: image || `assets/cards/${dirPrefix}${rarity}/${defaultFile}`,
+    thumb: thumb || `assets/thumbs/${dirPrefix}${rarity}/${defaultFile}`,
     liveMedia, // null | { type: 'gif' | 'video', url: string }
     isLive: Boolean(liveMedia) || Boolean(meta.isLive),
     isPlaceholder,
@@ -112,7 +114,7 @@ export function makeCard({
 export const FRIEREN_S01_CARDS = [
   // ---------- COMMON (8) ----------
   makeCard({
-    serial: '001/033',
+    serial: '001/040',
     id: 'party-porch-dusk',
     name: 'Twilight Rest',
     tag: 'JOURNEY',
@@ -125,7 +127,7 @@ export const FRIEREN_S01_CARDS = [
     textColor: '#231712',
   }),
   makeCard({
-    serial: '002/033',
+    serial: '002/040',
     id: 'party-willow-lake',
     name: 'Willow Shore',
     tag: 'FLORA',
@@ -138,7 +140,7 @@ export const FRIEREN_S01_CARDS = [
     textColor: '#142416',
   }),
   makeCard({
-    serial: '003/033',
+    serial: '003/040',
     id: 'frieren-fern-woods',
     name: 'Flower Trail',
     tag: 'WOODLAND',
@@ -151,7 +153,7 @@ export const FRIEREN_S01_CARDS = [
     textColor: '#13221b',
   }),
   makeCard({
-    serial: '004/033',
+    serial: '004/040',
     id: 'fern-quiet-night',
     name: 'Fern · Solitude',
     tag: 'MAGE',
@@ -164,7 +166,7 @@ export const FRIEREN_S01_CARDS = [
     textColor: '#1e1529',
   }),
   makeCard({
-    serial: '005/033',
+    serial: '005/040',
     id: 'fern-moonlit-profile',
     name: 'Fern · Reverie',
     tag: 'MOONLIT',
@@ -177,7 +179,7 @@ export const FRIEREN_S01_CARDS = [
     textColor: '#14202e',
   }),
   makeCard({
-    serial: '006/033',
+    serial: '006/040',
     id: 'frieren-meadow-swing',
     name: 'Meadow Swing',
     tag: 'ZEPHYR',
@@ -190,7 +192,7 @@ export const FRIEREN_S01_CARDS = [
     textColor: '#241d11',
   }),
   makeCard({
-    serial: '007/033',
+    serial: '007/040',
     id: 'frieren-candlelight',
     name: 'Candlelight',
     tag: 'MEMORY',
@@ -203,7 +205,7 @@ export const FRIEREN_S01_CARDS = [
     textColor: '#241712',
   }),
   makeCard({
-    serial: '008/033',
+    serial: '008/040',
     id: 'frieren-winter-coat',
     name: 'Winter Journey',
     tag: 'NORTH',
@@ -218,7 +220,7 @@ export const FRIEREN_S01_CARDS = [
 
   // ---------- RARE (7) ----------
   makeCard({
-    serial: '009/033',
+    serial: '009/040',
     id: 'frieren-fern-autumn',
     name: 'Autumn Stroll',
     tag: 'COMPANION',
@@ -231,7 +233,7 @@ export const FRIEREN_S01_CARDS = [
     textColor: '#fff5e4',
   }),
   makeCard({
-    serial: '010/033',
+    serial: '010/040',
     id: 'frieren-fern-camp',
     name: 'Midnight Camp',
     tag: 'VIGIL',
@@ -244,7 +246,7 @@ export const FRIEREN_S01_CARDS = [
     textColor: '#e8faff',
   }),
   makeCard({
-    serial: '011/033',
+    serial: '011/040',
     id: 'fern-rooftop-tea',
     name: 'Fern · Sky Tea',
     tag: 'SERENE',
@@ -257,7 +259,7 @@ export const FRIEREN_S01_CARDS = [
     textColor: '#edf4ff',
   }),
   makeCard({
-    serial: '012/033',
+    serial: '012/040',
     id: 'fern-crimson-breeze',
     name: 'Fern · Dusk Wind',
     tag: 'ZOLTRAAK',
@@ -270,7 +272,7 @@ export const FRIEREN_S01_CARDS = [
     textColor: '#fff0f2',
   }),
   makeCard({
-    serial: '013/033',
+    serial: '013/040',
     id: 'fern-sunlit-glade',
     name: 'Fern · Glade',
     tag: 'CANOPY',
@@ -283,7 +285,7 @@ export const FRIEREN_S01_CARDS = [
     textColor: '#ebfff6',
   }),
   makeCard({
-    serial: '014/033',
+    serial: '014/040',
     id: 'frieren-white-dove',
     name: 'White Dove',
     tag: 'GRACE',
@@ -296,7 +298,7 @@ export const FRIEREN_S01_CARDS = [
     textColor: '#ecfdff',
   }),
   makeCard({
-    serial: '015/033',
+    serial: '015/040',
     id: 'sense-sunlit-tea',
     name: 'Sense',
     tag: 'FIRST-CLASS',
@@ -311,7 +313,7 @@ export const FRIEREN_S01_CARDS = [
 
   // ---------- HOLO RARE (6) ----------
   makeCard({
-    serial: '016/033',
+    serial: '016/040',
     id: 'party-starlight-hill',
     name: 'Starlight Hill',
     tag: 'COSMOS',
@@ -324,7 +326,7 @@ export const FRIEREN_S01_CARDS = [
     textColor: '#edf3ff',
   }),
   makeCard({
-    serial: '017/033',
+    serial: '017/040',
     id: 'party-stone-bridge',
     name: 'Valley Bridge',
     tag: 'ODYSSEY',
@@ -337,7 +339,7 @@ export const FRIEREN_S01_CARDS = [
     textColor: '#ebfbff',
   }),
   makeCard({
-    serial: '018/033',
+    serial: '018/040',
     id: 'fern-stark-sunset',
     name: 'Fern & Stark',
     tag: 'SOLSTICE',
@@ -350,7 +352,7 @@ export const FRIEREN_S01_CARDS = [
     textColor: '#fcedff',
   }),
   makeCard({
-    serial: '019/033',
+    serial: '019/040',
     id: 'frieren-lotus-lake',
     name: 'Swan Sanctuary',
     tag: 'MIRAGE',
@@ -363,7 +365,7 @@ export const FRIEREN_S01_CARDS = [
     textColor: '#e8ffff',
   }),
   makeCard({
-    serial: '020/033',
+    serial: '020/040',
     id: 'frieren-crimson-eclipse',
     name: 'Crimson Eclipse',
     tag: 'ARCANA',
@@ -376,7 +378,7 @@ export const FRIEREN_S01_CARDS = [
     textColor: '#fff0f4',
   }),
   makeCard({
-    serial: '021/033',
+    serial: '021/040',
     id: 'ubel-emerald-blade',
     name: 'Übel',
     tag: 'REELSEIDEN',
@@ -391,7 +393,7 @@ export const FRIEREN_S01_CARDS = [
 
   // ---------- ULTRA RARE (4) ----------
   makeCard({
-    serial: '022/033',
+    serial: '022/040',
     id: 'stained-glass-legacy',
     name: 'Timeless Legacy',
     tag: 'HEROES',
@@ -404,7 +406,7 @@ export const FRIEREN_S01_CARDS = [
     textColor: '#2e1c00',
   }),
   makeCard({
-    serial: '023/033',
+    serial: '023/040',
     id: 'northern-snow-party',
     name: 'Northern Slumber',
     tag: 'FELLOWSHIP',
@@ -417,7 +419,7 @@ export const FRIEREN_S01_CARDS = [
     textColor: '#161d36',
   }),
   makeCard({
-    serial: '024/033',
+    serial: '024/040',
     id: 'frieren-himmel-memory',
     name: 'Blue-Moon Weed',
     tag: 'ETERNITY',
@@ -430,7 +432,7 @@ export const FRIEREN_S01_CARDS = [
     textColor: '#2e1c00',
   }),
   makeCard({
-    serial: '025/033',
+    serial: '025/040',
     id: 'frieren-beyond-end',
     name: 'Beyond the End',
     tag: 'ARCHMAGE',
@@ -445,7 +447,7 @@ export const FRIEREN_S01_CARDS = [
 
   // ---------- SECRET RARE (6 — ALL 6 ROOT PRE-FRAMED COLLECTOR CARDS) ----------
   makeCard({
-    serial: '026/033',
+    serial: '026/040',
     id: 'secret-frieren-elven-mage',
     name: 'Frieren · Elven Mage',
     tag: 'SECRET',
@@ -458,7 +460,7 @@ export const FRIEREN_S01_CARDS = [
     textColor: '#fff5d6',
   }),
   makeCard({
-    serial: '027/033',
+    serial: '027/040',
     id: 'secret-winter-forest',
     name: 'Frieren & Fern',
     tag: 'WINTER',
@@ -471,7 +473,7 @@ export const FRIEREN_S01_CARDS = [
     textColor: '#eef6ff',
   }),
   makeCard({
-    serial: '028/033',
+    serial: '028/040',
     id: 'secret-symphony-of-shadows',
     name: 'Symphony of Shadows',
     tag: 'DEMONS',
@@ -484,7 +486,7 @@ export const FRIEREN_S01_CARDS = [
     textColor: '#fff3dc',
   }),
   makeCard({
-    serial: '029/033',
+    serial: '029/040',
     id: 'secret-fern-blue-field',
     name: 'Fern · Blue Field',
     tag: 'AZURE',
@@ -497,7 +499,7 @@ export const FRIEREN_S01_CARDS = [
     textColor: '#f0f4ff',
   }),
   makeCard({
-    serial: '030/033',
+    serial: '030/040',
     id: 'secret-fern-stark-waterfall',
     name: 'Fern & Stark',
     tag: 'CASCADE',
@@ -510,7 +512,7 @@ export const FRIEREN_S01_CARDS = [
     textColor: '#ecfffd',
   }),
   makeCard({
-    serial: '031/033',
+    serial: '031/040',
     id: 'secret-aura-scales',
     name: 'Aura · The Scales',
     tag: 'GUILLOTINE',
@@ -525,7 +527,7 @@ export const FRIEREN_S01_CARDS = [
 
   // ---------- TIER-6 LIVE RARE (2 — 动态 GIF 实况极光神迹卡，占位素材后续可直接替换) ----------
   makeCard({
-    serial: '032/033',
+    serial: '032/040',
     id: 'live-frieren-astral-bloom',
     name: 'Frieren · Astral Bloom',
     tag: 'LIVE GIF',
@@ -542,7 +544,7 @@ export const FRIEREN_S01_CARDS = [
     textColor: '#e8fffb',
   }),
   makeCard({
-    serial: '033/033',
+    serial: '033/040',
     id: 'live-winter-aurora',
     name: 'Winter Aurora',
     tag: 'LIVE GIF',
@@ -557,6 +559,99 @@ export const FRIEREN_S01_CARDS = [
     plaqueColors: LIVE_PLAQUE,
     edgeColor: '#5cf2ff',
     textColor: '#eefcff',
+  }),
+  // ---------- 新增 7 张葬送的芙莉莲典藏原画（034~040） ----------
+  makeCard({
+    serial: '034/040',
+    id: 'frieren-snowman-pact',
+    name: 'Snowman Pact',
+    tag: 'WINTER',
+    trait: '堆雪成忆 · Cozy Snowman',
+    rarity: 'common',
+    cropY: 0.45,
+    frameColors: ['#e2eef8', '#b8d1ea', '#7a9ec2'],
+    plaqueColors: ['rgba(246, 250, 255, 0.94)', 'rgba(226, 236, 248, 0.96)'],
+    edgeColor: '#6d8eb0',
+    textColor: '#162436',
+  }),
+  makeCard({
+    serial: '035/040',
+    id: 'frieren-mimic-trauma',
+    name: 'Mimic Trauma',
+    tag: 'TAVERN',
+    trait: '宝箱惊魂 · Tavern Panic',
+    rarity: 'common',
+    cropY: 0.48,
+    frameColors: ['#efe0cc', '#ceb394', '#947657'],
+    plaqueColors: LIGHT_PLAQUE,
+    edgeColor: '#826448',
+    textColor: '#26180f',
+  }),
+  makeCard({
+    serial: '036/040',
+    id: 'frieren-silent-mana',
+    name: 'Silent Mana',
+    tag: 'ARCANA',
+    trait: '静谧魔力 · Azure Calm',
+    rarity: 'rare',
+    cropY: 0.44,
+    frameColors: ['#184e5e', '#0c2b38', '#06161f'],
+    plaqueColors: ['rgba(12, 34, 46, 0.93)', 'rgba(7, 19, 28, 0.96)'],
+    edgeColor: '#153a4a',
+    textColor: '#e8fcff',
+  }),
+  makeCard({
+    serial: '037/040',
+    id: 'frieren-winter-footsteps',
+    name: 'Winter Footsteps',
+    tag: 'JOURNEY',
+    trait: '霜雪同行 · Winter Journey',
+    rarity: 'holo',
+    cropY: 0.35,
+    frameColors: ['#314a85', '#192954', '#0c1530'],
+    plaqueColors: DARK_PLAQUE,
+    edgeColor: '#23386b',
+    textColor: '#eef4ff',
+  }),
+  makeCard({
+    serial: '038/040',
+    id: 'frieren-crystalline-gaze',
+    name: 'Crystalline Gaze',
+    tag: 'FROST',
+    trait: '冰晶回眸 · Frost Glance',
+    rarity: 'holo',
+    cropY: 0.35,
+    frameColors: ['#2a346e', '#151c42', '#090d24'],
+    plaqueColors: DARK_PLAQUE,
+    edgeColor: '#1d2759',
+    textColor: '#eef2ff',
+  }),
+  makeCard({
+    serial: '039/040',
+    id: 'hero-party-meadow',
+    name: 'Hero Party Meadow',
+    tag: 'LEGEND',
+    trait: '花海故梦 · Golden Party',
+    rarity: 'ultra',
+    cropY: 0.48,
+    frameColors: ['#fff2c2', '#ddb042', '#b8851d'],
+    plaqueColors: GOLD_PLAQUE,
+    edgeColor: '#8c6115',
+    textColor: '#2d1d02',
+  }),
+  makeCard({
+    serial: '040/040',
+    id: 'secret-prism-resonance',
+    name: 'Prism Resonance',
+    tag: 'SECRET',
+    trait: '虹光破暗 · Prism Beam',
+    rarity: 'secret',
+    fullArt: true,
+    cropY: 0.35,
+    frameColors: ['#1b1526', '#33244a', '#0c0914'],
+    plaqueColors: SECRET_PLAQUE,
+    edgeColor: '#e6b8ff',
+    textColor: '#faf0ff',
   }),
 ];
 
