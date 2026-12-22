@@ -5,7 +5,7 @@
  * - 自动按 9:16 卡面比例无失真裁切非标尺寸动态图，并按 URL 全局复用缓存，防止重复解码与显存浪费
  */
 
-import { Texture } from 'pixi.js';
+import { CanvasSource, Texture } from 'pixi.js';
 import { GifSource } from 'pixi.js/gif';
 
 const CARD_ASPECT = 9 / 16;
@@ -18,6 +18,8 @@ function drawCoverToCanvas(source, targetW, targetH) {
   canvas.width = targetW;
   canvas.height = targetH;
   const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   const sw0 = source.videoWidth || source.width || targetW;
   const sh0 = source.videoHeight || source.height || targetH;
   const srcRatio = sw0 / Math.max(1, sh0);
@@ -67,8 +69,16 @@ async function loadGifController(url) {
     frames = gifSource.frames.map((f) => {
       const delay = Math.max(30, f.end - f.start || 80);
       const croppedCanvas = drawCoverToCanvas(f.texture.source.resource, outW, outH);
-      const tex = Texture.from(croppedCanvas);
-      tex.source.autoGarbageCollect = false;
+      const source = new CanvasSource({
+        resource: croppedCanvas,
+        autoGenerateMipmaps: true,
+        autoGarbageCollect: false,
+        scaleMode: 'linear',
+        mipmapFilter: 'linear',
+        maxAnisotropy: 4,
+        addressMode: 'clamp-to-edge',
+      });
+      const tex = new Texture({ source });
       const item = { start: cursor, end: cursor + delay, texture: tex };
       cursor += delay;
       return item;
@@ -165,10 +175,9 @@ function loadVideoController(url) {
       video.removeEventListener('loadeddata', onReady);
       video.removeEventListener('canplay', onReady);
 
-      const isCoarse = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
       const srcW = video.videoWidth || 540;
       const srcH = video.videoHeight || 960;
-      const maxW = isCoarse ? 450 : 540;
+      const maxW = 540;
       const outW = Math.min(maxW, Math.max(360, srcW));
       const outH = Math.round(outW / CARD_ASPECT);
 
@@ -178,8 +187,14 @@ function loadVideoController(url) {
       const ctx = canvas.getContext('2d', { alpha: false });
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      const texture = Texture.from(canvas);
-      texture.source.autoGarbageCollect = false;
+      const source = new CanvasSource({
+        resource: canvas,
+        autoGenerateMipmaps: false,
+        autoGarbageCollect: false,
+        scaleMode: 'linear',
+        addressMode: 'clamp-to-edge',
+      });
+      const texture = new Texture({ source });
 
       let lastVideoTime = -1;
       let tickId = 0;

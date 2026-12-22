@@ -25,6 +25,11 @@ import {
   steerRemainingTear,
 } from '../physics.js';
 import { CARD_ASPECT, Card3DView } from '../render/card-renderer.js';
+import {
+  cancelCardChoreography,
+  PRESS_SINK_SEC,
+  runCardFlipChoreography,
+} from '../game/reveal-choreography.js';
 import { FoilPackRenderer, PACK_ASPECT } from '../render/stage-pack.js';
 import { getRarityCrestSvg, getFoilCraftSvg } from './icons.js';
 
@@ -146,6 +151,7 @@ export function createMultiStageController({
   function destroyStackViews() {
     for (const obj of stackViews.values()) {
       try {
+        cancelCardChoreography(obj);
         obj.view.destroy();
       } catch {}
     }
@@ -252,28 +258,33 @@ export function createMultiStageController({
 
   function computeStackMetrics() {
     const isMob = isMobileViewport(vw);
+    const persp = PERSPECTIVE / (PERSPECTIVE - 64);
     if (isMob) {
-      // 顶部卡池底边约 168px + 顶部计数条约 32px，底部按钮+控制台约 186px
-      const availH = Math.max(240, vh - 392);
-      const targetH = clamp(availH * 0.78, 224, 308);
-      const targetW = targetH * CARD_ASPECT;
-      const scale = clamp(targetW / Math.max(80, baseCardWidth), 0.72, 1.18);
+      // 沉浸态下顶/底全局栏已隐藏：顶部超薄卡池 84px + 进度胶囊 34px = 122px，底部字幕与双钮 ~112px
+      const topSafe = 126;
+      const botSafe = 114;
+      const availH = Math.max(220, vh - topSafe - botSafe);
+      const targetW = Math.min(vw * 0.64, availH * 0.90 * CARD_ASPECT, 276);
+      const targetH = targetW / CARD_ASPECT;
+      const scale = clamp(targetW / (Math.max(80, baseCardWidth) * persp), 0.72, 1.45);
+      const targetScreenY = topSafe + availH * 0.48;
+      const centerY = (targetScreenY - vh * 0.4) / persp - vh * 0.1;
       return {
         centerX: 0,
-        centerY: -12,
+        centerY,
         scale,
         cardScreenW: targetW,
         cardScreenH: targetH,
       };
     }
-    // 桌面端：右侧卡池占 ~284px，舞台视觉中心左移 ~134px；为下方提示与按钮留出充裕空间
-    const availH = Math.max(300, vh - 310);
-    const targetH = clamp(availH * 0.76, 268, 368);
+    // 桌面端：右侧卡池占 ~284px，舞台视觉中心左移 ~134px；为顶部横幅与底部字幕/按钮留出充足净空
+    const availH = Math.max(300, vh - 300);
+    const targetH = clamp(availH * 0.74, 268, 360);
     const targetW = targetH * CARD_ASPECT;
-    const scale = clamp(targetW / Math.max(80, baseCardWidth), 0.82, 1.24);
+    const scale = clamp(targetW / (Math.max(80, baseCardWidth) * persp), 0.80, 1.24);
     return {
       centerX: -134,
-      centerY: -36,
+      centerY: -22,
       scale,
       cardScreenW: targetW,
       cardScreenH: targetH,
@@ -425,7 +436,9 @@ export function createMultiStageController({
         <p class="mp-rack-sub">已在抽卡台陈列 <b>${count}</b> 个原版 3D 铝箔卡包 · 直接横划撕开或点击下方一次连拆</p>
       </div>
       <div class="mp-rack-actions">
-        <button type="button" class="dock-btn secondary" id="multiCancelStageBtn">取消返回</button>
+        <button type="button" class="dock-btn secondary icon-back-pill" id="multiCancelStageBtn" aria-label="返回" title="返回">
+          <svg class="v-icon" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5M7.5 10h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
         <button type="button" class="dock-btn primary mp-tear-all-btn" id="multiTearAllBtn">
           <span>✦ 一次撕开全部 ${count} 包</span>
         </button>
@@ -598,6 +611,9 @@ export function createMultiStageController({
         sound.call('badgeDing', ignitedDef.rarity, cardRec.slotIndex ?? 2);
         vfxRenderer?.spawnBadgeIgnite(sx, sy, ignitedDef.rarity);
       },
+      onGlintSweep: ({ def: glintDef }) => {
+        sound.call('foilGlintSweep', glintDef.rarity, cardRec.slotIndex ?? 2);
+      },
     });
 
     const startX = animateSpawn ? 0 : targetPose.x;
@@ -679,6 +695,7 @@ export function createMultiStageController({
     for (const [uid, obj] of stackViews.entries()) {
       if (!neededUids.has(uid)) {
         try {
+          cancelCardChoreography(obj);
           cardsContainer.removeChild(obj.view.container);
           obj.view.destroy();
         } catch {}
@@ -714,13 +731,15 @@ export function createMultiStageController({
 
     const actionText = !topFlipped ? '翻开这张卡' : isLast ? '收入卡池 ✓' : '下一张 →';
     const guideText = !topFlipped
-      ? `点击中央 3D 卡背翻开 · 剩余 ${remaining} 张高阶待翻卡`
-      : `点击「${isLast ? '收入卡池' : '下一张'}」或直接按住 3D 卡面拖向${isMob ? '上方' : '右侧'}卡池`;
+      ? `轻点中央 3D 卡面翻开 · 余 ${remaining} 张`
+      : isMob
+        ? `轻点「${isLast ? '收入卡池' : '下一张'}」或上滑入池`
+        : `点击「${isLast ? '收入卡池' : '下一张'}」或按住 3D 卡面拖向右侧卡池`;
 
     arenaEl.innerHTML = `
       <div class="ms-stack-topmeta">
         <span class="ms-stack-pill">
-          <i class="ms-pill-dot" style="background:${rMeta.shockColor || '#c084fc'}"></i>
+          <i class="ms-pill-dot" style="background:${topFlipped ? rMeta.shockColor || '#c084fc' : '#cbd5e1'}"></i>
           <span>高阶待翻卡堆 <b>${stackCursor + 1} / ${stack.length}</b></span>
         </span>
         ${current.packLabel ? `<span class="ms-pack-origin">${current.packLabel}</span>` : ''}
@@ -736,10 +755,52 @@ export function createMultiStageController({
     `;
   }
 
+  function startChoreographedTopFlip({ withAutoPressSink = false, instant = false } = {}) {
+    if (phase !== 'reveal' || !session || isAdvancing) return;
+    const cardObj = getCurrentTopCardObj();
+    if (!cardObj || cardObj.revealed) return;
+    const targetUid = cardObj.rec?.uid;
+
+    runCardFlipChoreography(cardObj, {
+      instant,
+      prefersReducedMotion,
+      getClockSec: () => lastClockSec,
+      isStillValid: () => phase === 'reveal' && getCurrentTopCardObj()?.rec?.uid === targetUid,
+      withAutoPressSink,
+      onPressSinkStart: (c) => {
+        sound.call('cardPressCharge', c.slot);
+        const [sx, sy, persp] = stageToScreen(c.pose.x.x, c.pose.y.x, c.pose.z.x, vw, vh);
+        vfxRenderer?.emitInwardCharge(sx, sy, baseCardWidth * c.pose.s.x * persp);
+      },
+      onRebound: (c) => {
+        if (!prefersReducedMotion) {
+          c.pose.z.v += 260;
+          c.pose.s.v += 0.32;
+          c.pose.y.v -= 65;
+        }
+      },
+      onEscalationStart: (c, plan) => {
+        sound.call('cardAnticipateSwell', c.def.rarity, plan.totalMs / 1000, c.slot);
+      },
+      onStageStep: (c, step, stepIdx) => {
+        sound.call('cardAnticipateStep', step.rarity, stepIdx, c.slot);
+        const [sx, sy, persp] = stageToScreen(c.pose.x.x, c.pose.y.x, c.pose.z.x, vw, vh);
+        vfxRenderer?.spawnEscalationPulse(sx, sy, baseCardWidth * c.pose.s.x * persp, step.rarity, stepIdx);
+        if (!prefersReducedMotion) {
+          c.pose.z.v += 95 + stepIdx * 40;
+        }
+      },
+      onCommitFlip: () => {
+        flipTopStackCard();
+      },
+    });
+  }
+
   function flipTopStackCard() {
     if (phase !== 'reveal' || !session || isAdvancing) return;
     const cardObj = getCurrentTopCardObj();
     if (!cardObj || cardObj.revealed) return;
+    cancelCardChoreography(cardObj);
 
     cardObj.revealed = true;
     cardObj.rec.revealed = true;
@@ -870,7 +931,7 @@ export function createMultiStageController({
     if (actBtn) actBtn.disabled = true;
 
     const topVoiced = [...rest]
-      .filter((c) => c.def.rarity === 'secret' || c.def.rarity === 'live')
+      .filter((c) => Boolean(getCardVoiceEntry(c.def)))
       .sort((a, b) => (RARITY_META[b.def.rarity]?.rank || 1) - (RARITY_META[a.def.rarity]?.rank || 1))[0];
     if (topVoiced) {
       scheduleTimer(() => {
@@ -1116,7 +1177,7 @@ export function createMultiStageController({
         ${
           topCard
             ? `<button type="button" class="ms-complete-hero" data-pool-inspect="${topCard.def.id}" title="点击进入 3D 赏卡展台鉴赏最高稀有度卡牌">
-                <img src="${topCard.def.thumb}" alt="${topCard.def.name}" draggable="false">
+                <img src="${topCard.def.image}" alt="${topCard.def.name}" draggable="false">
                 <span class="ms-hero-crest">${getRarityCrestSvg(topRar, 22)}</span>
                 <div class="ms-hero-info">
                   <small>最高出货 · ${topMeta.label}</small>
@@ -1144,7 +1205,9 @@ export function createMultiStageController({
                 </button>`
               : ''
           }
-          <button type="button" class="dock-btn ${session.mode === 'five' && canFiveAgain ? 'secondary' : 'primary'}" id="multiExitStageBtn">返回抽卡台</button>
+          <button type="button" class="dock-btn ${session.mode === 'five' && canFiveAgain ? 'secondary' : 'primary'} icon-back-pill" id="multiExitStageBtn" aria-label="返回抽卡台" title="返回抽卡台">
+            <svg class="v-icon" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5M7.5 10h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
         </div>
       </div>
     `;
@@ -1247,6 +1310,15 @@ export function createMultiStageController({
         moved: false,
         ready: false,
       };
+      if (!hit.revealed && !hit.isAnticipating) {
+        hit.pressState = { active: true, downAt: lastClockSec };
+        sound.call('cardPressCharge', hit.slot);
+        const [sx, sy, persp] = stageToScreen(hit.pose.x.x, hit.pose.y.x, hit.pose.z.x, vw, vh);
+        vfxRenderer?.emitInwardCharge(sx, sy, baseCardWidth * hit.pose.s.x * persp);
+        try {
+          navigator.vibrate?.(8);
+        } catch {}
+      }
       return true;
     }
 
@@ -1390,8 +1462,9 @@ export function createMultiStageController({
       }
 
       const dist = Math.hypot(drag.dx, drag.dy);
+      if (drag.cardObj) drag.cardObj.pressState = null;
       if (!drag.wasRevealed) {
-        if (dist < 16) flipTopStackCard();
+        if (dist < 16) startChoreographedTopFlip({ withAutoPressSink: false });
         return true;
       }
 
@@ -1581,11 +1654,7 @@ export function createMultiStageController({
           if (active !== c.wasHovered) {
             c.wasHovered = active;
             if (active && !isBeingDragged) {
-              if (!c.revealed && RARITY_META[c.def.rarity].rank >= 2) {
-                sound.call('cardTease', c.def.rarity, c.slot);
-              } else {
-                sound.call('cardHover', c.slot);
-              }
+              sound.call('cardHover', c.slot);
             }
           }
 
@@ -1609,15 +1678,23 @@ export function createMultiStageController({
           } else {
             const idleWave = clockSec * 0.85;
             const tiltSign = c.revealed ? 1 : -1;
+            const pressProg = c.pressState?.active
+              ? clamp((clockSec - c.pressState.downAt) / PRESS_SINK_SEC, 0, 1)
+              : 0;
+            const pressEase = pressProg > 0 ? 1 - Math.pow(1 - pressProg, 2.2) : 0;
+            const sinkZ = -52 * pressEase * motionScale;
+            const sinkScale = 1 - 0.056 * pressEase * motionScale;
+            const chargeZ = c.chargeState?.active ? (22 + (c.chargeState.stepIndex || 0) * 14) * motionScale : 0;
+            const chargeScale = c.chargeState?.active ? 1 + (0.022 + (c.chargeState.stepIndex || 0) * 0.014) * motionScale : 1;
             const suspenseTremor =
-              !c.revealed && active && motionScale && RARITY_META[c.def.rarity].rank >= 3
-                ? Math.sin(clockSec * 44) * (RARITY_META[c.def.rarity].rank - 1.5) * 0.55
+              !c.revealed && c.chargeState?.active && motionScale
+                ? Math.sin(clockSec * 52) * (c.chargeState.tremor || 0.45) * 1.45
                 : 0;
 
             p.x.to = tPose.x;
             p.y.to = tPose.y + (active ? -14 : Math.sin(idleWave * 1.2) * 4.5 * motionScale);
-            p.z.to = tPose.z + (active ? 82 : 0);
-            p.s.to = tPose.s * (active && c.revealed ? 1.04 : 1.0);
+            p.z.to = tPose.z + (active ? 82 : 0) + sinkZ + chargeZ;
+            p.s.to = tPose.s * (active && c.revealed ? 1.04 : 1.0) * sinkScale * chargeScale;
             p.rz.to = suspenseTremor;
             p.rx.to = active ? (0.5 - c.hy) * 30 : Math.cos(idleWave * 0.9) * 3.5 * motionScale;
             p.ry.to = active ? (c.hx - 0.5) * 34 * tiltSign : Math.sin(idleWave) * 7 * motionScale;
@@ -1645,6 +1722,11 @@ export function createMultiStageController({
         const rx = p.rx.x - clamp(p.y.v * 0.005, -7, 7);
         const ry = p.ry.x + clamp(p.x.v * 0.006, -10, 10);
 
+        const renderPressProg =
+          depth === 0 && c.pressState?.active
+            ? clamp((clockSec - c.pressState.downAt) / PRESS_SINK_SEC, 0, 1)
+            : 0;
+
         c.view.updateTransform({
           x: p.x.x,
           y: p.y.x,
@@ -1660,9 +1742,22 @@ export function createMultiStageController({
           clockSec,
           stageShakeX,
           stageShakeY,
+          chargeState: depth === 0 ? c.chargeState || null : null,
+          pressProgress: renderPressProg,
         });
 
-        if (depth === 0 && c.revealed) {
+        if (depth === 0 && !c.revealed && c.chargeState?.active) {
+          const [sx, sy, persp] = stageToScreen(p.x.x, p.y.x, p.z.x, vw, vh);
+          const totalSec = Math.max(0.14, c.chargeState.totalSec || 0.4);
+          auraCards.push({
+            isEscalating: true,
+            sx,
+            sy,
+            w: baseCardWidth * p.s.x * persp,
+            progress: clamp((clockSec - (c.chargeState.startedAt || 0)) / totalSec, 0, 1),
+            stages: c.chargeState.stages || [c.chargeState.stageRarity || 'rare'],
+          });
+        } else if (depth === 0 && c.revealed) {
           const [sx, sy, persp] = stageToScreen(p.x.x, p.y.x, p.z.x, vw, vh);
           const cardHBase = baseCardWidth / CARD_ASPECT;
           const rk = RARITY_META[c.def.rarity]?.rank || 3;
@@ -1734,7 +1829,7 @@ export function createMultiStageController({
       if (e.target.closest('#multiStackActionBtn')) {
         const topObj = getCurrentTopCardObj();
         if (topObj && !topObj.revealed) {
-          flipTopStackCard();
+          startChoreographedTopFlip({ withAutoPressSink: !topObj.isAnticipating });
         } else {
           sendTopStackCardToPool();
         }

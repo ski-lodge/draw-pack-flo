@@ -418,6 +418,138 @@ export function createSoundController({
           const pan = (slotIndex - 2) * 0.18;
           playFilteredNoise({ filterType: 'lowpass', freqStart: 760, freqEnd: 480, q: 0.32, gain: 0.04, smoothBell: true, dur: 0.2, panStart: pan, panEnd: pan });
         },
+        cardPressCharge(slotIndex = 2) {
+          const t = now();
+          const pan = clamp((slotIndex - 2) * 0.18, -0.75, 0.75);
+          // 触感按下咔嗒 + 0.15s 向内聚光蓄力低鸣
+          playToneContour(290, [[0, 1.05], [0.045, 0.72], [0.15, 1.24]], {
+            at: t,
+            gain: 0.048,
+            attack: 0.004,
+            send: 0.36,
+            pan,
+            wave: 'sine',
+          });
+          playFilteredNoise({
+            at: t,
+            filterType: 'bandpass',
+            freqStart: 2200,
+            freqEnd: 780,
+            q: 1.15,
+            gain: 0.042,
+            attack: 0.012,
+            dur: 0.15,
+            send: 0.28,
+            panStart: pan,
+            panEnd: pan,
+          });
+        },
+        cardAnticipateSwell(finalRarity = 'ultra', totalSec = 0.7, slotIndex = 2) {
+          const t = now();
+          const pan = clamp((slotIndex - 2) * 0.18, -0.8, 0.8);
+          const dur = clamp(totalSec, 0.18, 1.35);
+          const topMult = finalRarity === 'live' ? 2.6 : finalRarity === 'secret' ? 2.3 : finalRarity === 'ultra' ? 2.0 : 1.65;
+          // 贯穿整段多阶跃迁的连续丝滑滑升音流（消除阶跃停顿感）
+          playToneContour(220, [[0, 0.9], [dur, topMult]], {
+            at: t,
+            gain: finalRarity === 'live' || finalRarity === 'secret' ? 0.056 : 0.042,
+            attack: Math.min(0.14, dur * 0.25),
+            send: 0.72,
+            pan,
+            wave: 'sine',
+          });
+          playFilteredNoise({
+            at: t,
+            filterType: 'bandpass',
+            freqStart: 480,
+            freqEnd: finalRarity === 'live' ? 5600 : finalRarity === 'secret' ? 4800 : 3600,
+            q: 1.55,
+            gain: 0.042,
+            attack: Math.min(0.18, dur * 0.3),
+            dur,
+            send: 0.78,
+            panStart: clamp(pan - 0.22, -0.9, 0.9),
+            panEnd: clamp(pan + 0.22, -0.9, 0.9),
+          });
+        },
+        cardAnticipateStep(stageRarity = 'rare', stepIdx = 0, slotIndex = 2) {
+          const t = now();
+          const pan = clamp((slotIndex - 2) * 0.18, -0.8, 0.8);
+          const cfgMap = {
+            rare: { base: 440, bell: 5, gain: 0.044, noiseEnd: 2400 },
+            holo: { base: 554, bell: 7, gain: 0.056, noiseEnd: 3200 },
+            ultra: { base: 659, bell: 9, gain: 0.072, noiseEnd: 4200 },
+            secret: { base: 784, bell: 11, gain: 0.084, noiseEnd: 5200 },
+            live: { base: 880, bell: 13, gain: 0.094, noiseEnd: 6200 },
+          };
+          const cfg = cfgMap[stageRarity] || cfgMap.rare;
+          // 蓄能升调冲击 + 水晶共鸣递增音
+          playToneContour(cfg.base * 0.5, [[0, 0.88], [0.18, 1.38]], {
+            at: t,
+            gain: cfg.gain * 0.72,
+            attack: 0.015,
+            send: 0.62,
+            pan,
+            wave: stageRarity === 'live' || stageRarity === 'secret' ? 'triangle' : 'sine',
+          });
+          playFilteredNoise({
+            at: t,
+            filterType: 'bandpass',
+            freqStart: 620 + stepIdx * 240,
+            freqEnd: cfg.noiseEnd,
+            q: 1.4,
+            gain: 0.036 + stepIdx * 0.012,
+            attack: 0.04,
+            dur: 0.22,
+            send: 0.68,
+            panStart: pan,
+            panEnd: pan,
+          });
+          playBell(pentatonicFreq(cfg.bell), {
+            at: t + 0.015,
+            gain: cfg.gain,
+            dur: 0.34 + stepIdx * 0.07,
+            send: 0.82,
+            pan,
+          });
+          if (stageRarity === 'ultra' || stageRarity === 'secret' || stageRarity === 'live') {
+            playBell(pentatonicFreq(cfg.bell + 2), {
+              at: t + 0.045,
+              gain: cfg.gain * 0.65,
+              dur: 0.42,
+              send: 0.88,
+              pan: clamp(pan + 0.14, -0.9, 0.9),
+            });
+          }
+        },
+        foilGlintSweep(rarity = 'holo', slotIndex = 2) {
+          const t = now();
+          const pan = clamp((slotIndex - 2) * 0.18, -0.8, 0.8);
+          const isTop = rarity === 'live' || rarity === 'secret';
+          const isUltra = rarity === 'ultra';
+          // 徽章点亮后斜切高光扫掠的清越金属/水晶掠音
+          playFilteredNoise({
+            at: t,
+            filterType: 'bandpass',
+            freqStart: isTop ? 2600 : 2100,
+            freqEnd: isTop ? 7400 : isUltra ? 6200 : 5200,
+            q: 2.2,
+            gain: isTop ? 0.056 : isUltra ? 0.046 : 0.036,
+            attack: 0.04,
+            dur: isTop ? 0.36 : 0.28,
+            send: 0.74,
+            panStart: clamp(pan - 0.38, -0.95, 0.95),
+            panEnd: clamp(pan + 0.38, -0.95, 0.95),
+          });
+          const shimmerStep = rarity === 'live' ? 15 : rarity === 'secret' ? 14 : rarity === 'ultra' ? 13 : 12;
+          playBell(pentatonicFreq(shimmerStep), {
+            at: t + 0.03,
+            gain: isTop ? 0.048 : isUltra ? 0.04 : 0.03,
+            dur: isTop ? 0.56 : 0.42,
+            send: 0.88,
+            pan: clamp(pan + 0.18, -0.9, 0.9),
+          });
+        },
         badgeDing(rarity = 'common', slotIndex = 2) {
           let t = now();
           if (t < lastDingAt + 0.055) {
@@ -426,40 +558,53 @@ export function createSoundController({
           lastDingAt = t;
           const pan = clamp((slotIndex - 2) * 0.18, -0.8, 0.8);
 
-          const baseStepMap = { common: 7, rare: 8, holo: 9, ultra: 10, secret: 10, live: 10 };
-          const baseStep = baseStepMap[rarity] ?? 7;
-          const baseFreq = pentatonicFreq(baseStep);
-
-          // 清脆高音金属“叮”起音瞬态 + 水晶钟铃泛音尾韵
-          playToneContour(baseFreq * 2, [[0, 1.0], [0.055, 1.005]], {
-            at: t,
-            gain: rarity === 'common' ? 0.02 : 0.028,
-            attack: 0.001,
-            send: 0.52,
-            pan,
-            wave: 'sine',
-          });
-
+          // 六阶鲜明听觉分化：I 级轻巧微叮 -> II 级冰晶清鸣 -> III 级紫晶双和弦 -> IV 级鎏金共鸣钟 -> V 级秘藏天籁三连音 -> VI 级极光四连钻瀑
           if (rarity === 'common') {
-            playBell(baseFreq, { at: t, gain: 0.054, dur: 0.44, send: 0.65, pan });
-            playBell(pentatonicFreq(10), { at: t + 0.024, gain: 0.015, dur: 0.28, send: 0.72, pan });
+            playBell(pentatonicFreq(6), { at: t, gain: 0.038, dur: 0.28, send: 0.48, pan });
           } else if (rarity === 'rare') {
-            playBell(baseFreq, { at: t, gain: 0.062, dur: 0.50, send: 0.74, pan });
-            playBell(pentatonicFreq(11), { at: t + 0.028, gain: 0.024, dur: 0.36, send: 0.80, pan });
+            const f = pentatonicFreq(8);
+            playToneContour(f * 2, [[0, 1.0], [0.045, 1.006]], { at: t, gain: 0.022, attack: 0.001, send: 0.55, pan, wave: 'sine' });
+            playBell(f, { at: t, gain: 0.056, dur: 0.44, send: 0.72, pan });
+            playBell(pentatonicFreq(10), { at: t + 0.032, gain: 0.024, dur: 0.34, send: 0.78, pan });
           } else if (rarity === 'holo') {
-            playBell(baseFreq, { at: t, gain: 0.068, dur: 0.56, send: 0.80, pan });
-            playBell(pentatonicFreq(12), { at: t + 0.028, gain: 0.030, dur: 0.44, send: 0.86, pan });
+            const f = pentatonicFreq(9);
+            playToneContour(f * 2, [[0, 1.0], [0.055, 1.01]], { at: t, gain: 0.030, attack: 0.001, send: 0.65, pan, wave: 'sine' });
+            playBell(f, { at: t, gain: 0.068, dur: 0.56, send: 0.82, pan });
+            playBell(pentatonicFreq(11), { at: t + 0.03, gain: 0.038, dur: 0.48, send: 0.86, pan: clamp(pan + 0.1, -1, 1) });
+            playBell(pentatonicFreq(13), { at: t + 0.068, gain: 0.024, dur: 0.42, send: 0.88, pan: clamp(pan - 0.1, -1, 1) });
           } else if (rarity === 'ultra') {
-            playBell(baseFreq, { at: t, gain: 0.075, dur: 0.66, send: 0.86, pan });
-            playBell(pentatonicFreq(12), { at: t + 0.03, gain: 0.036, dur: 0.52, send: 0.90, pan });
+            const f = pentatonicFreq(10);
+            playToneContour(f * 0.5, [[0, 0.98], [0.14, 1.0]], { at: t, gain: 0.052, attack: 0.003, send: 0.72, pan, wave: 'triangle' });
+            playToneContour(f * 2, [[0, 1.0], [0.065, 1.012]], { at: t, gain: 0.038, attack: 0.001, send: 0.74, pan, wave: 'sine' });
+            playBell(f, { at: t, gain: 0.082, dur: 0.72, send: 0.88, pan });
+            playBell(pentatonicFreq(12), { at: t + 0.032, gain: 0.050, dur: 0.60, send: 0.92, pan: clamp(pan + 0.14, -1, 1) });
+            playBell(pentatonicFreq(14), { at: t + 0.072, gain: 0.036, dur: 0.54, send: 0.92, pan: clamp(pan - 0.14, -1, 1) });
           } else if (rarity === 'secret') {
-            playBell(baseFreq, { at: t, gain: 0.078, dur: 0.78, send: 0.92, pan });
-            playBell(pentatonicFreq(12), { at: t + 0.03, gain: 0.034, dur: 0.60, send: 0.92, pan: clamp(pan + 0.1, -1, 1) });
-            playBell(pentatonicFreq(13), { at: t + 0.064, gain: 0.026, dur: 0.56, send: 0.95, pan: clamp(pan - 0.1, -1, 1) });
+            const f = pentatonicFreq(10);
+            playToneContour(f * 0.5, [[0, 0.95], [0.20, 1.02]], { at: t, gain: 0.062, attack: 0.003, send: 0.8, pan, wave: 'triangle' });
+            playFilteredNoise({ at: t, freqStart: 2200, freqEnd: 5800, q: 1.5, gain: 0.038, attack: 0.01, dur: 0.24, send: 0.78, panStart: pan, panEnd: pan });
+            [10, 12, 13, 15].forEach((st, idx) => {
+              playBell(pentatonicFreq(st), {
+                at: t + idx * 0.04,
+                gain: 0.084 - idx * 0.012,
+                dur: 0.84 - idx * 0.06,
+                send: 0.94,
+                pan: clamp(pan + (idx - 1.5) * 0.14, -1, 1),
+              });
+            });
           } else {
-            playBell(baseFreq, { at: t, gain: 0.084, dur: 0.88, send: 0.95, pan });
-            playBell(pentatonicFreq(12), { at: t + 0.028, gain: 0.038, dur: 0.68, send: 0.95, pan: clamp(pan + 0.12, -1, 1) });
-            playBell(pentatonicFreq(14), { at: t + 0.062, gain: 0.030, dur: 0.64, send: 0.96, pan: clamp(pan - 0.12, -1, 1) });
+            const f = pentatonicFreq(10);
+            playToneContour(f * 0.5, [[0, 0.92], [0.24, 1.06]], { at: t, gain: 0.070, attack: 0.003, send: 0.86, pan, wave: 'triangle' });
+            playFilteredNoise({ at: t, freqStart: 1800, freqEnd: 7200, q: 1.3, gain: 0.048, attack: 0.015, dur: 0.34, send: 0.86, panStart: -0.4, panEnd: 0.4 });
+            [10, 12, 14, 15, 17].forEach((st, idx) => {
+              playBell(pentatonicFreq(st), {
+                at: t + idx * 0.038,
+                gain: 0.088 - idx * 0.01,
+                dur: 0.96 - idx * 0.05,
+                send: 0.96,
+                pan: clamp(pan + (idx - 2) * 0.16, -1, 1),
+              });
+            });
           }
         },
         packArrive() {

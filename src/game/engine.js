@@ -68,17 +68,12 @@ function rollWeightedReward(rewards) {
   return rewards[rewards.length - 1];
 }
 
-function applyReward(profile, reward, { allowExceedCap = true } = {}) {
-  const maxStock = GAME_CONFIG.tickets.maxStock;
+function applyReward(profile, reward) {
   if (reward.tickets) {
-    profile.tickets = allowExceedCap
-      ? profile.tickets + reward.tickets
-      : Math.min(maxStock, profile.tickets + reward.tickets);
+    profile.tickets = (profile.tickets || 0) + reward.tickets;
   }
   if (reward.type === 'ticket') {
-    profile.tickets = allowExceedCap
-      ? profile.tickets + reward.amount
-      : Math.min(maxStock, profile.tickets + reward.amount);
+    profile.tickets = (profile.tickets || 0) + reward.amount;
   }
   if (reward.stardust) {
     profile.stardust = (profile.stardust || 0) + reward.stardust;
@@ -234,10 +229,9 @@ export function getCompanionGreeting(profile) {
   };
 }
 
-/** 每日签到、自动补给（上限 20 包）与每日首次 NFC 碰一碰随机奖励结算 */
+/** 每日签到、自动补给（无库存上限）与每日首次 NFC 碰一碰随机奖励结算 */
 export function settleDailyAndNfc(profile, { isNfc = false } = {}) {
   const today = todayKey();
-  const maxStock = GAME_CONFIG.tickets.maxStock;
   const dailySupply = GAME_CONFIG.tickets.dailySupply;
   const events = {
     welcomeAdded: 0,
@@ -254,7 +248,7 @@ export function settleDailyAndNfc(profile, { isNfc = false } = {}) {
   if (!profile.welcomeGranted) {
     profile.welcomeGranted = true;
     const add = GAME_CONFIG.tickets.welcomeTickets;
-    profile.tickets = Math.min(maxStock, profile.tickets + add);
+    profile.tickets = (profile.tickets || 0) + add;
     events.welcomeAdded = add;
     dirty = true;
   }
@@ -278,10 +272,10 @@ export function settleDailyAndNfc(profile, { isNfc = false } = {}) {
     const rawSupply = GAME_CONFIG.tickets.backfillMissedDays
       ? missedDays * dailySupply
       : dailySupply;
-    const before = profile.tickets;
-    profile.tickets = Math.min(maxStock, before + rawSupply);
-    events.dailyAdded = Math.max(0, profile.tickets - before);
-    events.cappedAtMax = before >= maxStock;
+    const before = profile.tickets || 0;
+    profile.tickets = before + rawSupply;
+    events.dailyAdded = rawSupply;
+    events.cappedAtMax = false;
     profile.daily.lastSupplyDate = today;
     // 每日首次登录附赠今日开运 Buff（可自用，也可每周一次分享给好友）
     const rDaily = Math.random();
@@ -299,12 +293,9 @@ export function settleDailyAndNfc(profile, { isNfc = false } = {}) {
       dirty = true;
     }
     if (profile.daily.lastNfcDate !== today) {
-      const pool =
-        profile.tickets >= maxStock
-          ? GAME_CONFIG.nfc.rewards.filter((r) => r.type !== 'ticket')
-          : GAME_CONFIG.nfc.rewards;
-      const chosen = rollWeightedReward(pool.length ? pool : GAME_CONFIG.nfc.rewards);
-      applyReward(profile, chosen, { allowExceedCap: true });
+      const pool = GAME_CONFIG.nfc.rewards;
+      const chosen = rollWeightedReward(pool);
+      applyReward(profile, chosen);
       profile.daily.lastNfcDate = today;
       profile.stats.nfcDays = (profile.stats.nfcDays || 0) + 1;
       events.nfcReward = chosen;

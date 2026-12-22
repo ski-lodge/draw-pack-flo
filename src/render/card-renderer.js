@@ -70,6 +70,58 @@ function getRarityGlowRgb(rarity) {
   return [0.95, 0.93, 0.88];
 }
 
+const ESCALATION_PALETTES = {
+  rare: { a: [0.24, 0.84, 1.0], b: [0.56, 0.94, 1.0], c: [0.92, 0.99, 1.0], aura: [0.23, 0.85, 1.0], rank: 2, mul: 0.96 },
+  holo: { a: [0.70, 0.40, 1.0], b: [0.94, 0.56, 1.0], c: [0.97, 0.92, 1.0], aura: [0.61, 0.42, 1.0], rank: 3, mul: 1.12 },
+  ultra: { a: [1.0, 0.82, 0.30], b: [0.98, 0.62, 0.18], c: [1.0, 0.98, 0.84], aura: [1.0, 0.75, 0.18], rank: 4, mul: 1.24 },
+  secret: { a: [0.98, 0.40, 0.94], b: [0.30, 0.86, 1.0], c: [1.0, 0.94, 0.80], aura: [1.0, 0.36, 0.84], rank: 5, mul: 1.32 },
+  live: { a: [0.04, 0.96, 0.85], b: [1.0, 0.42, 0.86], c: [0.96, 1.0, 0.98], aura: [0.0, 0.96, 0.83], rank: 6, mul: 1.44 },
+};
+
+function lerp3(a, b, t, out) {
+  out[0] = a[0] + (b[0] - a[0]) * t;
+  out[1] = a[1] + (b[1] - a[1]) * t;
+  out[2] = a[2] + (b[2] - a[2]) * t;
+}
+
+function sampleContinuousEscalation(chargeState, clockSec) {
+  const stages = chargeState.stages?.length ? chargeState.stages : [chargeState.stageRarity || 'rare'];
+  const totalSec = Math.max(0.14, chargeState.totalSec || 0.4);
+  const elapsed = Math.max(0, clockSec - (chargeState.startedAt || 0));
+  const u = clamp(elapsed / totalSec, 0, 1);
+
+  let idx0 = 0;
+  let idx1 = 0;
+  let blend = 0;
+
+  if (stages.length > 1) {
+    // 沿整段蓄力时间线做连续平滑色谱过渡，绝不出现断档或生硬跳色
+    const segPos = u * (stages.length - 1);
+    idx0 = Math.min(stages.length - 2, Math.floor(segPos));
+    idx1 = idx0 + 1;
+    const rawT = segPos - idx0;
+    blend = rawT * rawT * (3 - 2 * rawT); // smoothstep
+  }
+
+  const p0 = ESCALATION_PALETTES[stages[idx0]] || ESCALATION_PALETTES.rare;
+  const p1 = ESCALATION_PALETTES[stages[idx1]] || p0;
+  const easeIn = Math.min(1, u / 0.14);
+  const smoothIn = easeIn * easeIn * (3 - 2 * easeIn);
+  const surge = smoothIn * (0.58 + 0.82 * Math.pow(u, 0.72)) * (0.95 + 0.05 * Math.sin(clockSec * 16));
+
+  return {
+    u,
+    p0,
+    p1,
+    blend,
+    surge,
+    rank: p0.rank + (p1.rank - p0.rank) * blend,
+    mul: p0.mul + (p1.mul - p0.mul) * blend,
+    isSecretWeight: (stages[idx0] === 'secret' ? 1 - blend : 0) + (stages[idx1] === 'secret' ? blend : 0),
+    isLiveWeight: (stages[idx0] === 'live' ? 1 - blend : 0) + (stages[idx1] === 'live' ? blend : 0),
+  };
+}
+
 export class Card3DView {
   constructor(
     def,
@@ -83,6 +135,7 @@ export class Card3DView {
       showBorderMist = true,
       animateReveal = true,
       onBadgeIgnite = null,
+      onGlintSweep = null,
     } = {}
   ) {
     this.def = def;
@@ -93,6 +146,7 @@ export class Card3DView {
     this.showBorderMist = showBorderMist;
     this.animateReveal = animateReveal;
     this.onBadgeIgnite = onBadgeIgnite;
+    this.onGlintSweep = onGlintSweep;
     this.cardW = cardW;
     this.cardH = cardW / CARD_ASPECT;
     this.vw = vw;
@@ -102,6 +156,7 @@ export class Card3DView {
 
     this._frontShownAt = null;
     this._badgeIgnited = !animateReveal;
+    this._glintSwept = !animateReveal;
     this._glowRgb = getRarityGlowRgb(def.rarity);
     this._crestCenterX = 0;
     this._crestCenterY = 0;
@@ -485,6 +540,8 @@ export class Card3DView {
     clockSec,
     stageShakeX = 0,
     stageShakeY = 0,
+    chargeState = null,
+    pressProgress = 0,
   }) {
     const totalRy = ry + flipDeg;
 
@@ -508,6 +565,10 @@ export class Card3DView {
     m4Scale(S, scale, scale, 1);
     this._writePose(this.shadowShader, S, -5.5);
 
+    const perspAA = 1400 / Math.max(200, 1400 - z);
+    const renderedH = Math.max(120, this.cardH * scale * perspAA);
+    const edgeAA = clamp(1.35 / renderedH, 0.0022, 0.011);
+
     const radY = (totalRy * Math.PI) / 180;
     const sideProfile = Math.abs(Math.sin(radY));
     const sideGlint = Math.pow(sideProfile, 1.8) * (0.55 + 0.45 * Math.sin(clockSec * 2.8 + radY * 2.0));
@@ -516,6 +577,7 @@ export class Card3DView {
       const e = this.edges[i];
       this._writePose(e.shader, M, e.zVal);
       const su = e.shader.resources.solidUniforms.uniforms;
+      su.uEdgeAA = edgeAA;
       if (e.isCore) {
         const coreBoost = 1 + sideGlint * 0.45;
         su.uColorVec[0] = Math.min(1, baseRgb[0] * e.shade * coreBoost);
@@ -548,41 +610,27 @@ export class Card3DView {
     this._lastClockSec = clockSec;
 
     const hasFoil = Boolean(this.foilVariant);
-    // 阶段 1（翻牌前）：仅在未翻开背面悬念期显示窄幅无丝线圆点粒子；翻牌后立刻消失
-    const showPreRevealDots = this.showBorderMist && settled && !revealed && this.meta.rank >= 2 && !frontFacing;
-    this.auraMesh.visible = showPreRevealDots;
-    if (showPreRevealDots) {
+    // 阶段 1（零剧透连续丝滑多阶跃迁）：未翻开且静置时彻底隐藏任何稀有度光效，保持 5 张卡一致未知感；
+    // 点击翻卡进入蓄力跃迁（chargeState.active）后，按连续时间线平滑过渡色谱并单调递增光能，零断档！
+    const isChargingStage = Boolean(chargeState?.active && !revealed && !frontFacing);
+    const esc = isChargingStage ? sampleContinuousEscalation(chargeState, clockSec) : null;
+
+    this.auraMesh.visible = this.showBorderMist && isChargingStage;
+    if (this.auraMesh.visible && esc) {
       this._writePose(this.auraShader, M, -6.2);
       const mu = this.auraShader.resources.mistUniforms.uniforms;
       mu.uTime = clockSec;
-      mu.uRarityRank = this.meta.rank;
+      mu.uRarityRank = esc.rank;
 
       const cA = mu.uColorA;
       const cB = mu.uColorB;
       const cC = mu.uColorC;
-      const hoverBoost = hovered ? 0.18 : 0;
-
-      if (this.def.rarity === 'live') {
-        cA[0] = 0.04; cA[1] = 0.95; cA[2] = 0.84; cA[3] = Math.min(0.95, 0.78 + hoverBoost);
-        cB[0] = 1.00; cB[1] = 0.42; cB[2] = 0.86; cB[3] = 1.25;
-        cC[0] = 0.94; cC[1] = 1.00; cC[2] = 0.98; cC[3] = 1.0;
-      } else if (this.def.rarity === 'secret') {
-        cA[0] = 0.92; cA[1] = 0.44; cA[2] = 0.98; cA[3] = Math.min(0.92, 0.74 + hoverBoost);
-        cB[0] = 0.28; cB[1] = 0.84; cB[2] = 1.00; cB[3] = 1.18;
-        cC[0] = 1.00; cC[1] = 0.94; cC[2] = 0.80; cC[3] = 1.0;
-      } else if (this.def.rarity === 'ultra') {
-        cA[0] = 1.00; cA[1] = 0.82; cA[2] = 0.34; cA[3] = Math.min(0.88, 0.68 + hoverBoost);
-        cB[0] = 0.74; cB[1] = 0.56; cB[2] = 1.00; cB[3] = 1.10;
-        cC[0] = 1.00; cC[1] = 0.98; cC[2] = 0.86; cC[3] = 1.0;
-      } else if (this.def.rarity === 'holo') {
-        cA[0] = 0.68; cA[1] = 0.42; cA[2] = 1.00; cA[3] = Math.min(0.82, 0.60 + hoverBoost);
-        cB[0] = 0.92; cB[1] = 0.56; cB[2] = 1.00; cB[3] = 0.98;
-        cC[0] = 0.97; cC[1] = 0.92; cC[2] = 1.00; cC[3] = 1.0;
-      } else {
-        cA[0] = 0.24; cA[1] = 0.82; cA[2] = 1.00; cA[3] = Math.min(0.68, 0.48 + hoverBoost * 0.7);
-        cB[0] = 0.54; cB[1] = 0.94; cB[2] = 1.00; cB[3] = 0.84;
-        cC[0] = 0.90; cC[1] = 0.99; cC[2] = 1.00; cC[3] = 1.0;
-      }
+      lerp3(esc.p0.a, esc.p1.a, esc.blend, cA);
+      lerp3(esc.p0.b, esc.p1.b, esc.blend, cB);
+      lerp3(esc.p0.c, esc.p1.c, esc.blend, cC);
+      cA[3] = clamp(esc.surge * 0.94, 0, 1.0);
+      cB[3] = esc.mul;
+      cC[3] = 1.0;
     }
 
     // 阶段 2（翻牌后）：粒子消失，平滑切换为多阶精雕流光边框特效（展台 showBorderMist=false 时不显示）
@@ -601,7 +649,7 @@ export class Card3DView {
       bu.uHoverBoost = hovered ? 1 : 0;
       bu.uCraftBoost = hasFoil ? (this.foilVariant.key === 'prism' ? 1.0 : 0.65) : 0;
 
-      // 按 5 阶高罕稀有度与异画工艺分配差异化边框特效（1=淡出柔光双轨 / 2=多色渐变流光 / 3=鎏金紫晶粒子 / 4=星云流光 / 5=极光星云复合）
+      // 按 5 阶高罕稀有度与异画工艺分配差异化边框特效（1=冰蓝双轨 / 2=紫晶全息双丝带 / 3=皇家鎏金浮雕 / 4=星云流光 / 5=极光星云复合）
       let styleId = 1;
       if (this.def.rarity === 'live') styleId = 5;
       else if (this.def.rarity === 'secret') styleId = 4;
@@ -616,9 +664,23 @@ export class Card3DView {
     if (!frontFacing) {
       this._writePose(this.backShader, B, 5.2);
       const bu = this.backShader.resources.backUniforms.uniforms;
-      bu.uAuraActive = settled && !revealed && this.meta.rank >= 2 ? 1 : 0;
+      if (isChargingStage && esc) {
+        const auraRgb = [0, 0, 0];
+        lerp3(esc.p0.aura, esc.p1.aura, esc.blend, auraRgb);
+        bu.uAuraColor.set(auraRgb);
+        bu.uIsSecret = esc.isSecretWeight > 0.55 ? 1 : 0;
+        bu.uIsLive = esc.isLiveWeight > 0.55 ? 1 : 0;
+        bu.uAuraActive = clamp(esc.surge * 1.08, 0, 1.4);
+      } else {
+        // 未点击前 100% 去除彩色光晕，保留统一未知卡背质感
+        bu.uAuraActive = 0;
+        bu.uIsSecret = 0;
+        bu.uIsLive = 0;
+      }
+      bu.uChargeGlow = clamp(pressProgress, 0, 1.2);
       bu.uHovered = hovered ? 1 : 0;
       bu.uTime = clockSec;
+      bu.uEdgeAA = edgeAA;
     }
 
     this.frontMesh.visible = frontFacing;
@@ -652,6 +714,7 @@ export class Card3DView {
       hu.uPy = 50 - ny * 50;
       hu.uHyp = Math.min(1, Math.hypot(nx, ny));
       hu.uTime = clockSec;
+      hu.uEdgeAA = edgeAA;
 
       // 三阶段显现编排（整体提前 0.8s，更明快利落）：
       //   Stage 1 (0.00s ~ 0.20s): 100% 纯净无遮挡全幅原画初见展示（无文字、无徽章、无角标）
@@ -670,6 +733,21 @@ export class Card3DView {
       const TEXT_START = 0.2;
       const TEXT_DUR = 0.38;
       const BADGE_START = hasFloatingText ? 0.62 : 0.32;
+      const GLINT_START = BADGE_START + 0.22;
+      const GLINT_DUR = 0.54;
+
+      // 阶段 4（高阶卡专属）：等级徽章「叮」点亮 0.22s 后斜着扫过一道干脆镜面高光
+      if (this.animateReveal && this.meta.rank >= 3 && elapsed >= GLINT_START && elapsed < GLINT_START + GLINT_DUR) {
+        if (!this._glintSwept) {
+          this._glintSwept = true;
+          this.onGlintSweep?.({ def: this.def });
+        }
+        const gU = clamp((elapsed - GLINT_START) / GLINT_DUR, 0, 1);
+        const gEase = gU < 0.5 ? 2 * gU * gU : 1 - Math.pow(-2 * gU + 2, 2) / 2;
+        hu.uPostSweep = -0.35 + gEase * 1.80;
+      } else {
+        hu.uPostSweep = -1;
+      }
 
       // Stage 2: 纯悬浮卡片文字（卡名 + 卡号，无底框区块）
       if (this.textMesh) {

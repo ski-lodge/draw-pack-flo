@@ -33,9 +33,9 @@ export const GAME_CONFIG = {
     welcomeTickets: 3,
     /** 每天自动补给的卡包数 */
     dailySupply: 1,
-    /** 卡包库存上限（当天不拆会自动存着，上限 20 包） */
-    maxStock: 20,
-    /** 几天没上线时，是否自动补发错过的每日补给（仍受 20 包上限限制） */
+    /** 卡包库存无上限（已取消 20 包封顶，null 表示不限制累积） */
+    maxStock: null,
+    /** 几天没上线时，是否自动补发错过的每日补给 */
     backfillMissedDays: true,
   },
 
@@ -367,11 +367,36 @@ export const ACHIEVEMENTS = [
 
 /** 道具显示元数据（搭配 src/ui/icons.js 矢量图标渲染） */
 export const BUFF_META = {
-  luck: { iconKey: 'luck', name: '幸运加持', short: '幸运' },
-  regret: { iconKey: 'regret', name: '后悔卡', short: '后悔' },
-  selector: { iconKey: 'selector', name: '自选契约', short: '自选' },
-  god: { iconKey: 'god', name: '欧皇包', short: '欧皇' },
-  boxExpand: { iconKey: 'boxExpand', name: '典藏扩盒令', short: '扩盒' },
+  luck: {
+    iconKey: 'luck',
+    name: '幸运加持',
+    short: '幸运',
+    desc: '启用后下一包高阶稀有与鎏金/秘藏概率大幅提升',
+  },
+  regret: {
+    iconKey: 'regret',
+    name: '后悔卡',
+    short: '后悔',
+    desc: '拆包后可在结算界面撤销当前卡包并免费重抽',
+  },
+  selector: {
+    iconKey: 'selector',
+    name: '自选契约',
+    short: '自选',
+    desc: '前往典藏册任选一张未收录卡牌立即点亮（最高秘藏）',
+  },
+  god: {
+    iconKey: 'god',
+    name: '欧皇包',
+    short: '欧皇',
+    desc: '将当前卡包直接升级为全高罕至尊全闪包',
+  },
+  boxExpand: {
+    iconKey: 'boxExpand',
+    name: '典藏扩盒令',
+    short: '扩盒',
+    desc: '为指定 IP 卡包盒永久扩容 1 个可选槽位（上限 5 包）',
+  },
 };
 
 /** 隐藏成就的诗意神秘线索（用于星尘占卜提示玩法，不直接剧透标题与精准数值） */

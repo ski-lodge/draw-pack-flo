@@ -1,0 +1,10 @@
+{
+  "name": "PRISM 全息典藏拆包台",
+  "short_name": "PRISM 拆包台",
+  "description": "多 IP 全息典藏抽卡台与 3D 赏卡展台",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070b09",
+  "theme_color": "#070b09",
+  "lang": "zh-CN"
+}

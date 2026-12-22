@@ -1,5 +1,5 @@
 /**
- * Tier V (SECRET) & Tier VI (LIVE) 典藏卡牌人物台词语音引擎
+ * Tier III (HOLO) ~ Tier VI (LIVE) 高阶典藏卡牌人物台词语音引擎
  * - 自动按 `CARD_VOICE_LINES` 播放 `public/assets/audio/voices/<cardId>.mp3`
  * - 播放时自动平滑压低 BGM（Ducking），同步触发顶部电影感双语台词字幕回调
  * - 静音或音频受限时优雅降级为静默台词展示，零控制台报错
@@ -94,11 +94,13 @@ export function createVoiceController({
         onDuckBgm?.(true);
       }
 
+      const startedAtMs = performance.now();
       const finish = () => {
         if (mySeq !== playSeq) return;
         if (activeAudio === audio) activeAudio = null;
         releaseDuck();
-        scheduleSilentDismiss(850);
+        const elapsedMs = performance.now() - startedAtMs;
+        scheduleSilentDismiss(Math.max(950, 2600 - elapsedMs));
       };
 
       audio.addEventListener('ended', finish, { once: true });
@@ -122,8 +124,8 @@ export function createVoiceController({
           scheduleSilentDismiss(3200);
         });
       }
-      // 安全兜底超时，防止异常流卡死字幕
-      scheduleSilentDismiss(7800);
+      // 安全兜底超时（覆盖最长 ~8.5s 原声切片），防止异常流卡死字幕
+      scheduleSilentDismiss(11500);
       return true;
     } catch {
       releaseDuck();

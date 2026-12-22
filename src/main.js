@@ -44,6 +44,12 @@ import {
   getPackById,
 } from './packs-registry.js';
 import { createSoundController } from './sound.js';
+import { createMotionShakeController } from './input/motion-shake.js';
+import {
+  cancelCardChoreography,
+  PRESS_SINK_SEC,
+  runCardFlipChoreography,
+} from './game/reveal-choreography.js';
 import { createBgmController } from './audio/bgm-engine.js';
 import { createVoiceController } from './audio/voice-engine.js';
 import { createMultiStageController } from './ui/multi-stage.js';
@@ -98,7 +104,8 @@ import {
 } from './game/lucky-share.js';
 import { createCloudSyncController } from './game/cloud-sync.js';
 import { detectFestivalToday, formatDurationCn, todayKey } from './game/date-utils.js';
-import { loadImage, prefetchIdleThumbs, preloadPackAssets } from './textures.js';
+import { getCardBackTexture, loadImage, prefetchIdleThumbs, preloadPackAssets } from './textures.js';
+import { ensurePackAssetsCached, initPersistentMediaCache } from './assets-preloader.js';
 import { FoilPackRenderer, PACK_ASPECT, StageBackdropRenderer } from './render/stage-pack.js';
 import { LightJetRenderer } from './render/light-jet.js';
 import { CARD_ASPECT, Card3DView } from './render/card-renderer.js';
@@ -141,10 +148,53 @@ const companionKicker = $('#companionKicker');
 const companionLine = $('#companionLine');
 
 const shakeBtn = $('#shakeBtn');
+const stageStockPill = $('#stageStockPill');
+const stageStockVal = $('#stageStockVal');
+const stageRightTools = $('#stageRightTools');
+const stageItemsBtn = $('#stageItemsBtn');
+const stageItemsBadge = $('#stageItemsBadge');
+const stageItemsArmedDot = $('#stageItemsArmedDot');
+const itemsPopover = $('#itemsPopover');
+const itemsPopoverBackdrop = $('#itemsPopoverBackdrop');
+const closeItemsPopoverBtn = $('#closeItemsPopoverBtn');
+const itemsPopoverList = $('#itemsPopoverList');
+const stagePityText = $('#stagePityText');
 const fivePullBtn = $('#fivePullBtn');
+const singleNextBtn = $('#singleNextBtn');
 const flipAllBtn = $('#flipAllBtn');
 const regretBtn = $('#regretBtn');
 const againBtn = $('#againBtn');
+const singleStageHud = $('#singleStageHud');
+const singleExitBtn = $('#singleExitBtn');
+const singleHudDots = $('#singleHudDots');
+const singleHudLabel = $('#singleHudLabel');
+const mobileBottomNav = $('#mobileBottomNav');
+const mTabPack = $('#mTabPack');
+const mTabBinder = $('#mTabBinder');
+const mTabWorkshop = $('#mTabWorkshop');
+const mTabProfile = $('#mTabProfile');
+const mTabPackBadge = $('#mTabPackBadge');
+const mTabBinderBadge = $('#mTabBinderBadge');
+const mTabWorkshopDot = $('#mTabWorkshopDot');
+const mTabSyncDot = $('#mTabSyncDot');
+const mobileProfileModal = $('#mobileProfileModal');
+const mobileProfileBackdrop = $('#mobileProfileBackdrop');
+const closeMobileProfileBtn = $('#closeMobileProfileBtn');
+const mpAccountCardBtn = $('#mpAccountCardBtn');
+const mpRankCrest = $('#mpRankCrest');
+const mpAccountName = $('#mpAccountName');
+const mpAccountHint = $('#mpAccountHint');
+const mpGalleryBtn = $('#mpGalleryBtn');
+const mpCodexBtn = $('#mpCodexBtn');
+const mpShareBtn = $('#mpShareBtn');
+const mpShareDot = $('#mpShareDot');
+const mpLetterBtn = $('#mpLetterBtn');
+const mpThemeBtn = $('#mpThemeBtn');
+const mpThemeLabel = $('#mpThemeLabel');
+const mpAudioBtn = $('#mpAudioBtn');
+const mpMotionShakeBtn = $('#mpMotionShakeBtn');
+const mpMotionShakeLabel = $('#mpMotionShakeLabel');
+const mpMotionShakePill = $('#mpMotionShakePill');
 const muteBtn = $('#muteBtn');
 const themeModeBtn = $('#themeModeBtn');
 const themeModeLabel = $('#themeModeLabel');
@@ -157,6 +207,7 @@ const binderCountEl = $('#binderCount');
 const supplyBadge = $('#supplyBadge');
 const ticketCountText = $('#ticketCountText');
 const pityBadge = $('#pityBadge');
+const pityGaugeFill = $('#pityGaugeFill');
 const hardPityText = $('#hardPityText');
 const pityTextEl = $('#pityText');
 const pityPips = [...pityBadge.querySelectorAll('.pity-pip')];
@@ -180,9 +231,16 @@ const fortuneCloseBtn = $('#fortuneCloseBtn');
 const binderModal = $('#binderModal');
 const binderBackdrop = $('#binderBackdrop');
 const binderTitle = $('#binderTitle');
-const binderStatsText = $('#binderStatsText');
-const binderOpenCodexBtn = $('#binderOpenCodexBtn');
+const binderProgressPill = $('#binderProgressPill');
+const binderProgressVal = $('#binderProgressVal');
+const binderProgressFill = $('#binderProgressFill');
+const binderProgressPct = $('#binderProgressPct');
 const binderFilterBar = $('#binderFilterBar');
+const packPreloadOverlay = $('#packPreloadOverlay');
+const packPreloadTitle = $('#packPreloadTitle');
+const packPreloadPct = $('#packPreloadPct');
+const packPreloadFill = $('#packPreloadFill');
+const packPreloadStatus = $('#packPreloadStatus');
 const binderWishHint = $('#binderWishHint');
 const selectorBanner = $('#selectorBanner');
 const binderGrid = $('#binderGrid');
@@ -198,6 +256,7 @@ const packModalBackdrop = $('#packModalBackdrop');
 const packModalStats = $('#packModalStats');
 const packIpTabs = $('#packIpTabs');
 const packGrid = $('#packGrid');
+const packOpenCodexBtn = $('#packOpenCodexBtn');
 const closePackModalBtn = $('#closePackModalBtn');
 
 const authModal = $('#authModal');
@@ -363,9 +422,15 @@ voice = createVoiceController({
       voiceCaption.hidden = true;
       return;
     }
+    const VOICE_TIER_LABELS = {
+      holo: 'VOICE · HOLO III',
+      ultra: 'VOICE · ULTRA IV',
+      secret: 'VOICE · SECRET V',
+      live: 'VOICE · LIVE VI',
+    };
     voiceCaption.dataset.rarity = payload.rarity || 'secret';
     if (voiceSpeaker) voiceSpeaker.textContent = payload.speaker || '角色语音';
-    if (voiceTierTag) voiceTierTag.textContent = payload.rarity === 'live' ? 'VOICE · LIVE VI' : 'VOICE · SECRET V';
+    if (voiceTierTag) voiceTierTag.textContent = VOICE_TIER_LABELS[payload.rarity] || 'VOICE · ARCHIVE';
     if (voiceLineCn) voiceLineCn.textContent = payload.lineCn || '';
     if (voiceLineJp) voiceLineJp.textContent = payload.lineJp || '';
     voiceCaption.hidden = false;
@@ -608,6 +673,7 @@ const cloudSync = createCloudSyncController({
     syncDot.dataset.status = status;
     if (mSyncDot) mSyncDot.dataset.status = status;
     if (mobileMenuSyncDot) mobileMenuSyncDot.dataset.status = status;
+    if (mTabSyncDot) mTabSyncDot.dataset.status = status;
     const rankInfo = getCollectorRankInfo(profile);
     const label = user ? user.displayName : rankInfo.current.title;
     accountLabel.textContent = label;
@@ -636,7 +702,7 @@ function syncActivePackChrome() {
     activePack.brand.logo === activeIp.wordmarkSub
       ? `${activePack.code} ARCHIVE`
       : activeIp.wordmarkSub;
-  binderTitle.textContent = `${activePack.brand.logo} · ${activeIp.name}（${activePack.code}）典藏卡册`;
+  binderTitle.textContent = `${activeIp.name} · 典藏卡册`;
   document.title = `${activePack.brand.logo} · ${activeIp.name} ${activePack.code} 全息典藏拆包台`;
   packA11yBtn.setAttribute(
     'aria-label',
@@ -684,6 +750,11 @@ let jetAnchorFrozen = { y: 0, rx: 0, ry: 0, rz: 0, sq: 0 };
 
 let cards = [];
 let zoomedCard = null;
+let singleMobilePhase = 'grid'; // 'stack' (TCG Pocket 逐张大卡叠翻) | 'grid' (零遮挡上3下2结算阵)
+let singleStackOrder = []; // cards 按稀有度升序排列（压轴最高罕留到第 5 张 & 底排放大位）
+let singleStackCursor = 0; // 当前顶层卡索引 0..4
+let singleStackSwipe = null; // { id, x0, y0, dx, dy }
+let wasMultiActiveBeforeGallery = false;
 let kbFocusedSlot = -1;
 
 let clockSec = 0;
@@ -720,6 +791,78 @@ function toggleMobileMenu() {
   }
 }
 
+function isMobileStackLayout() {
+  return vw <= 860 && vh > vw * 1.02;
+}
+
+function syncImmersiveChrome() {
+  const isSingleReveal = appView === 'pack' && !multiStage.isActive() && (stageState === 'open' || stageState === 'spread' || isTearing);
+  const isImmersive = appView === 'gallery' || multiStage.isActive() || isSingleReveal;
+  document.body.classList.toggle('mobile-immersive', isImmersive);
+  document.body.classList.toggle('single-spread-active', appView === 'pack' && !multiStage.isActive() && (stageState === 'open' || stageState === 'spread'));
+  syncSingleStageHud();
+  syncMobileBottomNav();
+}
+
+function syncMobileBottomNav() {
+  if (!mobileBottomNav) return;
+  const activeTab = !achModal.hidden
+    ? 'workshop'
+    : !binderModal.hidden
+      ? 'binder'
+      : mobileProfileModal && !mobileProfileModal.hidden
+        ? 'profile'
+        : 'pack';
+  document.body.classList.toggle('mobile-tab-page-open', activeTab !== 'pack');
+  [mTabPack, mTabBinder, mTabWorkshop, mTabProfile].forEach((btn) => {
+    if (!btn) return;
+    btn.classList.toggle('active', btn.dataset.mtab === activeTab);
+  });
+}
+
+function syncSingleStageHud() {
+  if (!singleStageHud) return;
+  const show =
+    appView === 'pack' &&
+    !multiStage.isActive() &&
+    stageState === 'spread' &&
+    isMobileStackLayout() &&
+    cards.length > 0;
+  singleStageHud.hidden = !show;
+  if (!show) return;
+
+  const order = singleStackOrder.length === cards.length ? singleStackOrder : cards;
+  if (singleHudDots) {
+    const dots = [...singleHudDots.children];
+    order.forEach((c, idx) => {
+      const dot = dots[idx];
+      if (!dot) return;
+      dot.className = '';
+      if (c.revealed) {
+        dot.classList.add('is-revealed', `r-${c.def.rarity}`);
+      }
+      if (singleMobilePhase === 'stack' && idx === singleStackCursor) {
+        dot.classList.add('is-current');
+      }
+    });
+  }
+  if (singleHudLabel) {
+    if (singleMobilePhase === 'stack') {
+      const cur = order[singleStackCursor];
+      const stepNum = Math.min(order.length, singleStackCursor + 1);
+      if (cur && !cur.revealed) {
+        singleHudLabel.textContent = `${stepNum} / ${order.length} · 轻点或滑动翻开`;
+      } else if (stepNum < order.length) {
+        singleHudLabel.textContent = `${stepNum} / ${order.length} · 轻点或左滑看下一张`;
+      } else {
+        singleHudLabel.textContent = `${order.length} / ${order.length} · 轻点查看全包总览`;
+      }
+    } else {
+      singleHudLabel.textContent = zoomedCard ? '3D 检视中 · 轻点返回总览' : '本包 5 卡总览 · 点卡放大';
+    }
+  }
+}
+
 function syncMobileMenuState() {
   mNavPackBtn?.classList.toggle('active', appView === 'pack');
   mNavGalleryBtn?.classList.toggle('active', appView === 'gallery');
@@ -731,6 +874,14 @@ function syncMobileMenuState() {
     mAccountSub.textContent = cloudUser ? cloudUser.displayName : rankInfo.current.title;
   }
   if (mThemeLabel) mThemeLabel.textContent = currentStudioLight === 'dark' ? '切换白昼展台' : '切换暗房聚光';
+  if (mpThemeLabel) mpThemeLabel.textContent = currentStudioLight === 'dark' ? '切换白昼展台' : '切换暗房聚光';
+  if (mpRankCrest && rankInfo) mpRankCrest.innerHTML = getRankCrestSvg(rankInfo.current.level, 26);
+  if (mpAccountName && rankInfo) mpAccountName.textContent = cloudUser ? cloudUser.displayName : rankInfo.current.title;
+  if (mpAccountHint) {
+    mpAccountHint.textContent = cloudUser
+      ? `已登录云端 · 成就 ${achDone}/${ACHIEVEMENTS.length} · 随时跨设备同步`
+      : `访客本地存档 · 成就 ${achDone}/${ACHIEVEMENTS.length} · 点击登录云同步`;
+  }
   syncAudioMixerUi();
 }
 
@@ -744,9 +895,17 @@ function isAnyModalOpen() {
     !nfcModal.hidden ||
     !boxExpandModal.hidden ||
     !giftLetterModal.hidden ||
+    Boolean(itemsPopover && !itemsPopover.hidden) ||
+    Boolean(mobileProfileModal && !mobileProfileModal.hidden) ||
     Boolean(mobileMenuPopover && !mobileMenuPopover.hidden) ||
     Boolean(audioMixerPopover && !audioMixerPopover.hidden)
   );
+}
+
+function closeItemsPopover() {
+  if (!itemsPopover || itemsPopover.hidden) return;
+  itemsPopover.hidden = true;
+  stageItemsBtn?.setAttribute('aria-expanded', 'false');
 }
 
 function closeAllModals() {
@@ -758,17 +917,22 @@ function closeAllModals() {
   nfcModal.hidden = true;
   boxExpandModal.hidden = true;
   giftLetterModal.hidden = true;
+  if (mobileProfileModal) mobileProfileModal.hidden = true;
+  closeItemsPopover();
   closeMobileMenu();
   closeAudioMixer();
+  syncMobileBottomNav();
 }
 
 function measureStage() {
   vw = Math.max(320, window.innerWidth);
   vh = Math.max(320, window.innerHeight);
-  const isPortrait = vh > vw * 1.15;
-  packHeight = Math.min(420, vh * (isPortrait ? 0.48 : 0.53), vw * 1.05);
+  const isPortrait = vh > vw * 1.05;
+  packHeight = isPortrait
+    ? Math.min(452, vh * 0.56, vw * 1.18)
+    : Math.min(428, vh * 0.54, vw * 1.05);
   packWidth = packHeight * PACK_ASPECT;
-  baseCardWidth = packWidth * 0.8;
+  baseCardWidth = packWidth * 0.82;
 
   if (app) {
     app.renderer.resize(vw, vh);
@@ -785,11 +949,13 @@ function measureStage() {
     }
     multiStage?.resize(vw, vh, packWidth, packHeight, baseCardWidth);
   }
+  syncSingleStageHud();
 }
 
 function computeZoomScale() {
   const cardH = baseCardWidth / CARD_ASPECT;
-  return Math.min(1.28, (vw * 0.78) / baseCardWidth, (vh * 0.72) / cardH);
+  const persp = PERSPECTIVE / (PERSPECTIVE - 250);
+  return Math.min(1.42, (vw * 0.78) / (baseCardWidth * persp), (vh * 0.72) / (cardH * persp));
 }
 
 function packLocalToStage(lx, ly, lz) {
@@ -907,71 +1073,156 @@ function announceNewAchievements(unlockedList) {
   );
 }
 
-function renderBuffQuickBar() {
-  if (stageState !== 'enter' && stageState !== 'idle') {
-    buffBar.hidden = true;
-    return;
-  }
-  const chips = [];
-  if ((profile.buffs.luck || 0) > 0) {
-    chips.push(
-      `<button type="button" class="buff-chip relic-item-chip${armedLuckBuff ? ' armed' : ''}" data-buff="luck" data-item-type="luck">
-        <span class="buff-chip-orb" aria-hidden="true">${getBuffIconSvg(BUFF_META.luck.iconKey, 20)}</span>
-        <span class="buff-chip-label">幸运加持</span>
-        <em class="buff-chip-qty">×${profile.buffs.luck}</em>
-        ${armedLuckBuff ? '<span class="buff-chip-state">已启用</span>' : ''}
-      </button>`
-    );
-  }
-  if ((profile.buffs.god || 0) > 0) {
-    chips.push(
-      `<button type="button" class="buff-chip relic-item-chip${armedGodBuff ? ' armed' : ''}" data-buff="god" data-item-type="god">
-        <span class="buff-chip-orb" aria-hidden="true">${getBuffIconSvg(BUFF_META.god.iconKey, 20)}</span>
-        <span class="buff-chip-label">欧皇包</span>
-        <em class="buff-chip-qty">×${profile.buffs.god}</em>
-        ${armedGodBuff ? '<span class="buff-chip-state">已装填</span>' : ''}
-      </button>`
-    );
-  }
-  if ((profile.buffs.selector || 0) > 0) {
-    chips.push(
-      `<button type="button" class="buff-chip relic-item-chip" data-buff="selector" data-item-type="selector">
-        <span class="buff-chip-orb" aria-hidden="true">${getBuffIconSvg(BUFF_META.selector.iconKey, 20)}</span>
-        <span class="buff-chip-label">自选契约</span>
-        <em class="buff-chip-qty">×${profile.buffs.selector}</em>
-      </button>`
-    );
-  }
-  if ((profile.buffs.boxExpand || 0) > 0) {
-    chips.push(
-      `<button type="button" class="buff-chip relic-item-chip" data-buff="boxExpand" data-item-type="boxExpand">
-        <span class="buff-chip-orb" aria-hidden="true">${getBuffIconSvg(BUFF_META.boxExpand.iconKey, 20)}</span>
-        <span class="buff-chip-label">典藏扩盒令</span>
-        <em class="buff-chip-qty">×${profile.buffs.boxExpand}</em>
-      </button>`
-    );
-  }
-  if (!chips.length) {
-    buffBar.hidden = true;
-    buffBar.innerHTML = '';
-    return;
-  }
-  buffBar.innerHTML = chips.join('');
-  buffBar.hidden = false;
+function syncStageLobbyHud() {
+  const showLobbyHud =
+    appView === 'pack' &&
+    !multiStage.isActive() &&
+    (stageState === 'enter' || stageState === 'idle') &&
+    !isTearing;
+  if (stageStockPill) stageStockPill.hidden = !showLobbyHud;
+  if (stageRightTools) stageRightTools.hidden = !showLobbyHud;
+  if (stagePityText) stagePityText.hidden = !showLobbyHud;
+  if (!showLobbyHud) closeItemsPopover();
 }
 
-buffBar.addEventListener('click', (e) => {
-  const btn = e.target.closest('[data-buff]');
-  if (!btn) return;
-  sound.call('click');
-  const key = btn.dataset.buff;
+function renderItemsPopover() {
+  if (!itemsPopoverList) return;
+  const rows = [];
+  const luckQty = profile.buffs.luck || 0;
+  const godQty = profile.buffs.god || 0;
+  const selectorQty = profile.buffs.selector || 0;
+  const boxExpandQty = profile.buffs.boxExpand || 0;
+  const regretQty = profile.buffs.regret || 0;
 
+  if (luckQty > 0) {
+    rows.push(`
+      <button type="button" class="items-popover-row${armedLuckBuff ? ' armed' : ''}" data-buff="luck" data-item-type="luck">
+        <span class="items-row-orb" aria-hidden="true">${getBuffIconSvg(BUFF_META.luck.iconKey, 22)}</span>
+        <span class="items-row-copy">
+          <strong>${BUFF_META.luck.name} <em>×${luckQty}</em></strong>
+          <small>${BUFF_META.luck.desc}</small>
+        </span>
+        <span class="items-row-state">${armedLuckBuff ? '已启用' : '启用'}</span>
+      </button>`);
+  }
+  if (godQty > 0) {
+    rows.push(`
+      <button type="button" class="items-popover-row${armedGodBuff ? ' armed' : ''}" data-buff="god" data-item-type="god">
+        <span class="items-row-orb" aria-hidden="true">${getBuffIconSvg(BUFF_META.god.iconKey, 22)}</span>
+        <span class="items-row-copy">
+          <strong>${BUFF_META.god.name} <em>×${godQty}</em></strong>
+          <small>${BUFF_META.god.desc}</small>
+        </span>
+        <span class="items-row-state">${armedGodBuff ? '已装填' : '装填'}</span>
+      </button>`);
+  }
+  if (selectorQty > 0) {
+    rows.push(`
+      <button type="button" class="items-popover-row" data-buff="selector" data-item-type="selector">
+        <span class="items-row-orb" aria-hidden="true">${getBuffIconSvg(BUFF_META.selector.iconKey, 22)}</span>
+        <span class="items-row-copy">
+          <strong>${BUFF_META.selector.name} <em>×${selectorQty}</em></strong>
+          <small>${BUFF_META.selector.desc}</small>
+        </span>
+        <span class="items-row-state">去选卡</span>
+      </button>`);
+  }
+  if (boxExpandQty > 0) {
+    rows.push(`
+      <button type="button" class="items-popover-row" data-buff="boxExpand" data-item-type="boxExpand">
+        <span class="items-row-orb" aria-hidden="true">${getBuffIconSvg(BUFF_META.boxExpand.iconKey, 22)}</span>
+        <span class="items-row-copy">
+          <strong>${BUFF_META.boxExpand.name} <em>×${boxExpandQty}</em></strong>
+          <small>${BUFF_META.boxExpand.desc}</small>
+        </span>
+        <span class="items-row-state">去扩容</span>
+      </button>`);
+  }
+  if (regretQty > 0) {
+    rows.push(`
+      <button type="button" class="items-popover-row" data-buff="regret" data-item-type="regret">
+        <span class="items-row-orb" aria-hidden="true">${getBuffIconSvg(BUFF_META.regret.iconKey, 22)}</span>
+        <span class="items-row-copy">
+          <strong>${BUFF_META.regret.name} <em>×${regretQty}</em></strong>
+          <small>拆包后可在结算界面使用，撤销当包并免费重抽</small>
+        </span>
+        <span class="items-row-state is-passive">拆后用</span>
+      </button>`);
+  }
+
+  if (!rows.length) {
+    itemsPopoverList.innerHTML = `
+      <div class="items-empty-state">
+        <p>当前暂未持有好运道具或契约</p>
+        <small>重复卡会凝结星尘，可前往星尘工坊兑换幸运加持、后悔卡与欧皇包。</small>
+        <button type="button" class="dock-btn primary items-empty-cta" data-buff="openWorkshop">前往星尘工坊</button>
+      </div>`;
+    return;
+  }
+  itemsPopoverList.innerHTML = rows.join('');
+}
+
+function openItemsPopover() {
+  if (!itemsPopover) return;
+  closeAllModals();
+  renderItemsPopover();
+  itemsPopover.hidden = false;
+  stageItemsBtn?.setAttribute('aria-expanded', 'true');
+}
+
+function toggleItemsPopover() {
+  if (!itemsPopover) return;
+  if (itemsPopover.hidden) {
+    openItemsPopover();
+  } else {
+    closeItemsPopover();
+  }
+}
+
+function renderBuffQuickBar() {
+  buffBar.hidden = true;
+  buffBar.innerHTML = '';
+
+  const totalCount =
+    (profile.buffs.luck || 0) +
+    (profile.buffs.god || 0) +
+    (profile.buffs.selector || 0) +
+    (profile.buffs.boxExpand || 0) +
+    (profile.buffs.regret || 0);
+  const hasArmed = Boolean(armedLuckBuff || armedGodBuff);
+
+  if (stageItemsBadge) {
+    stageItemsBadge.textContent = String(totalCount);
+    stageItemsBadge.hidden = totalCount <= 0;
+  }
+  if (stageItemsArmedDot) {
+    stageItemsArmedDot.hidden = !hasArmed;
+  }
+  stageItemsBtn?.classList.toggle('has-armed', hasArmed);
+  if (itemsPopover && !itemsPopover.hidden) {
+    renderItemsPopover();
+  }
+}
+
+function handleBuffItemClick(key) {
+  if (key === 'openWorkshop') {
+    closeItemsPopover();
+    openAchModal('workshop');
+    return;
+  }
   if (key === 'selector') {
+    closeItemsPopover();
     openBinder();
     return;
   }
   if (key === 'boxExpand') {
+    closeItemsPopover();
     openBoxExpandModal();
+    return;
+  }
+  if (key === 'regret') {
+    closeItemsPopover();
+    showPullBanner('TIME REGRET CARD', '拆开普通卡包后，结算界面会自动亮起「后悔重抽」按钮', { durationMs: 2400 });
     return;
   }
   if ((stageState !== 'idle' && stageState !== 'enter') || tearState.p.to > 0) return;
@@ -979,12 +1230,14 @@ buffBar.addEventListener('click', (e) => {
   if (key === 'luck' && (profile.buffs.luck || 0) > 0) {
     armedLuckBuff = !armedLuckBuff;
     rerollUnopenedStagePack();
+    closeItemsPopover();
     if (armedLuckBuff) {
       showPullBanner('LUCK BOOST ARMED', '幸运加持已启用 · 下一包高罕概率大幅提升', { durationMs: 2200, tier: 'ultra' });
     }
   } else if (key === 'god' && (profile.buffs.god || 0) > 0) {
     armedGodBuff = !armedGodBuff;
     rerollUnopenedStagePack();
+    closeItemsPopover();
     if (armedGodBuff) {
       playGodArmEffect();
     } else {
@@ -992,6 +1245,34 @@ buffBar.addEventListener('click', (e) => {
     }
   }
   updateHud();
+}
+
+buffBar.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-buff]');
+  if (!btn) return;
+  sound.call('click');
+  handleBuffItemClick(btn.dataset.buff);
+});
+
+stageItemsBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  sound.call('click');
+  toggleItemsPopover();
+});
+closeItemsPopoverBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  sound.call('click');
+  closeItemsPopover();
+});
+itemsPopoverBackdrop?.addEventListener('click', () => {
+  closeItemsPopover();
+});
+itemsPopoverList?.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-buff]');
+  if (!btn) return;
+  e.stopPropagation();
+  sound.call('click');
+  handleBuffItemClick(btn.dataset.buff);
 });
 
 function playGodArmEffect() {
@@ -1212,7 +1493,8 @@ function maybeTriggerShopkeeperNag(sess) {
 
 function renderPackBoxTray() {
   if (!packBoxTray) return;
-  const showOnStage = appView === 'pack' && (stageState === 'enter' || stageState === 'idle');
+  const showOnStage = appView === 'pack' && !multiStage.isActive() && (stageState === 'enter' || stageState === 'idle') && !isTearing;
+  document.body.classList.toggle('has-pack-box', showOnStage);
   if (!showOnStage) {
     packBoxTray.hidden = true;
     return;
@@ -1242,32 +1524,28 @@ function renderPackBoxTray() {
   const sess = ensureActiveBoxSession();
   const cap = getIpBoxSlots(profile, activeIp.id);
   const expandCount = profile.buffs?.boxExpand || 0;
-  const tickets = profile.tickets || 0;
-  const canMultiSelect = cap >= 2 && tickets >= 2;
-  if (!canMultiSelect && sess.multiMode) {
-    sess.multiMode = false;
-    sess.selectedIndices.clear();
-  }
-  const selCount = sess.selectedIndices.size;
+  // 隐藏卡盒多选入口（保留底层能力，主界面聚焦单包挑包验包）
+  sess.multiMode = false;
+  sess.selectedIndices.clear();
 
   const slotButtonsHtml = sess.slots
     .map((slot, idx) => {
       const isSelected = idx === sess.activeIdx;
-      const isChecked = sess.multiMode && sess.selectedIndices.has(idx);
       const isGod = Boolean(slot?.roll?.isGodPack);
-      const accent = isGod ? '#ffd454' : slot?.theme?.color || activeIp.accent || '#34d399';
+      // 始终使用高亮色（highlight），杜绝深色 theme.color（如 OBSIDIAN #1d2336）与背景融合导致第2+包看不到选中边框
+      const accent = isGod ? '#ffd454' : slot?.theme?.highlight || activeIp.accent || '#63ebb9';
       const peekTag = slot.shakes > 0 ? `已验×${slot.shakes}` : '未验';
       return `<button
         type="button"
-        class="pbox-slot${isSelected ? ' active' : ''}${isChecked ? ' is-checked' : ''}${isGod ? ' is-god' : ''}${slot.shakes > 0 ? ' is-peeked' : ''}"
+        class="pbox-slot${isSelected ? ' active' : ''}${isGod ? ' is-god' : ''}${slot.shakes > 0 ? ' is-peeked' : ''}"
         data-box-slot="${idx}"
         style="--slot-accent:${accent}"
-        aria-pressed="${sess.multiMode ? String(isChecked) : String(isSelected)}"
-        title="${sess.multiMode ? `勾选或取消第 ${idx + 1} 包（库存余 ${tickets} 包）` : `切换第 ${idx + 1} 包并摇包验包`}"
+        aria-pressed="${String(isSelected)}"
+        title="切换第 ${idx + 1} 包并摇包验包"
       >
         <span class="pbox-mini-foil" aria-hidden="true">
           <i class="pbox-mini-crimp"></i>
-          <b class="pbox-mini-num">${isChecked ? '✓' : idx + 1}</b>
+          <b class="pbox-mini-num">${idx + 1}</b>
         </span>
         <span class="pbox-slot-meta">
           <strong>第${idx + 1}包</strong>
@@ -1293,28 +1571,13 @@ function renderPackBoxTray() {
         </button>`
       : '';
 
-  const multiBarHtml =
-    sess.multiMode
-      ? `<div class="pbox-multi-bar">
-          <button type="button" class="dock-btn primary pbox-open-multi-btn" data-box-open-multi="1" ${selCount === 0 ? 'disabled' : ''}>
-            ${selCount > 1 ? `连拆已选 (${selCount}包)` : selCount === 1 ? '拆开所选 (1包)' : `请勾选 (余${tickets}包)`}
-          </button>
-        </div>`
-      : '';
-
   const shortIpMap = { frieren: '芙莉莲', jjk: '咒术', kny: '鬼灭' };
   const boxIpTitle = activeIp.shortName || shortIpMap[activeIp.id] || activeIp.name.slice(0, 3);
   packBoxTray.innerHTML = `
     <div class="pbox-head">
       <span class="pbox-title">${boxIpTitle}盒 <em>${cap}/${maxSlots}</em></span>
-      ${
-        canMultiSelect
-          ? `<button type="button" class="pbox-multi-toggle${sess.multiMode ? ' active' : ''}" data-box-multi-toggle="1" aria-pressed="${sess.multiMode ? 'true' : 'false'}" title="卡包库存充足时可多选卡盒中的卡包一次连拆">${sess.multiMode ? '取消多选' : '多选'}</button>`
-          : ''
-      }
     </div>
     <div class="pbox-list">${slotButtonsHtml}${addSlotHtml}</div>
-    ${multiBarHtml}
   `;
   packBoxTray.hidden = false;
 }
@@ -1789,15 +2052,17 @@ function runMultiPackPull({ count = 5, boxIndices = null, allowFromComplete = fa
   stageState = 'multi-staged';
   document.body.classList.add('multi-stage-active');
   packA11yBtn.disabled = true;
-  shakeBtn.hidden = true;
   if (fivePullBtn) fivePullBtn.hidden = true;
+  if (singleNextBtn) singleNextBtn.hidden = true;
   flipAllBtn.hidden = true;
   regretBtn.hidden = true;
   againBtn.hidden = true;
   buffBar.hidden = true;
   companionWhisper.hidden = true;
   if (packBoxTray) packBoxTray.hidden = true;
+  document.body.classList.remove('has-pack-box');
   if (devShakeInspector) devShakeInspector.hidden = true;
+  syncStageLobbyHud();
   hideShopkeeperBubble(false);
 
   const sess = isPackBoxUnlocked(profile) ? ensureActiveBoxSession() : null;
@@ -1833,6 +2098,7 @@ function runMultiPackPull({ count = 5, boxIndices = null, allowFromComplete = fa
     title: isBoxMulti ? `卡盒连选 · ${totalPacks} 包待拆` : `五连抽 · 5 包已就位`,
     packSpecs,
   });
+  syncImmersiveChrome();
 }
 
 fivePullBtn?.addEventListener('click', (e) => {
@@ -1984,6 +2250,8 @@ function updateHud() {
   const poolSize = activePack.cards.length;
   const unlockedCount = Object.keys(packState.owned).length;
   binderCountEl.textContent = `${unlockedCount} / ${poolSize}`;
+  if (mTabBinderBadge) mTabBinderBadge.textContent = `${unlockedCount}/${poolSize}`;
+  if (mTabPackBadge) mTabPackBadge.textContent = String(profile.tickets || 0);
   binderBtn.style.setProperty('--binder-pct', `${Math.round((unlockedCount / Math.max(1, poolSize)) * 100)}%`);
   const hasWish = Boolean(profile.wishes?.[activePack.id]);
   binderKicker.textContent =
@@ -1993,10 +2261,12 @@ function updateHud() {
         ? '典藏·定轨'
         : '典藏册';
 
-  // 卡包库存（上限 20）
-  const maxStock = GAME_CONFIG.tickets.maxStock;
-  ticketCountText.textContent = `${profile.tickets} / ${maxStock} 包`;
-  supplyBadge.classList.toggle('empty', profile.tickets <= 0);
+  // 卡包库存（无 20 上限限制）
+  const ticketQty = Math.max(0, Number(profile.tickets) || 0);
+  if (ticketCountText) ticketCountText.textContent = `${ticketQty} 包`;
+  if (supplyBadge) supplyBadge.classList.toggle('empty', ticketQty <= 0);
+  if (stageStockVal) stageStockVal.textContent = String(ticketQty);
+  stageStockPill?.classList.toggle('empty', ticketQty <= 0);
 
   // 星尘余额、成就计数与五阶藏家头衔纹章
   stardustTopVal.textContent = String(profile.stardust || 0);
@@ -2008,7 +2278,7 @@ function updateHud() {
   const cloudUser = cloudSync.getUser();
   accountLabel.textContent = cloudUser ? cloudUser.displayName : rankInfo.current.title;
 
-  // 大小保底双进度
+  // 大小保底极简文字说明（去除进度条与点阵）
   const softMax = GAME_CONFIG.pity.soft.threshold;
   const hardMax = GAME_CONFIG.pity.hard.threshold;
   const softCur = clamp(packState.pity.soft || 0, 0, softMax - 1);
@@ -2020,30 +2290,25 @@ function updateHud() {
 
   const isGodReady = armedGodBuff || devForceGodOnce || Boolean(currentPackRoll?.isGodPack && (stageState === 'enter' || stageState === 'idle') && armedGodBuff);
 
-  hardPityText.textContent =
-    hardRem === 1 ? `大保底必${topShort}` : `大保底 ${hardCur}/${hardMax}`;
-
+  let simplePityLabel = `再抽 ${softRem} 包必出鎏金 · 再抽 ${hardRem} 包必出${topShort}`;
   if (isGodReady) {
-    pityTextEl.textContent = '欧皇全闪包';
-    pityBadge.classList.add('pity-ready');
-    pityPips.forEach((pip) => pip.classList.add('active'));
+    simplePityLabel = '欧皇全闪包已装填 · 必出全高罕';
   } else if (hardRem === 1) {
-    pityTextEl.textContent = `本包必出 ${topShort}`;
-    pityBadge.classList.add('pity-ready');
-    pityPips.forEach((pip) => pip.classList.add('active'));
+    simplePityLabel = `本包必出 ${topShort}`;
   } else if (softRem === 1) {
-    pityTextEl.textContent = '本包小保底必金';
-    pityBadge.classList.add('pity-ready');
-    pityPips.forEach((pip) => pip.classList.add('active'));
-  } else {
-    pityTextEl.textContent = `${softRem} 包内小保底`;
-    pityBadge.classList.remove('pity-ready');
-    const litCount = clamp(softCur + 1, 1, pityPips.length);
-    pityPips.forEach((pip, i) => pip.classList.toggle('active', i < litCount));
+    simplePityLabel = `本包必出鎏金 · 再抽 ${hardRem} 包必出${topShort}`;
   }
+
+  if (stagePityText) {
+    stagePityText.textContent = simplePityLabel;
+    stagePityText.classList.toggle('is-ready', isGodReady || hardRem === 1 || softRem === 1);
+  }
+  if (pityTextEl) pityTextEl.textContent = simplePityLabel;
+  if (hardPityText) hardPityText.textContent = hardRem === 1 ? `本包必出${topShort}` : `再抽 ${hardRem} 包必出${topShort}`;
 
   renderBuffQuickBar();
   syncIdleHintAndShakeBtn();
+  syncStageLobbyHud();
   syncCompanionWhisper();
   syncTopShareButton();
   multiStage.refreshTicketDisplay();
@@ -2066,6 +2331,8 @@ function syncTopShareButton() {
   topShareBtn.classList.toggle('is-highlight', isSpreadRevealed);
   if (topShareDot) topShareDot.hidden = !(canShareToday || inboxCount > 0);
   if (mShareDot) mShareDot.hidden = !(canShareToday || inboxCount > 0);
+  if (mTabWorkshopDot) mTabWorkshopDot.hidden = !(canShareToday || inboxCount > 0);
+  if (mpShareDot) mpShareDot.hidden = !(canShareToday || inboxCount > 0);
   syncMobileMenuState();
 
   if (inboxCount > 0) {
@@ -2082,24 +2349,15 @@ function syncTopShareButton() {
 function syncIdleHintAndShakeBtn() {
   if (stageState !== 'enter' && stageState !== 'idle') return;
   if (isTearing) return;
-  if (!canOpenCurrentPack()) {
-    shakeBtn.hidden = true;
-    gestureHint.hidden = true;
-  } else {
+  const canOpen = canOpenCurrentPack();
+  if (shakeBtn) {
     shakeBtn.hidden = false;
-    gestureHint.hidden = true;
+    shakeBtn.disabled = !canOpen;
   }
+  gestureHint.hidden = true;
+  // 五连抽入口在主大厅保持隐藏（多包底层与修复后的演出保持就绪）
   if (fivePullBtn) {
-    const useGodFirst = armedGodBuff && (profile.buffs.god || 0) > 0;
-    const needTix = useGodFirst ? 4 : 5;
-    const hasEnough = (profile.tickets || 0) >= needTix;
-    fivePullBtn.hidden = false;
-    fivePullBtn.disabled = !hasEnough;
-    fivePullBtn.title = hasEnough
-      ? useGodFirst
-        ? '连拆 5 包（首包为已装填欧皇包 + 消耗 4 包库存）'
-        : '一次连拆 5 包（消耗 5 包库存）'
-      : `五连抽需要至少 ${needTix} 个卡包库存（当前余 ${profile.tickets || 0} 包）`;
+    fivePullBtn.hidden = true;
   }
   renderPackBoxTray();
   renderDevShakeInspector();
@@ -2108,6 +2366,34 @@ function syncIdleHintAndShakeBtn() {
 function updateDockButtons() {
   if (stageState !== 'spread') return;
   const unrevealed = cards.filter((c) => !c.revealed);
+  const inMobileStack = isMobileStackLayout() && singleMobilePhase === 'stack' && singleStackOrder.length > 0;
+
+  if (inMobileStack) {
+    const cur = singleStackOrder[singleStackCursor];
+    const stepNum = Math.min(singleStackOrder.length, singleStackCursor + 1);
+    if (singleNextBtn) {
+      singleNextBtn.hidden = false;
+      if (cur && !cur.revealed) {
+        singleNextBtn.textContent = `✦ 翻开这张卡 (${stepNum}/${singleStackOrder.length})`;
+      } else if (singleStackCursor < singleStackOrder.length - 1) {
+        singleNextBtn.textContent = `下一张 → (${stepNum}/${singleStackOrder.length})`;
+      } else {
+        singleNextBtn.textContent = `查看 5 卡总览 →`;
+      }
+    }
+    flipAllBtn.hidden = false;
+    flipAllBtn.classList.remove('primary');
+    flipAllBtn.classList.add('secondary');
+    flipAllBtn.textContent = unrevealed.length > 0 ? `一键全展` : `全包总览`;
+    regretBtn.hidden = true;
+    againBtn.hidden = true;
+    syncSingleStageHud();
+    return;
+  }
+
+  if (singleNextBtn) singleNextBtn.hidden = true;
+  flipAllBtn.classList.remove('secondary');
+  flipAllBtn.classList.add('primary');
 
   // 后悔卡按钮：拥有后悔卡且本包尚未使用后悔重抽时出现
   const regretCount = profile.buffs.regret || 0;
@@ -2133,6 +2419,7 @@ function updateDockButtons() {
     againBtn.classList.toggle('primary', hasNextPack);
     againBtn.classList.toggle('secondary', !hasNextPack);
   }
+  syncSingleStageHud();
 }
 
 /* ---------- 摇一摇验包 ---------- */
@@ -2141,7 +2428,7 @@ function nudgeNoTicketsFeedback() {
   packPose.rz.v += (Math.random() < 0.5 ? -1 : 1) * 140;
   packPose.y.v -= 110;
   showPullBanner(
-    'DAILY SUPPLY · 0 / 20',
+    'DAILY SUPPLY · 0 包',
     '卡包库存已用完 · 明日 00:00 自动补给 +1 包，或碰一碰 NFC 玩具领每日好礼',
     { durationMs: 2800, tier: 'ultra' }
   );
@@ -2205,28 +2492,164 @@ function shakePackPeek() {
   gestureHint.hidden = true;
 }
 
+/* ---------- 手机物理摇一摇体感验包驱动 ---------- */
+function syncMotionShakeUi(state) {
+  if (!mpMotionShakeBtn) return;
+  const st = state || motionShakeCtrl?.getState();
+  if (!st) return;
+  mpMotionShakeBtn.classList.toggle('is-on', Boolean(st.enabled));
+  if (mpMotionShakePill) {
+    mpMotionShakePill.textContent = st.enabled
+      ? '已开启'
+      : st.permissionState === 'insecure'
+        ? '需HTTPS'
+        : st.permissionState === 'unsupported'
+          ? '仅手机端'
+          : st.permissionState === 'denied'
+            ? '未授权'
+            : '点击开启';
+  }
+  if (mpMotionShakeLabel) {
+    mpMotionShakeLabel.textContent = st.enabled
+      ? '摇手机直接验包（晃动手腕生效）'
+      : st.permissionState === 'insecure'
+        ? '摇手机验包（需 HTTPS 访问）'
+        : '摇手机直接验包';
+  }
+}
+
+const motionShakeCtrl = createMotionShakeController({
+  canTrigger: () =>
+    appView === 'pack' &&
+    !isAnyModalOpen() &&
+    !multiStage.isActive() &&
+    (stageState === 'idle' || stageState === 'enter') &&
+    tearState.p.to <= 0.05 &&
+    canOpenCurrentPack(),
+  onShake: () => {
+    shakePackPeek();
+  },
+  onStatusChange: (st) => {
+    syncMotionShakeUi(st);
+  },
+});
+syncMotionShakeUi();
+
+mpMotionShakeBtn?.addEventListener('click', async () => {
+  sound.call('click');
+  const st = motionShakeCtrl.getState();
+  if (st.enabled) {
+    motionShakeCtrl.disable();
+    showPullBanner('MOTION SENSOR', '已关闭手机体感摇一摇验包，仍可随时点击按钮验包', { durationMs: 2000 });
+    return;
+  }
+  const res = await motionShakeCtrl.requestAndEnable();
+  if (res.ok) {
+    try {
+      navigator.vibrate?.([14, 18, 14]);
+    } catch {}
+    showPullBanner('MOTION SHAKE READY', '已开启摇手机验包！回到拆包台晃动手腕即可直接验包', {
+      durationMs: 2400,
+      tier: 'ultra',
+    });
+  } else {
+    showPullBanner('MOTION SENSOR', res.reason || '当前设备无法开启摇手机验包', { durationMs: 2600 });
+  }
+});
+
 /* ---------- 5 卡出包、螺旋轨迹、扇形排布与悬念翻牌 ---------- */
+function getMobileOrderIdx(cardObj) {
+  const idx = singleStackOrder.indexOf(cardObj);
+  return idx >= 0 ? idx : cardObj.slot;
+}
+
 function computeFanSlot(cardObj) {
   const total = cards.length || 5;
   const offsetIdx = cardObj.slot - (total - 1) / 2;
   const cardH = baseCardWidth / CARD_ASPECT;
 
-  if (vh > vw * 1.15) {
-    const targetW = Math.min((vw - 34) / 2, ((vh - 236) / 2.45) * CARD_ASPECT, baseCardWidth);
-    const targetH = targetW / CARD_ASPECT;
-    const grid = [
-      [-1, -1, -4],
-      [1, -1, 4],
-      [0, 0, 0],
-      [-1, 1, 3],
-      [1, 1, -3],
-    ][cardObj.slot];
+  if (isMobileStackLayout()) {
+    const orderIdx = getMobileOrderIdx(cardObj);
+
+    // 阶段 1：仿 TCG Pocket 超大 3D 主卡叠翻（屏宽 ~68%~70%，零遮挡沉浸聚焦）
+    if (singleMobilePhase === 'stack') {
+      const topSafe = 54;
+      const botSafe = 124; // 为下方字幕安全区与操作按钮留出空间
+      const netH = Math.max(260, vh - topSafe - botSafe);
+      const heroZ = 110;
+      const heroPersp = PERSPECTIVE / (PERSPECTIVE - heroZ);
+      const heroW = Math.min(vw * 0.70, netH * 0.90 * CARD_ASPECT, 300);
+      const heroScale = heroW / (baseCardWidth * heroPersp);
+      // 舞台垂直中心精确落在 [topSafe, vh - botSafe] 的中心
+      const targetScreenY = topSafe + netH * 0.48;
+      const heroY = (targetScreenY - vh * 0.4) / heroPersp - vh * 0.1;
+
+      if (orderIdx < singleStackCursor) {
+        return {
+          x: -vw * 1.15,
+          y: heroY - 36,
+          z: heroZ + 20,
+          rz: -20,
+          s: heroScale * 0.78,
+          isDismissed: true,
+        };
+      }
+      const depth = orderIdx - singleStackCursor;
+      return {
+        x: depth * 5.5,
+        y: heroY + depth * 5.5,
+        z: heroZ - depth * 34,
+        rz: depth * 1.9,
+        s: heroScale * Math.max(0.84, 1 - depth * 0.032),
+        isDismissed: false,
+      };
+    }
+
+    // 阶段 2：零遮挡「上 3 基础 + 下 2 放大高罕」结算总览阵（z=0 严格像素对齐，0 重叠、0 截断）
+    const topSafe = 54;
+    const botSafe = 104;
+    const netH = Math.max(300, vh - topSafe - botSafe);
+    const gapY = 12;
+    const gapXTop = 8;
+    const gapXBot = 12;
+
+    let wTop = Math.min((vw - 20 - gapXTop * 2) / 3, netH * 0.43 * CARD_ASPECT);
+    let hTop = wTop / CARD_ASPECT;
+    let wBot = Math.min((vw - 24 - gapXBot) / 2, netH * 0.52 * CARD_ASPECT);
+    let hBot = wBot / CARD_ASPECT;
+
+    const totalH = hTop + gapY + hBot;
+    if (totalH > netH) {
+      const shrink = netH / totalH;
+      wTop *= shrink;
+      hTop *= shrink;
+      wBot *= shrink;
+      hBot *= shrink;
+    }
+
+    const blockTopY = topSafe + (netH - (hTop + gapY + hBot)) * 0.5;
+    const rowTopScreenY = blockTopY + hTop * 0.5;
+    const rowBotScreenY = blockTopY + hTop + gapY + hBot * 0.5;
+
+    if (orderIdx < 3) {
+      const col = orderIdx - 1; // -1, 0, +1
+      return {
+        x: col * (wTop + gapXTop),
+        y: rowTopScreenY - vh * 0.5,
+        z: 0,
+        rz: col * 1.2,
+        s: wTop / baseCardWidth,
+        isDismissed: false,
+      };
+    }
+    const botCol = orderIdx === 3 ? -0.5 : 0.5;
     return {
-      x: grid[0] * (targetW * 0.52 + 6),
-      y: -26 + grid[1] * targetH * 0.64,
-      z: grid[0] || grid[1] ? 0 : 40,
-      rz: grid[2],
-      s: targetW / baseCardWidth,
+      x: botCol * (wBot + gapXBot),
+      y: rowBotScreenY - vh * 0.5,
+      z: 0,
+      rz: botCol * 1.6,
+      s: wBot / baseCardWidth,
+      isDismissed: false,
     };
   }
 
@@ -2256,11 +2679,132 @@ function computeFanSlot(cardObj) {
     z: isTight ? offsetIdx * 40 : 0,
     rz: offsetIdx * (isTight ? 7 : 2),
     s,
+    isDismissed: false,
   };
+}
+
+function refreshMobileStackLayout() {
+  for (const c of cards) {
+    c.fan = computeFanSlot(c);
+    if (c.phase === 'fanned') {
+      c.view.container.visible = true;
+    }
+  }
+  updateDockButtons();
+}
+
+function transitionSingleMobileToGrid() {
+  if (singleMobilePhase === 'grid') return;
+  singleMobilePhase = 'grid';
+  singleStackSwipe = null;
+  // 确保 5 张卡全部翻开并优雅滑入 3+2 零遮挡总览阵
+  const pending = singleStackOrder.filter((c) => !c.revealed);
+  pending.forEach((c, idx) => {
+    setTimeout(() => {
+      if (cards.includes(c) && !c.revealed) {
+        flipCard(c, { silentBanner: idx < pending.length - 1 });
+      }
+    }, idx * 95);
+  });
+  for (const c of cards) {
+    c.view.container.visible = true;
+    for (const k of Object.keys(c.pose)) c.pose[k].configure(0.46, 0.24);
+  }
+  refreshMobileStackLayout();
+}
+
+function advanceSingleMobileStack() {
+  if (!isMobileStackLayout() || singleMobilePhase !== 'stack' || stageState !== 'spread') return;
+  const cur = singleStackOrder[singleStackCursor];
+  if (!cur) {
+    transitionSingleMobileToGrid();
+    return;
+  }
+  if (!cur.revealed) {
+    triggerChoreographedFlip(cur, { withAutoPressSink: !cur.isAnticipating });
+    return;
+  }
+  sound.call('cardSwipe', -0.45);
+  if (singleStackCursor < singleStackOrder.length - 1) {
+    singleStackCursor += 1;
+    refreshMobileStackLayout();
+  } else {
+    transitionSingleMobileToGrid();
+  }
+}
+
+function emitCardInwardChargeVfx(cardObj) {
+  if (!cardObj || !vfxRenderer || prefersReducedMotion) return;
+  const p = cardObj.pose;
+  const [sx, sy, persp] = stageToScreen(p.x.x, p.y.x, p.z.x, vw, vh);
+  const cardScreenW = baseCardWidth * p.s.x * persp;
+  vfxRenderer.emitInwardCharge(sx, sy, cardScreenW);
+}
+
+function startCardPressSink(cardObj) {
+  if (!cardObj || cardObj.revealed || cardObj.isAnticipating) return;
+  pressedCard = cardObj;
+  cardObj.pressState = { active: true, downAt: clockSec };
+  sound.call('cardPressCharge', cardObj.slot);
+  emitCardInwardChargeVfx(cardObj);
+  try {
+    navigator.vibrate?.(8);
+  } catch {}
+}
+
+function releasePressedCard() {
+  if (pressedCard) {
+    pressedCard.pressState = null;
+    pressedCard = null;
+  }
+}
+
+function triggerChoreographedFlip(
+  cardObj,
+  { instant = false, silentBanner = false, withAutoPressSink = false } = {}
+) {
+  if (!cardObj || cardObj.revealed) return;
+  if (pressedCard === cardObj) pressedCard = null;
+  runCardFlipChoreography(cardObj, {
+    instant,
+    prefersReducedMotion,
+    getClockSec: () => clockSec,
+    isStillValid: () => cards.includes(cardObj),
+    withAutoPressSink,
+    onPressSinkStart: (c) => {
+      sound.call('cardPressCharge', c.slot);
+      emitCardInwardChargeVfx(c);
+    },
+    onRebound: (c) => {
+      if (!prefersReducedMotion) {
+        c.pose.z.v += 280;
+        c.pose.s.v += 0.34;
+        c.pose.y.v -= 70;
+      }
+    },
+    onEscalationStart: (c, plan) => {
+      sound.call('cardAnticipateSwell', c.def.rarity, plan.totalMs / 1000, c.slot);
+    },
+    onStageStep: (c, step, stepIdx) => {
+      sound.call('cardAnticipateStep', step.rarity, stepIdx, c.slot);
+      const p = c.pose;
+      const [sx, sy, persp] = stageToScreen(p.x.x, p.y.x, p.z.x, vw, vh);
+      const cardScreenW = baseCardWidth * p.s.x * persp;
+      vfxRenderer?.spawnEscalationPulse(sx, sy, cardScreenW, step.rarity, stepIdx);
+      if (!prefersReducedMotion) {
+        c.pose.z.v += 95 + stepIdx * 42;
+      }
+    },
+    onCommitFlip: (c) => {
+      flipCard(c, { silentBanner });
+    },
+  });
 }
 
 function flipCard(cardObj, { silentBanner = false } = {}) {
   if (!cardObj || cardObj.revealed) return;
+  cancelCardChoreography(cardObj);
+  if (pressedCard === cardObj) pressedCard = null;
   cardObj.revealed = true;
   cardObj.flippedAt = clockSec;
 
@@ -2298,7 +2842,7 @@ function flipCard(cardObj, { silentBanner = false } = {}) {
   vfxRenderer.spawnFlipBurst(cardObj, packWidth, vw, vh);
   backdropRenderer.triggerImpact(def.rarity, prefersReducedMotion);
 
-  // Tier V (SECRET) & Tier VI (LIVE) 卡翻面后触发角色台词语音与电影感字幕
+  // Tier III+ (HOLO / ULTRA / SECRET / LIVE) 卡翻面后触发角色台词语音与电影感字幕
   if (getCardVoiceEntry(def)) {
     const flippedCardRef = cardObj;
     setTimeout(() => {
@@ -2361,26 +2905,27 @@ function flipCard(cardObj, { silentBanner = false } = {}) {
   updateDockButtons();
 }
 
-function scheduleCardAutoFlipIfCommon(c) {
-  if (c.autoFlipScheduled) return;
-  c.autoFlipScheduled = true;
-  if (RARITY_META[c.def.rarity].autoFlip && !c.foilVariant) {
-    setTimeout(() => {
-      if (cards.includes(c) && !c.revealed) {
-        flipCard(c, { silentBanner: true });
-      }
-    }, 110 + c.slot * 85);
-  }
+function scheduleCardAutoFlipIfCommon() {
+  // 零剧透设计：5 张未翻卡保持完全一致的未知感，取消低阶卡落地自动翻面
 }
 
 function clearStageCards() {
-  for (const c of cards) c.view.destroy();
+  pressedCard = null;
+  for (const c of cards) {
+    cancelCardChoreography(c);
+    c.view.destroy();
+  }
   cards = [];
+  singleStackOrder = [];
+  singleStackCursor = 0;
+  singleStackSwipe = null;
+  singleMobilePhase = 'grid';
   cardsContainer.removeChildren();
   zoomedCard = null;
   kbFocusedSlot = -1;
   voice.stop();
   syncTopShareButton();
+  syncSingleStageHud();
   vfxRenderer?.clearCardMist();
 }
 
@@ -2422,6 +2967,9 @@ function spawnPackCards() {
         sound.call('badgeDing', ignitedDef.rarity, slotIdx);
         vfxRenderer?.spawnBadgeIgnite(sx, sy, ignitedDef.rarity);
       },
+      onGlintSweep: ({ def: glintDef }) => {
+        sound.call('foilGlintSweep', glintDef.rarity, slotIdx);
+      },
     });
 
     const cardObj = {
@@ -2460,6 +3008,15 @@ function spawnPackCards() {
     return cardObj;
   });
 
+  // 按稀有度升序构建移动端叠翻/3+2 排序队列（前 3 张常规铺垫，后 2 张最高罕压轴 & 结算底排放大）
+  singleStackOrder = [...cards].sort((a, b) => {
+    const scoreA = (RARITY_META[a.def.rarity]?.rank || 1) * 10 + (a.foilVariant ? 2 : 0);
+    const scoreB = (RARITY_META[b.def.rarity]?.rank || 1) * 10 + (b.foilVariant ? 2 : 0);
+    return scoreA !== scoreB ? scoreA - scoreB : a.slot - b.slot;
+  });
+  singleStackCursor = 0;
+  singleMobilePhase = isMobileStackLayout() ? 'stack' : 'grid';
+
   for (const c of cards.slice().reverse()) {
     cardsContainer.addChild(c.view.container);
   }
@@ -2471,9 +3028,13 @@ function spawnPackCards() {
       c.settled = true;
       c.fan = computeFanSlot(c);
       for (const [k, val] of Object.entries(c.fan)) {
-        c.pose[k].x = c.pose[k].to = val;
+        if (c.pose[k]) c.pose[k].x = c.pose[k].to = val;
       }
-      if (RARITY_META[c.def.rarity].autoFlip && !c.foilVariant) {
+      if (
+        RARITY_META[c.def.rarity].autoFlip &&
+        !c.foilVariant &&
+        (!isMobileStackLayout() || singleStackOrder[0] === c)
+      ) {
         flipCard(c, { silentBanner: true });
       }
     }
@@ -2551,9 +3112,25 @@ function hitTestHoveredCard(px = pointer.x, py = pointer.y) {
     return hx >= 0 && hx <= 1 && hy >= 0 && hy <= 1 ? zoomedCard : null;
   }
 
+  if (isMobileStackLayout() && singleMobilePhase === 'stack') {
+    const topCard = singleStackOrder[singleStackCursor];
+    if (!topCard || topCard.phase !== 'fanned') return null;
+    const p = topCard.pose;
+    const persp = PERSPECTIVE / Math.max(200, PERSPECTIVE - p.z.x);
+    const w = baseCardWidth * p.s.x * persp;
+    const h = w / CARD_ASPECT;
+    const cx = vw * 0.5 + p.x.x * persp;
+    const cy = vh * 0.4 + (vh * 0.1 + p.y.x) * persp;
+    const hx = (px - cx) / w + 0.5;
+    const hy = (py - cy) / h + 0.5;
+    topCard.hx = clamp(hx, 0, 1);
+    topCard.hy = clamp(hy, 0, 1);
+    return hx >= -0.04 && hx <= 1.04 && hy >= -0.04 && hy <= 1.04 ? topCard : null;
+  }
+
   let picked = null;
   for (const c of cards) {
-    if (c.phase !== 'fanned') continue;
+    if (c.phase !== 'fanned' || c.fan?.isDismissed) continue;
     const f = c.fan;
     const persp = PERSPECTIVE / (PERSPECTIVE - f.z);
     const rad = f.rz * DEG2RAD;
@@ -2584,14 +3161,18 @@ function setAppView(nextView, cardId = null) {
       return;
     }
     closeAllModals();
+    wasMultiActiveBeforeGallery = multiStage.isActive();
     appView = 'gallery';
+    document.body.classList.remove('multi-stage-active');
     document.body.classList.add('view-gallery');
     zoomedCard = null;
     pullBanner.hidden = true;
     fortuneToast.hidden = true;
     companionWhisper.hidden = true;
     if (packBoxTray) packBoxTray.hidden = true;
+    document.body.classList.remove('has-pack-box');
     if (devShakeInspector) devShakeInspector.hidden = true;
+    syncStageLobbyHud();
     multiStage.setHiddenForView(true);
     hideShopkeeperBubble(false);
     packSceneLayer.visible = false;
@@ -2599,12 +3180,17 @@ function setAppView(nextView, cardId = null) {
     navPackBtn.classList.remove('active');
     navGalleryBtn.classList.add('active');
     syncTopShareButton();
+    syncImmersiveChrome();
     galleryStudio.open(cardId);
     return;
   }
 
   appView = 'pack';
   document.body.classList.remove('view-gallery');
+  if (wasMultiActiveBeforeGallery && multiStage.isActive()) {
+    document.body.classList.add('multi-stage-active');
+  }
+  wasMultiActiveBeforeGallery = false;
   galleryStudio?.close();
   packSceneLayer.visible = true;
   bottomChrome.hidden = false;
@@ -2617,6 +3203,8 @@ function setAppView(nextView, cardId = null) {
     renderPackBoxTray();
     renderDevShakeInspector();
   }
+  syncStageLobbyHud();
+  syncImmersiveChrome();
 }
 
 navPackBtn.addEventListener('click', () => {
@@ -2718,6 +3306,109 @@ function openPackModal() {
   packModal.hidden = false;
 }
 
+function showPackPreloadUi(label, { done = 0, total = 1, pct = 0 } = {}) {
+  if (!packPreloadOverlay) return;
+  if (packPreloadTitle) packPreloadTitle.textContent = label;
+  if (packPreloadPct) packPreloadPct.textContent = `${pct}%`;
+  if (packPreloadFill) packPreloadFill.style.width = `${pct}%`;
+  if (packPreloadStatus) {
+    packPreloadStatus.textContent =
+      total > 0
+        ? `正在缓存 ${done} / ${total} 项素材 · 完成后本地留存，下次免加载`
+        : '正在预热全息着色器与音效...';
+  }
+  packPreloadOverlay.hidden = false;
+}
+
+function hidePackPreloadUi() {
+  if (!packPreloadOverlay) return;
+  packPreloadOverlay.hidden = true;
+}
+
+async function runPackPreloadWithOverlay(pack, ipId, { includeSharedSfx = true } = {}) {
+  const ipObj = getIpForPack(pack.id);
+  const titleText = `正在载入「${ipObj.name} · ${pack.code}」典藏素材`;
+  let showed = false;
+  try {
+    const res = await ensurePackAssetsCached(pack, ipId, {
+      includeSharedSfx,
+      onStart: ({ total, alreadyCached }) => {
+        showed = true;
+        const initPct = total > 0 ? Math.round((alreadyCached / total) * 100) : 0;
+        showPackPreloadUi(titleText, { done: alreadyCached, total, pct: initPct });
+      },
+      onProgress: ({ done, total, pct }) => {
+        if (!showed) return;
+        showPackPreloadUi(titleText, { done, total, pct });
+      },
+      onComplete: ({ total }) => {
+        if (!showed) return;
+        showPackPreloadUi(titleText, { done: total, total, pct: 100 });
+      },
+    });
+    if (showed) {
+      await new Promise((r) => setTimeout(r, 140));
+    }
+    return res;
+  } finally {
+    hidePackPreloadUi();
+  }
+}
+
+function warmupCardShaders(pack) {
+  if (!app || !cardsContainer || !pack?.cards?.length) return;
+  try {
+    getCardBackTexture(pack.brand);
+    const sampleDef =
+      pack.cards.find((c) => c.rarity === 'ultra' || c.rarity === 'secret' || c.rarity === 'live') ||
+      pack.cards[0];
+    const tmp = new Card3DView(sampleDef, {
+      foilVariant: 'prism',
+      packBrand: pack.brand,
+      isCoarsePointer,
+      cardW: baseCardWidth,
+      vw,
+      vh,
+      animateReveal: false,
+    });
+    tmp.container.visible = true;
+    tmp.auraMesh.visible = true;
+    cardsContainer.addChild(tmp.container);
+    tmp.updateTransform({
+      x: -vw * 3,
+      y: -vh * 3,
+      z: 0,
+      rx: 0,
+      ry: 0,
+      rz: 0,
+      scale: 0.2,
+      flipDeg: 0,
+      settled: true,
+      revealed: true,
+      hovered: false,
+      clockSec: 0,
+    });
+    app.renderer.render(app.stage);
+    tmp.updateTransform({
+      x: -vw * 3,
+      y: -vh * 3,
+      z: 0,
+      rx: 0,
+      ry: 0,
+      rz: 0,
+      scale: 0.2,
+      flipDeg: 180,
+      settled: false,
+      revealed: false,
+      hovered: false,
+      clockSec: 0,
+    });
+    app.renderer.render(app.stage);
+    cardsContainer.removeChild(tmp.container);
+    tmp.destroy();
+  } catch {}
+}
+
 async function switchActivePack(packId) {
   const nextPack = getPackById(packId);
   if (!nextPack) return;
@@ -2737,8 +3428,12 @@ async function switchActivePack(packId) {
   document.body.classList.remove('multi-stage-active');
 
   syncActivePackChrome();
-  bgm.setIpTheme(activeIp.id);
   setAppView('pack');
+
+  // 切换至尚未缓存的新 IP 卡包时按需短暂预加载，已缓存卡包直接 0ms 秒切
+  await runPackPreloadWithOverlay(activePack, activeIp.id, { includeSharedSfx: false });
+  getCardBackTexture(activePack.brand);
+  bgm.setIpTheme(activeIp.id);
 
   coverEmblemImg = await loadImage(activePack.brand.coverEmblem).catch(() => coverEmblemImg);
   enterFreshPack();
@@ -2830,11 +3525,19 @@ codexBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   openCodexModal();
 });
-pityBadge.addEventListener('click', (e) => {
+pityBadge?.addEventListener('click', (e) => {
   e.stopPropagation();
   openCodexModal();
 });
-binderOpenCodexBtn.addEventListener('click', (e) => {
+stagePityText?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  openCodexModal();
+});
+stageStockPill?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  openAchModal('workshop');
+});
+packOpenCodexBtn?.addEventListener('click', (e) => {
   e.stopPropagation();
   openCodexModal();
 });
@@ -2865,7 +3568,13 @@ function renderBinderGrid() {
   const activeWishId = profile.wishes?.[activePack.id] || null;
   const wishedDef = activeWishId ? cardPool.find((c) => c.id === activeWishId) : null;
 
-  binderStatsText.textContent = `${activePack.name} · 图鉴进度 ${unlockedCount} / ${cardPool.length} · 已拆 ${packState.packsOpened} 包 · 累计收录 ${totalCards} 张`;
+  const pct = Math.round((unlockedCount / Math.max(1, cardPool.length)) * 100);
+  if (binderProgressVal) binderProgressVal.textContent = `${unlockedCount} / ${cardPool.length}`;
+  if (binderProgressPct) binderProgressPct.textContent = `${pct}%`;
+  if (binderProgressFill) binderProgressFill.style.width = `${pct}%`;
+  if (binderProgressPill) {
+    binderProgressPill.title = `${activePack.name} · 已拆 ${packState.packsOpened} 包 · 累计收录 ${totalCards} 张`;
+  }
 
   // 稀有度筛选胶囊条
   const presentRarities = ['live', 'secret', 'ultra', 'holo', 'rare', 'common'].filter((r) =>
@@ -2948,7 +3657,7 @@ function renderBinderGrid() {
             ${favTag}
             ${wishBtn}
             ${selectTag}
-            <img src="${def.thumb}" alt="${def.name}" loading="lazy" decoding="async">
+            <img src="${unlocked ? def.image : def.thumb}" alt="${def.name}" loading="lazy" decoding="async">
           </div>
           <div class="binder-plaque">
             <span class="binder-meta-name">${def.name}${unlocked && cnTitle ? ` · ${cnTitle}` : ''}</span>
@@ -2968,6 +3677,7 @@ function openBinder() {
   closeAllModals();
   renderBinderGrid();
   binderModal.hidden = false;
+  syncMobileBottomNav();
 }
 
 binderBtn.addEventListener('click', (e) => {
@@ -2977,9 +3687,11 @@ binderBtn.addEventListener('click', (e) => {
 closeBinderBtn.addEventListener('click', () => {
   sound.call('click');
   binderModal.hidden = true;
+  syncMobileBottomNav();
 });
 binderBackdrop.addEventListener('click', () => {
   binderModal.hidden = true;
+  syncMobileBottomNav();
 });
 
 binderFilterBar.addEventListener('click', (e) => {
@@ -3411,8 +4123,8 @@ function renderAchModal() {
         <div class="ach-oracle-copy">
           <b>星尘占卜 · 隐藏线索玩法</b>：消耗星尘（每日首次免费）窥探一条未解锁隐藏成就的神秘提示，不直接剧透标题与条件。
         </div>
-        <button type="button" class="dock-btn primary" id="divineClueBtn" ${lockedHiddenRemaining === 0 ? 'disabled' : ''}>
-          ${lockedHiddenRemaining === 0 ? '全部线索已占卜' : isOracleFree ? '✦ 今日免费占卜线索' : `✦ ${oracleCost} 星尘占卜线索`}
+        <button type="button" class="dock-btn primary oracle-divine-btn" id="divineClueBtn" ${lockedHiddenRemaining === 0 ? 'disabled' : ''}>
+          ${lockedHiddenRemaining === 0 ? '已全占卜' : isOracleFree ? '免费占卜' : `${oracleCost} 星尘占卜`}
         </button>
       </div>
     </div>
@@ -3566,6 +4278,7 @@ function openAchModal(tab = null) {
   closeAllModals();
   renderAchModal();
   achModal.hidden = false;
+  syncMobileBottomNav();
 }
 
 achBtn.addEventListener('click', (e) => {
@@ -3844,9 +4557,11 @@ galleryFlipBtnEl?.addEventListener('click', () => {
 closeAchModalBtn.addEventListener('click', () => {
   sound.call('click');
   achModal.hidden = true;
+  syncMobileBottomNav();
 });
 achModalBackdrop.addEventListener('click', () => {
   achModal.hidden = true;
+  syncMobileBottomNav();
 });
 
 /* ---------- 专属赠礼纪念信笺弹窗 ---------- */
@@ -3913,7 +4628,7 @@ if (GAME_CONFIG.debugTools) {
   });
   devAddTicketsBtn?.addEventListener('click', () => {
     sound.call('click');
-    profile.tickets = Math.min(GAME_CONFIG.tickets.maxStock, profile.tickets + 3);
+    profile.tickets = (profile.tickets || 0) + 3;
     profile.updatedAt = Date.now();
     persistProfile();
     updateHud();
@@ -3931,6 +4646,7 @@ if (GAME_CONFIG.debugTools) {
   devForceGodBtn?.addEventListener('click', () => {
     sound.call('click');
     achModal.hidden = true;
+    syncMobileBottomNav();
     devForceGodOnce = true;
     if (stageState === 'idle' || stageState === 'enter') {
       rerollUnopenedStagePack();
@@ -4013,6 +4729,7 @@ if (GAME_CONFIG.debugTools) {
     persistProfile();
     ensureActiveBoxSession();
     achModal.hidden = true;
+    syncMobileBottomNav();
     updateHud();
     renderPackBoxTray();
     showPullBanner('PACK BOX UNLOCKED', '典藏卡包盒已解锁（当前 IP 初始 2 包槽位），可在抽卡台挑选卡包并摇包验包！', { durationMs: 3000, tier: 'ultra' });
@@ -4141,6 +4858,7 @@ function enterFreshPack() {
   bgm.setGodMode(Boolean(currentPackRoll?.isGodPack));
 
   gestureHint.hidden = true;
+  if (singleNextBtn) singleNextBtn.hidden = true;
   flipAllBtn.hidden = true;
   regretBtn.hidden = true;
   againBtn.hidden = true;
@@ -4149,6 +4867,7 @@ function enterFreshPack() {
   vfxRenderer?.clearPendingTearEmitters();
   updateHud();
   renderDevShakeInspector();
+  syncImmersiveChrome();
 
   lightJetRenderer.init(vw, vh, packWidth, packHeight);
   if (!prefersReducedMotion) {
@@ -4183,10 +4902,10 @@ function enterFreshPack() {
 function activateTearingFeedback() {
   gestureHint.hidden = true;
   buffBar.hidden = true;
-  shakeBtn.hidden = true;
   if (fivePullBtn) fivePullBtn.hidden = true;
   companionWhisper.hidden = true;
   if (packBoxTray) packBoxTray.hidden = true;
+  document.body.classList.remove('has-pack-box');
   if (devShakeInspector) devShakeInspector.hidden = true;
   hideShopkeeperBubble(true);
   packRenderer.setPeekAura(null, false);
@@ -4195,6 +4914,8 @@ function activateTearingFeedback() {
   isTugging = false;
   isTearing = true;
   isWincing = true;
+  syncStageLobbyHud();
+  syncImmersiveChrome();
 }
 
 function autoCompleteTear(responseSec) {
@@ -4213,11 +4934,13 @@ function triggerPackBurst() {
   stageState = 'open';
   openedAtSec = clockSec;
   dragSession = null;
-  shakeBtn.hidden = true;
+  syncStageLobbyHud();
+  syncImmersiveChrome();
   if (fivePullBtn) fivePullBtn.hidden = true;
   buffBar.hidden = true;
   companionWhisper.hidden = true;
   if (packBoxTray) packBoxTray.hidden = true;
+  document.body.classList.remove('has-pack-box');
   if (devShakeInspector) devShakeInspector.hidden = true;
   hideShopkeeperBubble(true);
   const activeBoxSess = ipBoxSessions.get(activePack.id);
@@ -4365,12 +5088,40 @@ function triggerPackBurst() {
 /* ---------- 指针、控向撕包、横扫连翻与键盘事件 ---------- */
 shakeBtn.addEventListener('click', (e) => {
   e.stopPropagation();
+  try {
+    navigator.vibrate?.(12);
+  } catch {}
+  const ms = motionShakeCtrl.getState();
+  if (ms.needsPermission && ms.permissionState === 'prompt' && ms.isSecure) {
+    motionShakeCtrl.requestAndEnable().catch(() => {});
+  }
   shakePackPeek();
+});
+
+singleNextBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  advanceSingleMobileStack();
+});
+
+singleExitBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  sound.call('click');
+  fortuneToast.hidden = true;
+  clearStageCards();
+  if (singleNextBtn) singleNextBtn.hidden = true;
+  flipAllBtn.hidden = true;
+  regretBtn.hidden = true;
+  againBtn.hidden = true;
+  enterFreshPack();
 });
 
 flipAllBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   sound.call('click');
+  if (isMobileStackLayout() && singleMobilePhase === 'stack') {
+    transitionSingleMobileToGrid();
+    return;
+  }
   const pending = cards
     .filter((c) => !c.revealed)
     .sort((a, b) => RARITY_META[a.def.rarity].rank - RARITY_META[b.def.rarity].rank);
@@ -4379,6 +5130,104 @@ flipAllBtn.addEventListener('click', (e) => {
       if (cards.includes(c) && !c.revealed) flipCard(c);
     }, idx * 145);
   });
+});
+
+// 移动端 4 格底部主导航与「我的」贴底中心绑定
+mTabPack?.addEventListener('click', () => {
+  sound.call('click');
+  closeAllModals();
+  if (appView !== 'pack') setAppView('pack');
+  syncMobileBottomNav();
+});
+mTabBinder?.addEventListener('click', () => {
+  sound.call('click');
+  if (!binderModal.hidden) {
+    if (vw <= 860) {
+      binderModal.querySelector('.binder-scroll-body, .modal-panel')?.scrollTo?.({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    binderModal.hidden = true;
+    syncMobileBottomNav();
+    return;
+  }
+  openBinder();
+  syncMobileBottomNav();
+});
+mTabWorkshop?.addEventListener('click', () => {
+  sound.call('click');
+  if (!achModal.hidden) {
+    if (vw <= 860) {
+      achModal.querySelector('.ach-body, .modal-panel')?.scrollTo?.({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    achModal.hidden = true;
+    syncMobileBottomNav();
+    return;
+  }
+  openAchModal('workshop');
+  syncMobileBottomNav();
+});
+mTabProfile?.addEventListener('click', () => {
+  sound.call('click');
+  if (mobileProfileModal && !mobileProfileModal.hidden) {
+    if (vw <= 860) {
+      mobileProfileModal.querySelector('.mobile-profile-panel')?.scrollTo?.({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    mobileProfileModal.hidden = true;
+    syncMobileBottomNav();
+    return;
+  }
+  closeAllModals();
+  syncMobileMenuState();
+  syncMotionShakeUi();
+  if (mobileProfileModal) mobileProfileModal.hidden = false;
+  syncMobileBottomNav();
+});
+closeMobileProfileBtn?.addEventListener('click', () => {
+  sound.call('click');
+  if (mobileProfileModal) mobileProfileModal.hidden = true;
+  syncMobileBottomNav();
+});
+mobileProfileBackdrop?.addEventListener('click', () => {
+  if (mobileProfileModal) mobileProfileModal.hidden = true;
+  syncMobileBottomNav();
+});
+mpAccountCardBtn?.addEventListener('click', () => {
+  sound.call('click');
+  if (mobileProfileModal) mobileProfileModal.hidden = true;
+  openAuthModal();
+});
+mpGalleryBtn?.addEventListener('click', () => {
+  sound.call('click');
+  if (mobileProfileModal) mobileProfileModal.hidden = true;
+  setAppView('gallery');
+});
+mpCodexBtn?.addEventListener('click', () => {
+  sound.call('click');
+  if (mobileProfileModal) mobileProfileModal.hidden = true;
+  openCodexModal();
+});
+mpShareBtn?.addEventListener('click', () => {
+  sound.call('click');
+  if (mobileProfileModal) mobileProfileModal.hidden = true;
+  openAchModal('share');
+});
+mpLetterBtn?.addEventListener('click', () => {
+  sound.call('click');
+  if (mobileProfileModal) mobileProfileModal.hidden = true;
+  openGiftLetterModal();
+});
+mpThemeBtn?.addEventListener('click', () => {
+  sound.call('click');
+  applyStudioLight(currentStudioLight === 'dark' ? 'day' : 'dark');
+  syncMobileMenuState();
+});
+mpAudioBtn?.addEventListener('click', () => {
+  if (!audioPrefs.sfxMuted && audioPrefs.sfxVolume > 0.01) sound.call('click');
+  if (mobileProfileModal) mobileProfileModal.hidden = true;
+  syncMobileBottomNav();
+  toggleAudioMixer(true);
 });
 
 againBtn.addEventListener('click', (e) => {
@@ -4413,6 +5262,7 @@ packA11yBtn.addEventListener('click', (e) => {
 });
 
 let stagePointerDownPos = null;
+let pressedCard = null;
 
 stageEl.addEventListener('pointerdown', (e) => {
   if (e.button !== 0 || isAnyModalOpen() || appView !== 'pack') return;
@@ -4429,11 +5279,34 @@ stageEl.addEventListener('pointerdown', (e) => {
   if (zoomedCard) {
     sound.call('click');
     zoomedCard = null;
+    syncSingleStageHud();
     return;
   }
 
   if (multiStage.isActive()) {
     multiStage.handlePointerDown(e, stageEl);
+    return;
+  }
+
+  if (stageState === 'spread' && isMobileStackLayout() && singleMobilePhase === 'stack') {
+    const hit = hitTestHoveredCard(e.clientX, e.clientY);
+    if (hit && hit === singleStackOrder[singleStackCursor]) {
+      singleStackSwipe = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0 };
+      if (!hit.revealed && !hit.isAnticipating) {
+        startCardPressSink(hit);
+      }
+      try {
+        stageEl.setPointerCapture(e.pointerId);
+      } catch {}
+    }
+    return;
+  }
+
+  if (stageState === 'spread') {
+    const hit = hitTestHoveredCard(e.clientX, e.clientY);
+    if (hit && hit.phase === 'fanned' && !hit.revealed && !hit.isAnticipating) {
+      startCardPressSink(hit);
+    }
     return;
   }
 
@@ -4487,6 +5360,7 @@ function endDrag(e) {
   isTearing = false;
   isWincing = false;
   isTugging = false;
+  syncImmersiveChrome();
   renderBuffQuickBar();
   syncCompanionWhisper();
   tearState.zAngle.to = 3 + tearState.p.to * 10;
@@ -4506,19 +5380,46 @@ stageEl.addEventListener('pointerup', (e) => {
     return;
   }
 
+  if (stageState === 'spread' && isMobileStackLayout() && singleMobilePhase === 'stack') {
+    const sw = singleStackSwipe;
+    singleStackSwipe = null;
+    const wasPressed = pressedCard;
+    releasePressedCard();
+    const cur = singleStackOrder[singleStackCursor];
+    if (cur && cur.phase === 'fanned') {
+      const moveDist = sw ? Math.hypot(sw.dx, sw.dy) : stagePointerDownPos ? Math.hypot(e.clientX - stagePointerDownPos.x, e.clientY - stagePointerDownPos.y) : 999;
+      if (sw && (Math.abs(sw.dx) > 52 || sw.dy < -55)) {
+        advanceSingleMobileStack();
+      } else if (moveDist < 18) {
+        if (!cur.revealed) {
+          triggerChoreographedFlip(cur, { withAutoPressSink: wasPressed !== cur && !cur.isAnticipating });
+        } else if (clockSec - cur.flippedAt >= 0.28) {
+          advanceSingleMobileStack();
+        }
+      }
+    }
+    stagePointerDownPos = null;
+    return;
+  }
+
   if (stageState === 'spread' && !isAnyModalOpen() && stagePointerDownPos) {
+    const wasPressed = pressedCard;
+    releasePressedCard();
     const moveDist = Math.hypot(e.clientX - stagePointerDownPos.x, e.clientY - stagePointerDownPos.y);
     if (moveDist < 14) {
       const hit = hitTestHoveredCard(e.clientX, e.clientY);
       if (hit && hit.phase === 'fanned') {
         if (!hit.revealed) {
-          flipCard(hit);
+          triggerChoreographedFlip(hit, { withAutoPressSink: wasPressed !== hit && !hit.isAnticipating });
         } else if (clockSec - hit.flippedAt >= 0.24) {
           sound.call('click');
           zoomedCard = zoomedCard === hit ? null : hit;
+          syncSingleStageHud();
         }
       }
     }
+  } else {
+    releasePressedCard();
   }
   stagePointerDownPos = null;
 });
@@ -4526,6 +5427,7 @@ stageEl.addEventListener('pointerup', (e) => {
 for (const evt of ['pointercancel', 'lostpointercapture']) {
   stageEl.addEventListener(evt, (e) => {
     pointer.down = false;
+    releasePressedCard();
     if (multiStage.isActive()) {
       multiStage.handlePointerUp(e, stageEl);
       return;
@@ -4595,10 +5497,20 @@ window.addEventListener('pointermove', (e) => {
     }
   }
 
-  if (stageState === 'spread' && pointer.down && !zoomedCard && !isAnyModalOpen()) {
-    const hit = hitTestHoveredCard();
-    if (hit && hit.phase === 'fanned' && !hit.revealed) {
-      flipCard(hit);
+  if (stageState === 'spread' && singleStackSwipe && e.pointerId === singleStackSwipe.id) {
+    singleStackSwipe.dx = e.clientX - singleStackSwipe.x0;
+    singleStackSwipe.dy = e.clientY - singleStackSwipe.y0;
+    return;
+  }
+
+  if (stageState === 'spread' && pointer.down && !zoomedCard && !isAnyModalOpen() && !(isMobileStackLayout() && singleMobilePhase === 'stack')) {
+    const dragDist = stagePointerDownPos ? Math.hypot(e.clientX - stagePointerDownPos.x, e.clientY - stagePointerDownPos.y) : 0;
+    if (dragDist >= 16) {
+      releasePressedCard();
+      const hit = hitTestHoveredCard();
+      if (hit && hit.phase === 'fanned' && !hit.revealed) {
+        flipCard(hit);
+      }
     }
   }
 });
@@ -4684,7 +5596,8 @@ function tick() {
     const nx = pointer.inside ? clamp((pointer.x / vw) * 2 - 1, -1, 1) : 0;
     const ny = pointer.inside ? clamp((pointer.y / vh) * 2 - 1, -1, 1) : 0;
 
-    packPose.y.to = Math.sin(clockSec * 1.4) * 7 * motionScale + verticalTug;
+    const mobileLobbyLiftY = isMobileStackLayout() ? 6 : 0;
+    packPose.y.to = mobileLobbyLiftY + Math.sin(clockSec * 1.4) * 7 * motionScale + verticalTug;
     packPose.ry.to = nx * 22 * tiltFactor;
     packPose.rx.to = -ny * 16 * tiltFactor - squeezeSpring.x * 6;
     packPose.rz.to = Math.sin(clockSec * 0.9) * 1.6 * motionScale - (isTearing && tearState.p.x > 0 ? tearState.dir * tearState.p.x * 3 : 0);
@@ -4859,7 +5772,7 @@ function tick() {
   }
 
   const hoveredTarget = !isAnyModalOpen() && (pointer.inside || pointer.tapped) ? hitTestHoveredCard() : null;
-  const isPortraitLayout = vh > vw * 1.15;
+  const isPortraitLayout = isMobileStackLayout();
   pointer.tapped = false;
 
   if (isAnyModalOpen()) {
@@ -4905,19 +5818,23 @@ function tick() {
       if (active !== c.wasHovered) {
         c.wasHovered = active;
         if (active) {
-          if (!c.revealed && RARITY_META[c.def.rarity].rank >= 2) {
-            sound.call('cardTease', c.def.rarity, c.slot);
-          } else {
-            sound.call('cardHover', c.slot);
-          }
+          sound.call('cardHover', c.slot);
         }
       }
 
       const f = c.fan;
       const idleWave = clockSec * 0.8 + c.idx * 1.9;
+      const pressProgress = c.pressState?.active
+        ? clamp((clockSec - c.pressState.downAt) / PRESS_SINK_SEC, 0, 1)
+        : 0;
+      const pressEase = pressProgress > 0 ? 1 - Math.pow(1 - pressProgress, 2.2) : 0;
+      const sinkZ = -52 * pressEase * motionScale;
+      const sinkScaleMul = 1 - 0.056 * pressEase * motionScale;
+      const chargeLiftZ = c.chargeState?.active ? (22 + (c.chargeState.stepIndex || 0) * 14) * motionScale : 0;
+      const chargeScaleMul = c.chargeState?.active ? 1 + (0.022 + (c.chargeState.stepIndex || 0) * 0.014) * motionScale : 1;
       const suspenseTremor =
-        !c.revealed && active && motionScale && RARITY_META[c.def.rarity].rank >= 3
-          ? Math.sin(clockSec * 44) * (RARITY_META[c.def.rarity].rank - 1.5) * 0.55
+        !c.revealed && c.chargeState?.active && motionScale
+          ? Math.sin(clockSec * 52) * (c.chargeState.tremor || 0.45) * 1.45
           : 0;
 
       if (isZoomed) {
@@ -4938,19 +5855,47 @@ function tick() {
         p.ry.to = 0;
       } else {
         const tiltSign = c.revealed ? 1 : -1;
-        const hoverPersp = PERSPECTIVE / Math.max(200, PERSPECTIVE - (f.z + 115));
-        const maxHoverX = Math.max(0, (vw * 0.5 - 12) / hoverPersp - baseCardWidth * f.s * 0.52);
-        const revRank = c.revealed ? (RARITY_META[c.def.rarity]?.rank || 1) : 1;
-        const rarityLiftY = revRank >= 6 ? -24 : revRank >= 5 ? -17 : revRank >= 4 ? -11 : 0;
-        const rarityBoostZ = revRank >= 6 ? 56 : revRank >= 5 ? 38 : revRank >= 4 ? 22 : 0;
-        const rarityScaleMul = revRank >= 6 ? 1.13 : revRank >= 5 ? 1.09 : revRank >= 4 ? 1.05 : 1.0;
-        p.x.to = active ? clamp(f.x, -maxHoverX, maxHoverX) : f.x;
-        p.s.to = f.s * rarityScaleMul;
-        p.y.to = f.y + rarityLiftY + (active ? -18 : Math.sin(idleWave * 1.2) * 5 * motionScale);
-        p.z.to = f.z + rarityBoostZ + (active ? 115 : 0);
-        p.rz.to = (active ? f.rz * 0.3 : f.rz) + suspenseTremor;
-        p.rx.to = active ? (0.5 - c.hy) * 32 : Math.cos(idleWave * 0.9) * 4 * motionScale;
-        p.ry.to = active ? (c.hx - 0.5) * 36 * tiltSign : Math.sin(idleWave) * 8 * motionScale;
+        const inMobileStack = isMobileStackLayout() && singleMobilePhase === 'stack';
+        const inMobileGrid = isMobileStackLayout() && singleMobilePhase === 'grid';
+        if (inMobileStack) {
+          const isTop = singleStackOrder[singleStackCursor] === c;
+          const sw = isTop && singleStackSwipe && c.revealed ? singleStackSwipe : null;
+          p.x.to = f.x + (sw ? sw.dx * 0.85 : 0);
+          p.y.to = f.y + (sw ? sw.dy * 0.45 : isTop ? Math.sin(idleWave * 1.1) * 4 * motionScale : 0);
+          p.z.to = f.z + (isTop ? sinkZ + chargeLiftZ : 0);
+          p.s.to = f.s * (isTop ? sinkScaleMul * chargeScaleMul : 1);
+          p.rz.to = f.rz + (sw ? clamp(sw.dx * 0.08, -18, 18) : 0) + (isTop ? suspenseTremor : 0);
+          p.rx.to = isTop && active ? (0.5 - c.hy) * 20 : 0;
+          p.ry.to = isTop && active ? (c.hx - 0.5) * 24 * tiltSign : isTop ? Math.sin(idleWave) * 5 * motionScale : 0;
+          if (f.isDismissed && Math.abs(p.x.x) > vw * 0.88) {
+            c.view.container.visible = false;
+          }
+        } else if (inMobileGrid) {
+          // 手机端 3+2 零遮挡结算阵：严格保持无碰撞比例与坐标，禁止稀有度放大互相挤压
+          c.view.container.visible = true;
+          p.x.to = f.x;
+          p.s.to = f.s * sinkScaleMul * chargeScaleMul;
+          p.y.to = f.y + (active ? -6 : Math.sin(idleWave * 1.1) * 2.5 * motionScale);
+          p.z.to = f.z + (active ? 48 : 0) + sinkZ + chargeLiftZ;
+          p.rz.to = (active ? f.rz * 0.25 : f.rz) + suspenseTremor;
+          p.rx.to = active ? (0.5 - c.hy) * 22 : Math.cos(idleWave * 0.9) * 2.5 * motionScale;
+          p.ry.to = active ? (c.hx - 0.5) * 26 * tiltSign : Math.sin(idleWave) * 5 * motionScale;
+        } else {
+          c.view.container.visible = true;
+          const hoverPersp = PERSPECTIVE / Math.max(200, PERSPECTIVE - (f.z + 115));
+          const maxHoverX = Math.max(0, (vw * 0.5 - 12) / hoverPersp - baseCardWidth * f.s * 0.52);
+          const revRank = c.revealed ? (RARITY_META[c.def.rarity]?.rank || 1) : 1;
+          const rarityLiftY = revRank >= 6 ? -24 : revRank >= 5 ? -17 : revRank >= 4 ? -11 : 0;
+          const rarityBoostZ = revRank >= 6 ? 56 : revRank >= 5 ? 38 : revRank >= 4 ? 22 : 0;
+          const rarityScaleMul = revRank >= 6 ? 1.13 : revRank >= 5 ? 1.09 : revRank >= 4 ? 1.05 : 1.0;
+          p.x.to = active ? clamp(f.x, -maxHoverX, maxHoverX) : f.x;
+          p.s.to = f.s * rarityScaleMul * sinkScaleMul * chargeScaleMul;
+          p.y.to = f.y + rarityLiftY + (active ? -18 : Math.sin(idleWave * 1.2) * 5 * motionScale);
+          p.z.to = f.z + rarityBoostZ + (active ? 115 : 0) + sinkZ + chargeLiftZ;
+          p.rz.to = (active ? f.rz * 0.3 : f.rz) + suspenseTremor;
+          p.rx.to = active ? (0.5 - c.hy) * 32 : Math.cos(idleWave * 0.9) * 4 * motionScale;
+          p.ry.to = active ? (c.hx - 0.5) * 36 * tiltSign : Math.sin(idleWave) * 8 * motionScale;
+        }
       }
     }
 
@@ -4959,8 +5904,12 @@ function tick() {
     const tiltRy = isFree ? p.ry.x + clamp(p.x.v * 0.008, -12, 12) : packPose.ry.x;
 
     if (isFree) {
-      c.elevated = zoomedCard === c || (!zoomedCard && (c.hovered || (c.elevated && p.z.x > c.fan.z + 30)));
+      c.elevated = zoomedCard === c || (!zoomedCard && (c.hovered || c.chargeState?.active || (c.elevated && p.z.x > c.fan.z + 30)));
     }
+
+    const renderPressProg = c.pressState?.active
+      ? clamp((clockSec - c.pressState.downAt) / PRESS_SINK_SEC, 0, 1)
+      : 0;
 
     c.view.updateTransform({
       x: p.x.x,
@@ -4977,6 +5926,8 @@ function tick() {
       clockSec,
       stageShakeX,
       stageShakeY,
+      chargeState: c.chargeState || null,
+      pressProgress: renderPressProg,
     });
   }
 
@@ -4996,25 +5947,49 @@ function tick() {
     if (currentPackRoll?.isGodPack && !prefersReducedMotion) {
       sound.call('godSpreadSting');
     }
+    syncImmersiveChrome();
     updateDockButtons();
     if (openedByKeyboard) (flipAllBtn.hidden ? againBtn : flipAllBtn).focus();
   }
 
   // 翻卡阶段为每一张已翻开的高等级卡（Rare 及以上，或带异画闪膜）独立驱动 3D 卡框外缘迷雾光粒子
-  const auraCards = multiAuraCards.length ? [...multiAuraCards] : [];
+  // 同时收集正在连续蓄力跃迁中的未翻卡，驱动丝滑背景光晕无缝渐变
+  const auraCards = [];
+  const escalatingCards = [];
+  for (const item of multiAuraCards) {
+    if (item?.isEscalating) {
+      escalatingCards.push(item);
+    } else if (item) {
+      auraCards.push(item);
+    }
+  }
   if ((stageState === 'spread' || stageState === 'open') && cards.length) {
     const cardHBase = baseCardWidth / CARD_ASPECT;
     for (const c of cards) {
-      if (!c.revealed || c.phase !== 'fanned') continue;
+      if (c.phase !== 'fanned') continue;
+      const p = c.pose;
+      const [sx, sy, persp] = stageToScreen(p.x.x, p.y.x, p.z.x, vw, vh);
+      const screenW = baseCardWidth * p.s.x * persp;
+      if (!c.revealed && c.chargeState?.active && c.chargeState.stages?.length) {
+        const total = Math.max(0.08, c.chargeState.totalSec || 0.45);
+        const progress = clamp((clockSec - (c.chargeState.startedAt || 0)) / total, 0, 1);
+        escalatingCards.push({
+          sx,
+          sy,
+          w: screenW,
+          progress,
+          stages: c.chargeState.stages,
+        });
+        continue;
+      }
+      if (!c.revealed) continue;
       const rk = RARITY_META[c.def.rarity]?.rank || 1;
       const effRank = c.foilVariant ? Math.max(rk, 3) : rk;
       if (effRank < 2) continue;
-      const p = c.pose;
-      const [sx, sy, persp] = stageToScreen(p.x.x, p.y.x, p.z.x, vw, vh);
       auraCards.push({
         sx,
         sy,
-        w: baseCardWidth * p.s.x * persp,
+        w: screenW,
         h: cardHBase * p.s.x * persp,
         rz: p.rz.x,
         rarity: c.def.rarity,
@@ -5032,11 +6007,14 @@ function tick() {
     packLocalToStage,
     clockSec,
     auraCards,
+    escalatingCards,
   });
 }
 
 /* ---------- 启动应用：恢复云会话 + 每日补给/NFC 结算 + WebGL 舞台初始化 ---------- */
 async function bootstrap() {
+  initPersistentMediaCache();
+
   // 1. 恢复云端会话（若有本地 Token 则拉取并合并云端存档，否则读取游客存档）
   const restored = await cloudSync.restoreSession();
   profile = restored.profile;
@@ -5044,11 +6022,14 @@ async function bootstrap() {
   activeIp = getIpForPack(activePack.id);
   profile.activePackId = activePack.id;
 
-  // 2. 结算今日签到、自动补给（可累积至 20 包）与每日首次 NFC 碰一碰随机好礼
+  // 2. 结算今日签到、自动补给（无上限累积）与每日首次 NFC 碰一碰随机好礼
   const dailyEvents = settleDailyAndNfc(profile, { isNfc: nfcEntryInfo.isNfc });
   persistProfile({ immediate: Boolean(restored.user) });
 
   syncActivePackChrome();
+
+  // 首次启动仅按需加载当前默认卡包素材并持久化到 Cache Storage；后续启动直接命中本地缓存免加载
+  await runPackPreloadWithOverlay(activePack, activeIp.id, { includeSharedSfx: true });
 
   const fontWait =
     document.fonts?.ready
@@ -5071,7 +6052,7 @@ async function bootstrap() {
       preference: 'webgl',
       antialias: true,
       autoDensity: true,
-      resolution: Math.min(isCoarsePointer ? 1.5 : 2, window.devicePixelRatio || 1),
+      resolution: Math.min(3, Math.max(1, window.devicePixelRatio || 1)),
       backgroundColor: 0x070b09,
       width: window.innerWidth,
       height: window.innerHeight,
@@ -5145,7 +6126,14 @@ async function bootstrap() {
     },
     onBackToBinder: () => {
       voice.stop();
+      if (multiStage.isActive()) {
+        multiStage.reset();
+        document.body.classList.remove('multi-stage-active');
+        enterFreshPack();
+      }
+      wasMultiActiveBeforeGallery = false;
       setAppView('pack');
+      syncImmersiveChrome();
       openBinder();
     },
     onBackToPack: () => {
@@ -5174,6 +6162,7 @@ async function bootstrap() {
   applyStudioLight(savedLight, true);
 
   measureStage();
+  warmupCardShaders(activePack);
   bgm.setIpTheme(activeIp.id);
   enterFreshPack();
   prefetchIdleThumbs(activePack.cards);
@@ -5198,7 +6187,7 @@ async function bootstrap() {
   } else if (dailyEvents.dailyAdded > 0) {
     showPullBanner(
       `DAY ${profile.daily.loginStreak} CHECK-IN · 每日签到`,
-      `每日自动补给 +${dailyEvents.dailyAdded} 包（当前库存 ${profile.tickets} / ${GAME_CONFIG.tickets.maxStock}）`,
+      `每日自动补给 +${dailyEvents.dailyAdded} 包（当前拥有 ${profile.tickets} 包）`,
       { durationMs: 2800 }
     );
   }

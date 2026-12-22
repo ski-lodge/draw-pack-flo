@@ -15,6 +15,23 @@ function hexStrToInt(hex) {
   return parseInt(hex.replace('#', ''), 16);
 }
 
+function lerpColorInt(c0, c1, t) {
+  const r0 = (c0 >> 16) & 255, g0 = (c0 >> 8) & 255, b0 = c0 & 255;
+  const r1 = (c1 >> 16) & 255, g1 = (c1 >> 8) & 255, b1 = c1 & 255;
+  const r = Math.round(r0 + (r1 - r0) * t);
+  const g = Math.round(g0 + (g1 - g0) * t);
+  const b = Math.round(b0 + (b1 - b0) * t);
+  return (r << 16) | (g << 8) | b;
+}
+
+const ESCALATION_RING_COLORS = {
+  rare: { main: 0x38bdf8, sub: 0xbae6fd },
+  holo: { main: 0xa855f7, sub: 0xe9d5ff },
+  ultra: { main: 0xffd454, sub: 0xfff4c2 },
+  secret: { main: 0xff5cd6, sub: 0xffe28a },
+  live: { main: 0x00f5d4, sub: 0xff66dc },
+};
+
 const STAR_BASE = [0, -7, 1.4, -1.4, 7, 0, 1.4, 1.4, 0, 7, -1.4, 1.4, -7, 0, -1.4, -1.4];
 const CONF_STAR = [0, -6, 1.3, -1.3, 6, 0, 1.3, 1.3, 0, 6, -1.3, 1.3, -6, 0, -1.3, -1.3];
 
@@ -49,6 +66,8 @@ export class VfxRenderer {
 
     this.shockRings = [];
     this.sparkParticles = [];
+    this.inwardMotes = [];
+    this.flashBursts = [];
     this.peekPixelParticles = [];
     this.pendingTearEmitters = [];
     this._prevNotchLeft = null;
@@ -140,13 +159,106 @@ export class VfxRenderer {
     }
   }
 
+  /** 按下卡片 0.15s 下沉聚光：中性微粒由四周向卡心聚拢 + 向内收束蓄能环 */
+  emitInwardCharge(sx, sy, cardW = 200, colorHex = '#f8f5e6', count = null) {
+    if (this.prefersReducedMotion) return;
+    const total = count ?? (this.isCoarsePointer ? 14 : 20);
+    const colInt = hexStrToInt(colorHex);
+    const outerR = Math.max(70, cardW * 0.82);
+
+    // 向内压缩环（r0 > r1，营造“光往里收”的蓄力张力）
+    this.pushShockRing({
+      x: sx,
+      y: sy,
+      r0: outerR * 0.92,
+      r1: outerR * 0.24,
+      age: 0,
+      life: 0.17,
+      color: colorHex,
+      width: 2.2,
+    });
+
+    for (let i = 0; i < total; i++) {
+      const ang = (i / total) * Math.PI * 2 + rand(-0.22, 0.22);
+      const dist = outerR * rand(0.72, 1.18);
+      this.inwardMotes.push({
+        cx: sx,
+        cy: sy,
+        x0: sx + Math.cos(ang) * dist,
+        y0: sy + Math.sin(ang) * dist,
+        age: -rand(0, 0.03),
+        life: rand(0.14, 0.21),
+        size: rand(1.4, 2.8),
+        color: colInt,
+      });
+    }
+  }
+
+  /** 翻开前丝滑跃迁节点：叠入柔和扩张同心流光波纹（不闪断、与背景连续蓄能光场无缝融合） */
+  spawnEscalationPulse(sx, sy, cardW = 200, stageRarity = 'rare', stepIdx = 0) {
+    if (this.prefersReducedMotion) return;
+    const paletteMap = {
+      rare: { main: '#38bdf8', sub: '#bae6fd' },
+      holo: { main: '#a855f7', sub: '#e9d5ff' },
+      ultra: { main: '#ffd454', sub: '#fff4c2' },
+      secret: { main: '#ff5cd6', sub: '#ffe28a' },
+      live: { main: '#00f5d4', sub: '#ff66dc' },
+    };
+    const pal = paletteMap[stageRarity] || paletteMap.rare;
+    const baseR = Math.max(70, cardW * (0.68 + stepIdx * 0.14));
+
+    this.pushShockRing({
+      x: sx,
+      y: sy,
+      r0: baseR * 0.36,
+      r1: baseR * (1.35 + stepIdx * 0.16),
+      age: 0,
+      life: 0.34,
+      color: pal.main,
+      width: 2.2 + stepIdx * 0.45,
+    });
+    this.emitScreenSparks(sx, sy, {
+      count: this.isCoarsePointer ? 6 + stepIdx * 2 : 10 + stepIdx * 3,
+      colors: [pal.main, pal.sub, '#ffffff'],
+      speedMin: 70,
+      speedMax: 210 + stepIdx * 45,
+      gravity: -40,
+      lifeMin: 0.24,
+      lifeMax: 0.44,
+      scaleMin: 0.42,
+      scaleMax: 0.82 + stepIdx * 0.12,
+    });
+  }
+
   spawnFlipBurst(cardObj, packW, vw, vh) {
     if (this.prefersReducedMotion) return;
     const rarity = cardObj.def.rarity;
-    const meta = RARITY_META[rarity];
-
     const [sx, sy, persp] = stageToScreen(cardObj.pose.x.x, cardObj.pose.y.x, cardObj.pose.z.x + 24, vw, vh);
     const baseRadius = packW * 0.34 * persp;
+
+    // 高等级卡出卡瞬间：精准爆出对应稀有度耀眼光芒并在 ~0.22s 内干脆收住，绝不糊挡原画！
+    const burstMap = {
+      rare: { col: '#38bdf8', core: '#e0f7ff', r: baseRadius * 1.35, life: 0.20, alpha: 0.42, cross: false },
+      holo: { col: '#a855f7', core: '#f3e8ff', r: baseRadius * 1.65, life: 0.22, alpha: 0.58, cross: true },
+      ultra: { col: '#ffd454', core: '#fff9d6', r: baseRadius * 2.05, life: 0.25, alpha: 0.72, cross: true },
+      secret: { col: '#ff5cd6', core: '#fff0b8', r: baseRadius * 2.35, life: 0.28, alpha: 0.82, cross: true },
+      live: { col: '#00f5d4', core: '#ffffff', r: baseRadius * 2.65, life: 0.30, alpha: 0.88, cross: true },
+    };
+    const bCfg = burstMap[rarity];
+    if (bCfg) {
+      this.flashBursts.push({
+        x: sx,
+        y: sy,
+        rMax: bCfg.r,
+        age: 0,
+        peakAt: 0.045,
+        life: bCfg.life,
+        color: hexStrToInt(bCfg.col),
+        coreColor: hexStrToInt(bCfg.core),
+        alpha: bCfg.alpha,
+        withCross: bCfg.cross,
+      });
+    }
 
     if (rarity === 'live') {
       ['#00f5d4', '#ff5cd6', '#ffd454', '#72b6ff'].forEach((col, i) => {
@@ -154,23 +266,23 @@ export class VfxRenderer {
           x: sx,
           y: sy,
           r0: baseRadius * 0.32,
-          r1: baseRadius * (2.75 + i * 0.48),
-          age: -i * 0.052,
-          life: 0.66,
+          r1: baseRadius * (2.55 + i * 0.42),
+          age: -i * 0.042,
+          life: 0.48,
           color: col,
-          width: 5.0 - i * 0.75,
+          width: 4.8 - i * 0.75,
         });
       });
       this.emitScreenSparks(sx, sy, {
-        count: this.isCoarsePointer ? 42 : 72,
+        count: this.isCoarsePointer ? 36 : 62,
         colors: ['#00f5d4', '#75ffe8', '#ff66dc', '#ffd454', '#a98cff', '#ffffff'],
-        speedMin: 210,
+        speedMin: 220,
         speedMax: 740,
         gravity: 480,
-        lifeMin: 0.48,
-        lifeMax: 0.96,
-        scaleMin: 0.85,
-        scaleMax: 1.78,
+        lifeMin: 0.36,
+        lifeMax: 0.72,
+        scaleMin: 0.82,
+        scaleMax: 1.68,
       });
     } else if (rarity === 'secret') {
       ['#ff5cd6', '#ffd454', '#5ce6ff'].forEach((col, i) => {
@@ -178,23 +290,23 @@ export class VfxRenderer {
           x: sx,
           y: sy,
           r0: baseRadius * 0.35,
-          r1: baseRadius * (2.5 + i * 0.45),
-          age: -i * 0.055,
-          life: 0.58,
+          r1: baseRadius * (2.35 + i * 0.4),
+          age: -i * 0.045,
+          life: 0.44,
           color: col,
-          width: 4.5 - i * 0.8,
+          width: 4.4 - i * 0.8,
         });
       });
       this.emitScreenSparks(sx, sy, {
-        count: this.isCoarsePointer ? 34 : 58,
+        count: this.isCoarsePointer ? 30 : 50,
         colors: ['#ffd454', '#ff66dc', '#5ce6ff', '#ffffff', '#a98cff'],
-        speedMin: 180,
+        speedMin: 190,
         speedMax: 660,
         gravity: 520,
-        lifeMin: 0.42,
-        lifeMax: 0.88,
-        scaleMin: 0.8,
-        scaleMax: 1.65,
+        lifeMin: 0.34,
+        lifeMax: 0.66,
+        scaleMin: 0.75,
+        scaleMax: 1.55,
       });
     } else if (rarity === 'ultra') {
       ['#ffd454', '#ffffff'].forEach((col, i) => {
@@ -202,23 +314,23 @@ export class VfxRenderer {
           x: sx,
           y: sy,
           r0: baseRadius * 0.35,
-          r1: baseRadius * (2.15 + i * 0.35),
-          age: -i * 0.05,
-          life: 0.5,
+          r1: baseRadius * (2.05 + i * 0.32),
+          age: -i * 0.04,
+          life: 0.38,
           color: col,
-          width: 4 - i,
+          width: 4.0 - i,
         });
       });
       this.emitScreenSparks(sx, sy, {
-        count: this.isCoarsePointer ? 24 : 40,
+        count: this.isCoarsePointer ? 22 : 36,
         colors: ['#ffd454', '#fff3b0', '#ff9e44', '#ffffff'],
-        speedMin: 160,
+        speedMin: 170,
         speedMax: 540,
         gravity: 560,
-        lifeMin: 0.36,
-        lifeMax: 0.75,
-        scaleMin: 0.7,
-        scaleMax: 1.45,
+        lifeMin: 0.3,
+        lifeMax: 0.58,
+        scaleMin: 0.68,
+        scaleMax: 1.38,
       });
     } else if (rarity === 'holo') {
       ['#c084fc', '#8b5cf6'].forEach((col, i) => {
@@ -226,50 +338,50 @@ export class VfxRenderer {
           x: sx,
           y: sy,
           r0: baseRadius * 0.35,
-          r1: baseRadius * (1.85 + i * 0.32),
-          age: -i * 0.045,
-          life: 0.46,
+          r1: baseRadius * (1.75 + i * 0.28),
+          age: -i * 0.038,
+          life: 0.34,
           color: col,
           width: 3.4 - i * 0.6,
         });
       });
       this.emitScreenSparks(sx, sy, {
-        count: this.isCoarsePointer ? 18 : 30,
+        count: this.isCoarsePointer ? 16 : 26,
         colors: ['#d8b4fe', '#a855f7', '#818cf8', '#ffffff'],
         speedMin: 140,
-        speedMax: 460,
+        speedMax: 440,
         gravity: 580,
-        lifeMin: 0.34,
-        lifeMax: 0.68,
-        scaleMin: 0.65,
-        scaleMax: 1.32,
+        lifeMin: 0.26,
+        lifeMax: 0.52,
+        scaleMin: 0.6,
+        scaleMax: 1.24,
       });
     } else if (rarity === 'rare') {
-      this.pushShockRing({ x: sx, y: sy, r0: baseRadius * 0.32, r1: baseRadius * 1.55, age: 0, life: 0.38, color: '#38bdf8', width: 2.6 });
+      this.pushShockRing({ x: sx, y: sy, r0: baseRadius * 0.32, r1: baseRadius * 1.48, age: 0, life: 0.30, color: '#38bdf8', width: 2.5 });
       this.emitScreenSparks(sx, sy, {
-        count: this.isCoarsePointer ? 12 : 18,
+        count: this.isCoarsePointer ? 10 : 16,
         colors: ['#7dd3fc', '#38bdf8', '#ffffff'],
         speedMin: 100,
-        speedMax: 320,
+        speedMax: 300,
         gravity: 600,
-        lifeMin: 0.28,
-        lifeMax: 0.54,
-        scaleMin: 0.55,
-        scaleMax: 1.05,
+        lifeMin: 0.24,
+        lifeMax: 0.44,
+        scaleMin: 0.52,
+        scaleMax: 0.96,
       });
     } else {
-      // Common：克制温和的象牙微尘脉冲，与高罕形成鲜明层级落差
-      this.pushShockRing({ x: sx, y: sy, r0: baseRadius * 0.28, r1: baseRadius * 1.15, age: 0, life: 0.3, color: '#d8ccb8', width: 1.4 });
+      // Common：极简克制的象牙微尘脉冲，直接利落
+      this.pushShockRing({ x: sx, y: sy, r0: baseRadius * 0.28, r1: baseRadius * 1.05, age: 0, life: 0.22, color: '#d8ccb8', width: 1.2 });
       this.emitScreenSparks(sx, sy, {
-        count: cardObj.foilVariant ? 14 : 6,
+        count: cardObj.foilVariant ? 12 : 4,
         colors: cardObj.foilVariant ? ['#b8f2ff', '#ffe0a8', '#ffffff'] : ['#e8dfd0', '#cfc4b4'],
-        speedMin: 60,
-        speedMax: 190,
+        speedMin: 55,
+        speedMax: 160,
         gravity: 520,
-        lifeMin: 0.22,
-        lifeMax: 0.42,
-        scaleMin: 0.4,
-        scaleMax: 0.72,
+        lifeMin: 0.18,
+        lifeMax: 0.32,
+        scaleMin: 0.36,
+        scaleMax: 0.62,
       });
     }
   }
@@ -319,7 +431,7 @@ export class VfxRenderer {
     this._prevNotchRight = null;
   }
 
-  /** 等级徽章「叮」点亮瞬间：精准落于徽章屏幕坐标的轻盈圣光环 + 四芒星细闪 */
+  /** 等级徽章「叮」点亮瞬间：6 阶强分化视效（I 轻盈微光 -> III 紫晶双环 -> IV 鎏金星芒 -> V/VI 多环巨星闪耀） */
   spawnBadgeIgnite(sx, sy, rarity = 'common') {
     if (this.prefersReducedMotion) return;
     const rank = RARITY_META[rarity]?.rank || 1;
@@ -336,38 +448,67 @@ export class VfxRenderer {
     this.pushShockRing({
       x: sx,
       y: sy,
-      r0: 5,
-      r1: 26 + rank * 3.5,
+      r0: 4,
+      r1: rank === 1 ? 18 : 24 + rank * 5.2,
       age: 0,
-      life: 0.34 + rank * 0.02,
+      life: 0.26 + rank * 0.035,
       color: colors[0],
-      width: 2.0 + rank * 0.25,
+      width: 1.4 + rank * 0.36,
     });
 
-    if (rank >= 4) {
+    if (rank >= 3) {
       this.pushShockRing({
         x: sx,
         y: sy,
-        r0: 4,
-        r1: 38 + rank * 4,
-        age: -0.04,
-        life: 0.42,
+        r0: 3,
+        r1: 32 + rank * 6.5,
+        age: -0.035,
+        life: 0.34 + rank * 0.03,
         color: colors[1] || '#ffffff',
-        width: 1.6,
+        width: 1.3 + rank * 0.22,
       });
     }
 
-    const baseCount = this.isCoarsePointer ? 5 + rank : 7 + rank * 2;
+    if (rank >= 6) {
+      this.pushShockRing({
+        x: sx,
+        y: sy,
+        r0: 5,
+        r1: 74,
+        age: -0.075,
+        life: 0.52,
+        color: colors[2] || '#ffe58f',
+        width: 2.0,
+      });
+    }
+
+    if (rank >= 4) {
+      this.flashBursts.push({
+        x: sx,
+        y: sy,
+        rMax: 24 + rank * 7.5,
+        age: 0,
+        peakAt: 0.04,
+        life: 0.26 + (rank - 4) * 0.05,
+        color: hexStrToInt(colors[0]),
+        coreColor: 0xffffff,
+        alpha: 0.52 + (rank - 4) * 0.14,
+        withCross: true,
+      });
+    }
+
+    const sparkCountMap = { 1: 3, 2: 6, 3: 10, 4: 15, 5: 20, 6: 26 };
+    const baseCount = Math.max(3, Math.round((sparkCountMap[rank] || 6) * (this.isCoarsePointer ? 0.8 : 1)));
     this.emitScreenSparks(sx, sy, {
       count: baseCount,
       colors,
-      speedMin: 46,
-      speedMax: 135 + rank * 18,
-      gravity: 120,
-      lifeMin: 0.24,
-      lifeMax: 0.44 + rank * 0.035,
-      scaleMin: 0.34,
-      scaleMax: 0.64 + rank * 0.06,
+      speedMin: 36 + rank * 6,
+      speedMax: 105 + rank * 28,
+      gravity: 110,
+      lifeMin: 0.2 + rank * 0.02,
+      lifeMax: 0.34 + rank * 0.055,
+      scaleMin: 0.28 + rank * 0.04,
+      scaleMax: 0.48 + rank * 0.11,
     });
   }
 
@@ -387,17 +528,128 @@ export class VfxRenderer {
     this.bgGlowGfx.clear();
   }
 
-  _stepCardBorderMist() {
-    // 抽卡结果的每卡独立微粒流光与向外羽化光雾已由 Card3DView 的 3D 着色器精准渲染，
-    // 此处保持背景层纯净，不再生成大小不一、上下漂移闪烁的 2D 颗粒。
+  _stepCardBorderMist(escalatingCards = [], clockSec = 0) {
     this.cardMistParticles.length = 0;
     this.bgGlowGfx.clear();
+    if (this.prefersReducedMotion || !escalatingCards || !escalatingCards.length) return;
+
+    // 连续丝滑多阶跃迁背景光场：每帧按平滑进度在蓝->紫->金->玫->极光间无缝过渡并单调膨胀
+    for (const ec of escalatingCards) {
+      const stages = ec.stages?.length ? ec.stages : ['rare'];
+      const u = clamp(ec.progress || 0, 0, 1);
+      let idx0 = 0;
+      let idx1 = 0;
+      let blend = 0;
+      if (stages.length > 1) {
+        const seg = u * (stages.length - 1);
+        idx0 = Math.min(stages.length - 2, Math.floor(seg));
+        idx1 = idx0 + 1;
+        const t = seg - idx0;
+        blend = t * t * (3 - 2 * t);
+      }
+      const p0 = ESCALATION_RING_COLORS[stages[idx0]] || ESCALATION_RING_COLORS.rare;
+      const p1 = ESCALATION_RING_COLORS[stages[idx1]] || p0;
+      const mainCol = lerpColorInt(p0.main, p1.main, blend);
+      const subCol = lerpColorInt(p0.sub, p1.sub, blend);
+
+      const easeIn = Math.min(1, u / 0.14);
+      const smoothIn = easeIn * easeIn * (3 - 2 * easeIn);
+      const growth = 0.62 + 0.88 * Math.pow(u, 0.72);
+      const breath = 0.95 + 0.05 * Math.sin(clockSec * 15);
+      const baseR = Math.max(76, (ec.w || 200) * 0.78) * growth * breath;
+      const alpha = smoothIn * (0.28 + 0.42 * Math.pow(u, 0.8));
+
+      // 三层柔羽径向光核 + 平滑旋转星芒，全程零闪烁零断档
+      this.bgGlowGfx.circle(ec.sx, ec.sy, baseR * 1.45).fill({ color: mainCol, alpha: alpha * 0.22 });
+      this.bgGlowGfx.circle(ec.sx, ec.sy, baseR * 0.96).fill({ color: mainCol, alpha: alpha * 0.42 });
+      this.bgGlowGfx.circle(ec.sx, ec.sy, baseR * 0.56).fill({ color: subCol, alpha: alpha * 0.54 });
+      this.bgGlowGfx.circle(ec.sx, ec.sy, baseR * 0.26).fill({ color: 0xffffff, alpha: Math.min(0.85, alpha * 0.78) });
+
+      if (u > 0.28) {
+        const rayAlpha = clamp((u - 0.28) / 0.72, 0, 1) * alpha * 0.72;
+        const rot = clockSec * 0.85;
+        const arm = baseR * 1.38;
+        const thin = Math.max(2.4, baseR * 0.085);
+        this._drawTransformedStar(this.bgGlowGfx, STAR_BASE, ec.sx, ec.sy, arm / 7, thin / 1.4, Math.cos(rot), Math.sin(rot), subCol, rayAlpha);
+        this._drawTransformedStar(this.bgGlowGfx, STAR_BASE, ec.sx, ec.sy, thin / 1.4, arm / 7, Math.cos(rot), Math.sin(rot), mainCol, rayAlpha * 0.88);
+      }
+    }
   }
 
-  step({ dt, vw, vh, packH, tearVertices, packLocalToStage, clockSec = 0 }) {
-    this._stepCardBorderMist();
+  step({ dt, vw, vh, packH, tearVertices, packLocalToStage, clockSec = 0, escalatingCards = [] }) {
+    this._stepCardBorderMist(escalatingCards, clockSec);
     this.glowGfx.clear();
     this.solidGfx.clear();
+
+    // 0.5 瞬爆并快速收住的高阶光闪（出卡瞬间爆亮 -> 急收归零不挡画）
+    if (this.flashBursts.length) {
+      let writeIdx = 0;
+      for (let i = 0; i < this.flashBursts.length; i++) {
+        const fb = this.flashBursts[i];
+        fb.age += dt;
+        if (fb.age < 0) {
+          this.flashBursts[writeIdx++] = fb;
+          continue;
+        }
+        if (fb.age >= fb.life) continue;
+
+        let env = 0;
+        let radScale = 1;
+        if (fb.age <= fb.peakAt) {
+          const u = fb.age / Math.max(0.001, fb.peakAt);
+          env = 1 - Math.pow(1 - u, 2.2);
+          radScale = 0.28 + 0.72 * env;
+        } else {
+          const u = (fb.age - fb.peakAt) / Math.max(0.001, fb.life - fb.peakAt);
+          env = Math.pow(1 - u, 2.4);
+          // 爆出后向内疾速收住（1.0 -> 0.18）
+          radScale = 1.0 - 0.82 * Math.pow(u, 0.75);
+        }
+
+        const r = Math.max(4, fb.rMax * radScale);
+        const a = fb.alpha * env;
+        this.glowGfx.circle(fb.x, fb.y, r).fill({ color: fb.color, alpha: a * 0.34 });
+        this.glowGfx.circle(fb.x, fb.y, r * 0.54).fill({ color: fb.color, alpha: a * 0.56 });
+        this.glowGfx.circle(fb.x, fb.y, r * 0.24).fill({ color: fb.coreColor, alpha: Math.min(1, a * 0.92) });
+
+        if (fb.withCross) {
+          const arm = r * 1.12;
+          const thin = Math.max(1.8, r * 0.08);
+          this._drawTransformedStar(this.glowGfx, STAR_BASE, fb.x, fb.y, arm / 7, thin / 1.4, 1, 0, fb.coreColor, a * 0.85);
+          this._drawTransformedStar(this.glowGfx, STAR_BASE, fb.x, fb.y, thin / 1.4, arm / 7, 1, 0, fb.color, a * 0.72);
+        }
+
+        this.flashBursts[writeIdx++] = fb;
+      }
+      this.flashBursts.length = writeIdx;
+    }
+
+    // 0.7 按下 0.15s 向卡心收束的蓄能光粒
+    if (this.inwardMotes.length) {
+      let writeIdx = 0;
+      for (let i = 0; i < this.inwardMotes.length; i++) {
+        const m = this.inwardMotes[i];
+        m.age += dt;
+        if (m.age < 0) {
+          this.inwardMotes[writeIdx++] = m;
+          continue;
+        }
+        if (m.age >= m.life) continue;
+        const u = m.age / m.life;
+        const easeIn = u * u * u;
+        const x = m.x0 + (m.cx - m.x0) * easeIn;
+        const y = m.y0 + (m.cy - m.y0) * easeIn;
+        const prevU = Math.max(0, u - 0.16);
+        const prevEase = prevU * prevU * prevU;
+        const px = m.x0 + (m.cx - m.x0) * prevEase;
+        const py = m.y0 + (m.cy - m.y0) * prevEase;
+        const alpha = Math.sin(u * Math.PI) * 0.92;
+        this.glowGfx.moveTo(px, py).lineTo(x, y).stroke({ color: m.color, alpha: alpha * 0.65, width: m.size * 1.15 });
+        this.glowGfx.circle(x, y, m.size * (1 - u * 0.35)).fill({ color: 0xffffff, alpha });
+        this.inwardMotes[writeIdx++] = m;
+      }
+      this.inwardMotes.length = writeIdx;
+    }
 
     // 1. 扩散冲击波光环
     if (this.shockRings.length) {

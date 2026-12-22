@@ -5,7 +5,7 @@
  * - 同步预热 Tier-6 `LIVE RARE` 动态 GIF/Video 媒体队列
  */
 
-import { Texture } from 'pixi.js';
+import { CanvasSource, Texture } from 'pixi.js';
 import { PACK_BRAND, RARITY_META } from './cards-config.js';
 import { rand } from './physics.js';
 import {
@@ -104,10 +104,17 @@ export function prefetchIdleThumbs(cardPool) {
   setTimeout(pump, 1500);
 }
 
-function createPersistentCanvasTexture(canvas) {
-  const tex = Texture.from(canvas);
-  tex.source.autoGarbageCollect = false;
-  return tex;
+function createPersistentCanvasTexture(canvas, { mipmaps = true } = {}) {
+  const source = new CanvasSource({
+    resource: canvas,
+    autoGenerateMipmaps: mipmaps,
+    autoGarbageCollect: false,
+    scaleMode: 'linear',
+    mipmapFilter: mipmaps ? 'linear' : 'nearest',
+    maxAnisotropy: mipmaps ? 4 : 1,
+    addressMode: 'clamp-to-edge',
+  });
+  return new Texture({ source });
 }
 
 function roundRectPath(ctx, x, y, w, h, r) {
@@ -117,6 +124,8 @@ function roundRectPath(ctx, x, y, w, h, r) {
 }
 
 function drawCoverImage(ctx, img, x, y, w, h, alignY = 0.35) {
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   const imgRatio = img.naturalWidth / img.naturalHeight;
   const boxRatio = w / h;
   let sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight;
@@ -554,162 +563,585 @@ function drawFourPointStar(ctx, cx, cy, r, color) {
   ctx.restore();
 }
 
-/* ---------- 2. 精密星盘玑镂压纹卡背（支持按卡包系列独立刻字） ---------- */
+function resolveCardBackIp(brand) {
+  const probe = `${brand?.seriesCode || ''} ${brand?.logo || ''} ${brand?.backTag || ''}`.toUpperCase();
+  if (probe.includes('JUJUTSU') || probe.includes('J01')) return 'jjk';
+  if (probe.includes('KIMETSU') || probe.includes('K01')) return 'kny';
+  return 'frieren';
+}
+
+function drawPolygon(ctx, cx, cy, r, sides, rotRad = -Math.PI / 2) {
+  ctx.beginPath();
+  for (let i = 0; i < sides; i++) {
+    const a = rotRad + (i * Math.PI * 2) / sides;
+    const x = cx + Math.cos(a) * r;
+    const y = cy + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+}
+
+function drawAsanohaPattern(ctx, x0, y0, w, h, step, strokeStyle) {
+  ctx.save();
+  ctx.strokeStyle = strokeStyle;
+  ctx.lineWidth = 1.15;
+  const hStep = step * 0.866;
+  for (let row = -1; row <= Math.ceil(h / hStep) + 1; row++) {
+    for (let col = -1; col <= Math.ceil(w / step) + 1; col++) {
+      const cx = x0 + col * step + (row % 2 === 0 ? 0 : step * 0.5);
+      const cy = y0 + row * hStep;
+      const r = step * 0.5;
+      drawPolygon(ctx, cx, cy, r, 6, Math.PI / 6);
+      ctx.stroke();
+      ctx.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const a = Math.PI / 6 + (k * Math.PI) / 3;
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+      }
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+/* ---------- 2. 三大 IP 专属无人物高清典藏卡背（720×1280，各具标志性纹章与织纹） ---------- */
 export function getCardBackTexture(packBrand = PACK_BRAND) {
   const brand = packBrand || PACK_BRAND;
-  const cacheKey = `${brand.seriesCode || 'PRISM'}|${brand.backTag || 'PRISM COLLECTIBLE'}`;
+  const ipKey = resolveCardBackIp(brand);
+  const cacheKey = `${ipKey}|${brand.seriesCode || 'PRISM'}|${brand.backTag || 'PRISM COLLECTIBLE'}`;
   if (cardBackCache.has(cacheKey)) return cardBackCache.get(cacheKey);
 
-  const W = 540;
-  const H = 960;
+  const W = 720;
+  const H = 1280;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d');
 
-  const bg = ctx.createLinearGradient(0, 0, W * 0.45, H);
-  bg.addColorStop(0, '#171c34');
-  bg.addColorStop(0.52, '#0b0e1d');
-  bg.addColorStop(1, '#14172b');
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, W, H);
-
   const cx = W * 0.5;
-  const cy = H * 0.472;
+  const cy = H * 0.485;
 
-  const core = ctx.createRadialGradient(cx, cy, 10, cx, cy, W * 0.65);
-  core.addColorStop(0, 'rgba(124, 152, 255, 0.24)');
-  core.addColorStop(0.65, 'rgba(124, 152, 255, 0.04)');
-  core.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = core;
-  ctx.fillRect(0, 0, W, H);
+  if (ipKey === 'jjk') {
+    // =========================================================================
+    // 咒术回战（JJK）：深渊咒印 · 六眼无下限几何结界卡背（纯符文几何，零人物）
+    // =========================================================================
+    const bg = ctx.createLinearGradient(0, 0, W * 0.4, H);
+    bg.addColorStop(0, '#16112d');
+    bg.addColorStop(0.5, '#080713');
+    bg.addColorStop(1, '#1a0c24');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
 
-  ctx.strokeStyle = 'rgba(255,255,255,0.036)';
-  ctx.lineWidth = 1.6;
-  for (let r = 24; r < H * 0.65; r += 22) {
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.stroke();
-  }
+    // 中心无下限紫蓝深渊辉光
+    const core = ctx.createRadialGradient(cx, cy, 18, cx, cy, W * 0.68);
+    core.addColorStop(0, 'rgba(56, 189, 248, 0.24)');
+    core.addColorStop(0.38, 'rgba(139, 92, 246, 0.16)');
+    core.addColorStop(0.74, 'rgba(225, 29, 72, 0.06)');
+    core.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = core;
+    ctx.fillRect(0, 0, W, H);
 
-  const gold = '228, 211, 168';
-  ctx.strokeStyle = `rgba(${gold}, 0.28)`;
-  ctx.lineWidth = 2.4;
-  roundRectPath(ctx, 36, 36, W - 72, H - 72, 26);
-  ctx.stroke();
-
-  ctx.save();
-  ctx.setLineDash([7, 8]);
-  ctx.strokeStyle = `rgba(${gold}, 0.16)`;
-  ctx.lineWidth = 1.8;
-  roundRectPath(ctx, 52, 52, W - 104, H - 104, 18);
-  ctx.stroke();
-  ctx.restore();
-
-  ctx.strokeStyle = `rgba(${gold}, 0.34)`;
-  ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  ctx.moveTo(36, 92); ctx.lineTo(92, 36);
-  ctx.moveTo(W - 92, 36); ctx.lineTo(W - 36, 92);
-  ctx.moveTo(36, H - 92); ctx.lineTo(92, H - 36);
-  ctx.moveTo(W - 92, H - 36); ctx.lineTo(W - 36, H - 92);
-  ctx.stroke();
-
-  const r1 = W * 0.34;
-  const r2 = W * 0.285;
-  ctx.strokeStyle = `rgba(${gold}, 0.18)`;
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r1, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.save();
-  ctx.setLineDash([6, 9]);
-  ctx.strokeStyle = `rgba(${gold}, 0.28)`;
-  ctx.lineWidth = 2.1;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r2, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
-
-  for (const ang of [-32, 32]) {
+    // 内嵌菱形咒印编织格纹（裁切于内框）
     ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate((ang * Math.PI) / 180);
-    ctx.strokeStyle = `rgba(${gold}, 0.24)`;
+    roundRectPath(ctx, 56, 56, W - 112, H - 112, 28);
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(167, 139, 250, 0.055)';
+    ctx.lineWidth = 1.4;
+    const gridStep = 44;
+    for (let x = -H; x < W + H; x += gridStep) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x + H, H);
+      ctx.moveTo(x + H, 0);
+      ctx.lineTo(x, H);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 咒术御札双层折角结界框（紫银 + 绯红符条）
+    ctx.strokeStyle = 'rgba(196, 181, 253, 0.36)';
+    ctx.lineWidth = 3;
+    roundRectPath(ctx, 38, 38, W - 76, H - 76, 30);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(244, 63, 94, 0.34)';
     ctx.lineWidth = 2;
+    roundRectPath(ctx, 56, 56, W - 112, H - 112, 20);
+    ctx.stroke();
+
+    // 四角御札符条与银蓝菱钻
+    const corners = [
+      [38, 38, 1, 1],
+      [W - 38, 38, -1, 1],
+      [38, H - 38, 1, -1],
+      [W - 38, H - 38, -1, -1],
+    ];
+    for (const [x, y, sx, sy] of corners) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.56)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x + sx * 18, y + sy * 88);
+      ctx.lineTo(x + sx * 18, y + sy * 18);
+      ctx.lineTo(x + sx * 88, y + sy * 18);
+      ctx.stroke();
+      drawFourPointStar(ctx, x + sx * 42, y + sy * 42, 10, 'rgba(244, 63, 94, 0.78)');
+      ctx.restore();
+    }
+
+    // 领域展开同心蚀环 + 刻度结界
+    const rOuter = W * 0.365;
+    const rMid = W * 0.305;
+    const rInner = W * 0.22;
+
+    ctx.strokeStyle = 'rgba(167, 139, 250, 0.26)';
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.ellipse(0, 0, W * 0.34, W * 0.135, 0, 0, Math.PI * 2);
+    ctx.arc(cx, cy, rOuter, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.save();
+    ctx.setLineDash([12, 10]);
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.38)';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rMid, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
+
+    // 24 方位结界刻度短线
+    ctx.save();
+    ctx.strokeStyle = 'rgba(244, 63, 94, 0.34)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 24; i++) {
+      const a = (i * Math.PI * 2) / 24;
+      const len = i % 3 === 0 ? 18 : 9;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * (rOuter - len), cy + Math.sin(a) * (rOuter - len));
+      ctx.lineTo(cx + Math.cos(a) * rOuter, cy + Math.sin(a) * rOuter);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 交错六芒咒印棱镜（双反三角 + 菱形折射核心）
+    ctx.save();
+    const hexGrad = ctx.createLinearGradient(cx - rMid, cy - rMid, cx + rMid, cy + rMid);
+    hexGrad.addColorStop(0, 'rgba(56, 189, 248, 0.72)');
+    hexGrad.addColorStop(0.5, 'rgba(168, 85, 247, 0.75)');
+    hexGrad.addColorStop(1, 'rgba(244, 63, 94, 0.72)');
+    ctx.strokeStyle = hexGrad;
+    ctx.lineWidth = 3.2;
+    drawPolygon(ctx, cx, cy, rMid * 0.92, 3, -Math.PI / 2);
+    ctx.stroke();
+    drawPolygon(ctx, cx, cy, rMid * 0.92, 3, Math.PI / 2);
+    ctx.stroke();
+
+    // 蚀日黑洞与无下限苍蓝光环
+    const eclipseGrad = ctx.createRadialGradient(cx, cy, rInner * 0.15, cx, cy, rInner);
+    eclipseGrad.addColorStop(0, '#04050c');
+    eclipseGrad.addColorStop(0.68, '#0c1028');
+    eclipseGrad.addColorStop(0.88, 'rgba(56, 189, 248, 0.45)');
+    eclipseGrad.addColorStop(1, 'rgba(139, 92, 246, 0.12)');
+    ctx.fillStyle = eclipseGrad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rInner, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#7dd3fc';
+    ctx.shadowColor = 'rgba(56, 189, 248, 0.85)';
+    ctx.shadowBlur = 22;
+    ctx.lineWidth = 3.6;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rInner * 0.74, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // 中心“苍·赫·茈”几何双环与星核
+    ctx.strokeStyle = 'rgba(244, 63, 94, 0.78)';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.arc(cx - 28, cy, 46, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.82)';
+    ctx.beginPath();
+    ctx.arc(cx + 28, cy, 46, 0, Math.PI * 2);
+    ctx.stroke();
+
+    drawFourPointStar(ctx, cx, cy, 34, '#eef8ff');
+    drawFourPointStar(ctx, cx, cy, 18, '#a855f7');
+    ctx.restore();
+
+    drawMetallicArtText(ctx, brand.seriesCode || 'JUJUTSU · J01', cx, H * 0.098, {
+      font: `700 ${Math.round(W * 0.036)}px ${FONT_ART}`,
+      preset: 'aurora',
+      align: 'center',
+      baseline: 'middle',
+      tracking: W * 0.0085,
+      maxWidth: W * 0.74,
+      strokeWidth: 1.4,
+      glowBlur: 10,
+      shadowOffsetY: 2,
+      lineHeight: Math.round(W * 0.042),
+      specular: false,
+    });
+
+    drawMetallicArtText(ctx, brand.backTag || 'JUJUTSU ARCHIVE', cx, H * 0.902, {
+      font: `700 ${Math.round(W * 0.032)}px ${FONT_ART}`,
+      preset: 'aurora',
+      align: 'center',
+      baseline: 'middle',
+      tracking: W * 0.009,
+      maxWidth: W * 0.74,
+      strokeWidth: 1.4,
+      glowBlur: 10,
+      shadowOffsetY: 2,
+      lineHeight: Math.round(W * 0.038),
+      specular: false,
+    });
+
+    ctx.strokeStyle = 'rgba(167, 139, 250, 0.42)';
+    ctx.lineWidth = 4;
+    roundRectPath(ctx, 2, 2, W - 4, H - 4, W * 0.052);
+    ctx.stroke();
+  } else if (ipKey === 'kny') {
+    // =========================================================================
+    // 鬼灭之刃（KNY）：绯漆麻叶纹 · 日轮刀镡鎏金家纹卡背（纯和风纹样，零人物）
+    // =========================================================================
+    const bg = ctx.createLinearGradient(0, 0, W * 0.35, H);
+    bg.addColorStop(0, '#2a0d16');
+    bg.addColorStop(0.52, '#10060c');
+    bg.addColorStop(1, '#210a15');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // 绯金日轮暖光 + 紫藤暗晕
+    const core = ctx.createRadialGradient(cx, cy, 16, cx, cy, W * 0.68);
+    core.addColorStop(0, 'rgba(255, 196, 88, 0.25)');
+    core.addColorStop(0.42, 'rgba(232, 68, 92, 0.16)');
+    core.addColorStop(0.76, 'rgba(168, 85, 247, 0.08)');
+    core.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = core;
+    ctx.fillRect(0, 0, W, H);
+
+    // 传统和风麻叶纹（Asanoha）全幅织纹（裁切于内框）
+    ctx.save();
+    roundRectPath(ctx, 52, 52, W - 104, H - 104, 26);
+    ctx.clip();
+    drawAsanohaPattern(ctx, 40, 40, W - 80, H - 80, 66, 'rgba(255, 206, 128, 0.068)');
+    ctx.restore();
+
+    // 漆金二重和风画框 + 隅木折角
+    const lacquerGold = '246, 204, 126';
+    ctx.strokeStyle = `rgba(${lacquerGold}, 0.44)`;
+    ctx.lineWidth = 3.2;
+    roundRectPath(ctx, 38, 38, W - 76, H - 76, 30);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(244, 92, 114, 0.36)';
+    ctx.lineWidth = 2;
+    roundRectPath(ctx, 56, 56, W - 112, H - 112, 20);
+    ctx.stroke();
+
+    const kCorners = [
+      [56, 56, 1, 1],
+      [W - 56, 56, -1, 1],
+      [56, H - 56, 1, -1],
+      [W - 56, H - 56, -1, -1],
+    ];
+    for (const [x, y, sx, sy] of kCorners) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(${lacquerGold}, 0.65)`;
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.moveTo(x, y + sy * 62);
+      ctx.lineTo(x + sx * 22, y + sy * 62);
+      ctx.lineTo(x + sx * 22, y + sy * 22);
+      ctx.lineTo(x + sx * 62, y + sy * 22);
+      ctx.lineTo(x + sx * 62, y);
+      ctx.stroke();
+      drawFourPointStar(ctx, x + sx * 38, y + sy * 38, 8, 'rgba(216, 180, 254, 0.72)');
+      ctx.restore();
+    }
+
+    // 中央「日轮刀镡（Nichirin Sun Tsuba）」八芒锻金家纹
+    const tsubaR = W * 0.34;
+    ctx.save();
+    // 外层紫藤金丝圆环
+    ctx.strokeStyle = `rgba(${lacquerGold}, 0.32)`;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, tsubaR * 1.12, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.setLineDash([8, 10]);
+    ctx.strokeStyle = 'rgba(216, 180, 254, 0.34)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, tsubaR * 1.04, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 刀镡本体锻金底盘
+    const tsubaBg = ctx.createRadialGradient(cx, cy, tsubaR * 0.14, cx, cy, tsubaR);
+    tsubaBg.addColorStop(0, '#3a141a');
+    tsubaBg.addColorStop(0.65, '#19090f');
+    tsubaBg.addColorStop(1, '#2d1215');
+    ctx.fillStyle = tsubaBg;
+    ctx.beginPath();
+    ctx.arc(cx, cy, tsubaR, 0, Math.PI * 2);
+    ctx.fill();
+
+    const goldRing = ctx.createLinearGradient(cx - tsubaR, cy - tsubaR, cx + tsubaR, cy + tsubaR);
+    goldRing.addColorStop(0, '#ffe8a8');
+    goldRing.addColorStop(0.4, '#e69b3a');
+    goldRing.addColorStop(0.7, '#ff6e7f');
+    goldRing.addColorStop(1, '#ffe8a8');
+    ctx.strokeStyle = goldRing;
+    ctx.lineWidth = 5;
+    ctx.stroke();
+
+    // 8 道日轮火焰放射剑瓣（几何镂空纹）
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(a);
+      ctx.beginPath();
+      ctx.moveTo(0, -tsubaR * 0.30);
+      ctx.quadraticCurveTo(tsubaR * 0.15, -tsubaR * 0.56, 0, -tsubaR * 0.90);
+      ctx.quadraticCurveTo(-tsubaR * 0.15, -tsubaR * 0.56, 0, -tsubaR * 0.30);
+      ctx.closePath();
+      const petalGrad = ctx.createLinearGradient(0, -tsubaR * 0.9, 0, -tsubaR * 0.3);
+      petalGrad.addColorStop(0, 'rgba(255, 224, 130, 0.72)');
+      petalGrad.addColorStop(0.55, 'rgba(235, 76, 94, 0.58)');
+      petalGrad.addColorStop(1, 'rgba(255, 214, 118, 0.25)');
+      ctx.fillStyle = petalGrad;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 232, 168, 0.76)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 中心日轮内环与菱形锻芯
+    ctx.beginPath();
+    ctx.arc(cx, cy, tsubaR * 0.29, 0, Math.PI * 2);
+    ctx.fillStyle = '#14070c';
+    ctx.fill();
+    ctx.strokeStyle = '#ffdf88';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    ctx.shadowColor = 'rgba(255, 180, 74, 0.75)';
+    ctx.shadowBlur = 18;
+    drawFourPointStar(ctx, cx, cy, tsubaR * 0.21, '#fff3c4');
+    ctx.shadowBlur = 0;
+    ctx.restore();
+
+    drawMetallicArtText(ctx, brand.seriesCode || 'KIMETSU · K01', cx, H * 0.098, {
+      font: `700 ${Math.round(W * 0.036)}px ${FONT_ART}`,
+      preset: 'crimson',
+      align: 'center',
+      baseline: 'middle',
+      tracking: W * 0.0085,
+      maxWidth: W * 0.74,
+      strokeWidth: 1.4,
+      glowBlur: 10,
+      shadowOffsetY: 2,
+      lineHeight: Math.round(W * 0.042),
+      specular: false,
+    });
+
+    drawMetallicArtText(ctx, brand.backTag || 'KIMETSU ARCHIVE', cx, H * 0.902, {
+      font: `700 ${Math.round(W * 0.032)}px ${FONT_ART}`,
+      preset: 'gold',
+      align: 'center',
+      baseline: 'middle',
+      tracking: W * 0.009,
+      maxWidth: W * 0.74,
+      strokeWidth: 1.4,
+      glowBlur: 10,
+      shadowOffsetY: 2,
+      lineHeight: Math.round(W * 0.038),
+      specular: false,
+    });
+
+    ctx.strokeStyle = `rgba(${lacquerGold}, 0.44)`;
+    ctx.lineWidth = 4;
+    roundRectPath(ctx, 2, 2, W - 4, H - 4, W * 0.052);
+    ctx.stroke();
+  } else {
+    // =========================================================================
+    // 葬送的芙莉莲（Frieren）：苍月草星盘 · 魔法古书鎏金卡背（纯星象花卉纹章，零人物）
+    // =========================================================================
+    const bg = ctx.createLinearGradient(0, 0, W * 0.42, H);
+    bg.addColorStop(0, '#132238');
+    bg.addColorStop(0.5, '#09101f');
+    bg.addColorStop(1, '#10202b');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    const core = ctx.createRadialGradient(cx, cy, 14, cx, cy, W * 0.66);
+    core.addColorStop(0, 'rgba(92, 198, 255, 0.25)');
+    core.addColorStop(0.45, 'rgba(56, 178, 154, 0.12)');
+    core.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = core;
+    ctx.fillRect(0, 0, W, H);
+
+    // 细腻同心星盘经纬细纹
+    ctx.strokeStyle = 'rgba(220, 240, 255, 0.042)';
+    ctx.lineWidth = 1.6;
+    for (let r = 34; r < H * 0.62; r += 28) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    const gold = '232, 212, 162';
+    ctx.strokeStyle = `rgba(${gold}, 0.36)`;
+    ctx.lineWidth = 3;
+    roundRectPath(ctx, 38, 38, W - 76, H - 76, 30);
+    ctx.stroke();
+
+    ctx.save();
+    ctx.setLineDash([8, 9]);
+    ctx.strokeStyle = `rgba(${gold}, 0.20)`;
+    ctx.lineWidth = 2;
+    roundRectPath(ctx, 58, 58, W - 116, H - 116, 20);
+    ctx.stroke();
+    ctx.restore();
+
+    // 魔法书四角斜切金角与四芒小星
+    ctx.strokeStyle = `rgba(${gold}, 0.46)`;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(38, 108); ctx.lineTo(108, 38);
+    ctx.moveTo(W - 108, 38); ctx.lineTo(W - 38, 108);
+    ctx.moveTo(38, H - 108); ctx.lineTo(108, H - 38);
+    ctx.moveTo(W - 108, H - 38); ctx.lineTo(W - 38, H - 108);
+    ctx.stroke();
+    drawFourPointStar(ctx, 84, 84, 8, `rgba(${gold}, 0.72)`);
+    drawFourPointStar(ctx, W - 84, 84, 8, `rgba(${gold}, 0.72)`);
+    drawFourPointStar(ctx, 84, H - 84, 8, `rgba(${gold}, 0.72)`);
+    drawFourPointStar(ctx, W - 84, H - 84, 8, `rgba(${gold}, 0.72)`);
+
+    // 魔法星盘外环与双倾椭圆星轨
+    const r1 = W * 0.355;
+    const r2 = W * 0.298;
+    ctx.strokeStyle = `rgba(${gold}, 0.24)`;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r1, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.save();
+    ctx.setLineDash([7, 10]);
+    ctx.strokeStyle = `rgba(${gold}, 0.34)`;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r2, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    for (const ang of [-34, 34]) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate((ang * Math.PI) / 180);
+      ctx.strokeStyle = `rgba(${gold}, 0.28)`;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, W * 0.365, W * 0.145, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    drawCompassStar(ctx, cx, cy, W * 0.375, W * 0.056, `rgba(${gold}, 0.08)`, `rgba(${gold}, 0.42)`, 2.4);
+
+    // 中央「苍月草（Blue-Moon Weed）」五瓣晶花几何徽章
+    ctx.save();
+    const crestR = W * 0.185;
+    const crestBg = ctx.createRadialGradient(cx, cy, 8, cx, cy, crestR);
+    crestBg.addColorStop(0, 'rgba(34, 72, 128, 0.92)');
+    crestBg.addColorStop(0.68, 'rgba(13, 28, 56, 0.96)');
+    crestBg.addColorStop(1, 'rgba(8, 16, 34, 0.98)');
+    ctx.fillStyle = crestBg;
+    ctx.beginPath();
+    ctx.arc(cx, cy, crestR, 0, Math.PI * 2);
+    ctx.fill();
+
+    const moonRing = ctx.createLinearGradient(cx - crestR, cy - crestR, cx + crestR, cy + crestR);
+    moonRing.addColorStop(0, '#a5f3fc');
+    moonRing.addColorStop(0.32, '#ffe8a8');
+    moonRing.addColorStop(0.66, '#60a5fa');
+    moonRing.addColorStop(1, '#34d399');
+    ctx.strokeStyle = moonRing;
+    ctx.lineWidth = 3.8;
+    ctx.stroke();
+
+    // 五瓣苍月草对称晶瓣
+    for (let i = 0; i < 5; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(a);
+      ctx.beginPath();
+      ctx.moveTo(0, -14);
+      ctx.bezierCurveTo(28, -42, 34, -92, 0, -crestR * 0.82);
+      ctx.bezierCurveTo(-34, -92, -28, -42, 0, -14);
+      ctx.closePath();
+      const pGrad = ctx.createLinearGradient(0, -crestR * 0.82, 0, -14);
+      pGrad.addColorStop(0, 'rgba(186, 230, 253, 0.92)');
+      pGrad.addColorStop(0.55, 'rgba(56, 189, 248, 0.65)');
+      pGrad.addColorStop(1, 'rgba(16, 185, 129, 0.32)');
+      ctx.fillStyle = pGrad;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(224, 242, 254, 0.85)';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.shadowColor = 'rgba(255, 232, 168, 0.85)';
+    ctx.shadowBlur = 18;
+    drawFourPointStar(ctx, cx, cy, 26, '#fff8de');
+    ctx.shadowBlur = 0;
+    ctx.restore();
+
+    drawMetallicArtText(ctx, brand.seriesCode || 'FRIEREN · S01', cx, H * 0.098, {
+      font: `700 ${Math.round(W * 0.036)}px ${FONT_ART}`,
+      preset: 'gold',
+      align: 'center',
+      baseline: 'middle',
+      tracking: W * 0.0085,
+      maxWidth: W * 0.74,
+      strokeWidth: 1.4,
+      glowBlur: 10,
+      shadowOffsetY: 2,
+      lineHeight: Math.round(W * 0.042),
+      specular: false,
+    });
+
+    drawMetallicArtText(ctx, brand.backTag || 'PRISM COLLECTIBLE', cx, H * 0.902, {
+      font: `700 ${Math.round(W * 0.032)}px ${FONT_ART}`,
+      preset: 'gold',
+      align: 'center',
+      baseline: 'middle',
+      tracking: W * 0.009,
+      maxWidth: W * 0.74,
+      strokeWidth: 1.4,
+      glowBlur: 10,
+      shadowOffsetY: 2,
+      lineHeight: Math.round(W * 0.038),
+      specular: false,
+    });
+
+    ctx.strokeStyle = `rgba(${gold}, 0.40)`;
+    ctx.lineWidth = 4;
+    roundRectPath(ctx, 2, 2, W - 4, H - 4, W * 0.052);
+    ctx.stroke();
   }
-
-  drawCompassStar(ctx, cx, cy, W * 0.36, W * 0.058, `rgba(${gold}, 0.08)`, `rgba(${gold}, 0.38)`, 2.2);
-  drawCompassStar(ctx, cx, cy, W * 0.25, W * 0.036, null, `rgba(${gold}, 0.30)`, 1.8);
-
-  const crestR = W * 0.125;
-  ctx.save();
-  const crestGrad = ctx.createRadialGradient(cx - crestR * 0.3, cy - crestR * 0.3, 4, cx, cy, crestR);
-  crestGrad.addColorStop(0, 'rgba(255, 255, 255, 0.42)');
-  crestGrad.addColorStop(0.55, 'rgba(42, 54, 108, 0.92)');
-  crestGrad.addColorStop(1, 'rgba(18, 24, 56, 0.98)');
-  ctx.fillStyle = crestGrad;
-  ctx.beginPath();
-  ctx.arc(cx, cy, crestR, 0, Math.PI * 2);
-  ctx.fill();
-
-  const rainbowRing = ctx.createLinearGradient(cx - crestR, cy - crestR, cx + crestR, cy + crestR);
-  rainbowRing.addColorStop(0, '#ff87b8');
-  rainbowRing.addColorStop(0.25, '#ffd878');
-  rainbowRing.addColorStop(0.5, '#00f5d4');
-  rainbowRing.addColorStop(0.75, '#a896ff');
-  rainbowRing.addColorStop(1, '#ff87b8');
-  ctx.strokeStyle = rainbowRing;
-  ctx.lineWidth = 3.2;
-  ctx.stroke();
-
-  ctx.fillStyle = '#fff6dc';
-  ctx.shadowColor = 'rgba(255, 230, 168, 0.7)';
-  ctx.shadowBlur = 16;
-  ctx.font = `700 ${Math.round(W * 0.09)}px ${FONT_ART}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('◆', cx, cy + 2);
-  ctx.restore();
-
-  // 卡背上下雕刻烫金艺术字铭文
-  drawMetallicArtText(ctx, brand.seriesCode || 'PRISM · S01', W * 0.5, H * 0.105, {
-    font: `700 ${Math.round(W * 0.036)}px ${FONT_ART}`,
-    preset: 'gold',
-    align: 'center',
-    baseline: 'middle',
-    tracking: W * 0.0085,
-    maxWidth: W * 0.74,
-    strokeWidth: 1.2,
-    glowBlur: 8,
-    shadowOffsetY: 2,
-    lineHeight: Math.round(W * 0.04),
-    specular: false,
-  });
-
-  drawMetallicArtText(ctx, brand.backTag || 'PRISM COLLECTIBLE', W * 0.5, H * 0.895, {
-    font: `700 ${Math.round(W * 0.032)}px ${FONT_ART}`,
-    preset: 'gold',
-    align: 'center',
-    baseline: 'middle',
-    tracking: W * 0.009,
-    maxWidth: W * 0.74,
-    strokeWidth: 1.2,
-    glowBlur: 8,
-    shadowOffsetY: 2,
-    lineHeight: Math.round(W * 0.036),
-    specular: false,
-  });
-
-  ctx.strokeStyle = `rgba(${gold}, 0.34)`;
-  ctx.lineWidth = 3;
-  roundRectPath(ctx, 2, 2, W - 4, H - 4, W * 0.052);
-  ctx.stroke();
 
   const tex = createPersistentCanvasTexture(canvas);
   cardBackCache.set(cacheKey, tex);
@@ -820,13 +1252,13 @@ export function getCardFloatingTextTexture(def) {
   ctx.clearRect(0, 0, W, H);
 
   const cx = W * 0.5;
-  const safeMaxW = 468; // 等级徽章移至左上角后，底部获得更舒展空间，同时留出右下异画徽章安全区
+  const safeMaxW = 520; // 等级徽章移至左上角后，底部获得更舒展空间，同时留出右下异画徽章安全区
 
   // 动态适配字号，优先优雅缩字而非横向压扁
-  let titleSize = 38;
-  const titleTracking = 1.4;
+  let titleSize = 42;
+  const titleTracking = 1.2;
   ctx.font = `700 ${titleSize}px ${FONT_ART}`;
-  while (titleSize > 26 && measureTrackedText(ctx, def.name, titleTracking) > safeMaxW) {
+  while (titleSize > 28 && measureTrackedText(ctx, def.name, titleTracking) > safeMaxW) {
     titleSize -= 2;
     ctx.font = `700 ${titleSize}px ${FONT_ART}`;
   }
@@ -847,26 +1279,26 @@ export function getCardFloatingTextTexture(def) {
     holo: {
       stops: [
         [0.0, '#ffffff'],
-        [0.36, '#dffbff'],
-        [0.72, '#92e8ff'],
-        [1.0, '#6bbdff'],
+        [0.36, '#f3e8ff'],
+        [0.72, '#c084fc'],
+        [1.0, '#9333ea'],
       ],
-      stroke: 'rgba(4, 12, 24, 0.96)',
-      glow: 'rgba(78, 224, 255, 0.44)',
-      shadow: 'rgba(3, 6, 16, 0.98)',
-      spec: 'rgba(255, 255, 255, 0.68)',
+      stroke: 'rgba(14, 6, 28, 0.96)',
+      glow: 'rgba(168, 85, 247, 0.48)',
+      shadow: 'rgba(6, 4, 16, 0.98)',
+      spec: 'rgba(255, 255, 255, 0.70)',
     },
     rare: {
       stops: [
         [0.0, '#ffffff'],
-        [0.38, '#eee9ff'],
-        [0.76, '#c4b8ff'],
-        [1.0, '#9c8eff'],
+        [0.38, '#dffbff'],
+        [0.76, '#7dd3fc'],
+        [1.0, '#38bdf8'],
       ],
-      stroke: 'rgba(8, 6, 22, 0.96)',
-      glow: 'rgba(155, 140, 255, 0.42)',
-      shadow: 'rgba(4, 5, 16, 0.98)',
-      spec: 'rgba(255, 255, 255, 0.62)',
+      stroke: 'rgba(4, 12, 24, 0.96)',
+      glow: 'rgba(56, 189, 248, 0.44)',
+      shadow: 'rgba(3, 6, 16, 0.98)',
+      spec: 'rgba(255, 255, 255, 0.66)',
     },
     common: {
       stops: [
@@ -883,30 +1315,30 @@ export function getCardFloatingTextTexture(def) {
 
   const titlePreset = rarityTextPalettes[def.rarity] || rarityTextPalettes.common;
 
-  // 第一行：纯悬浮雕刻卡名（仅紧贴字形的暗影与锐利轮廓描边，在纯白线稿底上同样清晰无底框）
-  drawMetallicArtText(ctx, def.name, cx, 98, {
+  // 第一行：纯悬浮雕刻卡名（紧贴字形的清晰暗轮廓描边，在手机小卡上保持高锐度不发糊）
+  drawMetallicArtText(ctx, def.name, cx, 92, {
     font: `700 ${titleSize}px ${FONT_ART}`,
     preset: titlePreset,
     align: 'center',
     baseline: 'middle',
     tracking: titleTracking,
     maxWidth: safeMaxW,
-    strokeWidth: 5.6,
-    glowBlur: 13,
+    strokeWidth: 4.8,
+    glowBlur: 9,
     shadowOffsetY: 3,
     lineHeight: titleSize,
     specular: true,
   });
 
-  // 第二行：纯悬浮中文卡名（提取自 trait 中文部分，取代原先的卡号，卡号仅在展台与典藏册展示）
+  // 第二行：纯悬浮中文卡名（采用无衬线粗体以保证手机高 DPR 缩小时笔画依然锐利清晰）
   const cnTitle = (def.trait || '').split(/\s*[·•]\s*/)[0].trim() || def.name;
   const cnY = 148;
-  const cnTracking = 4.2;
-  let cnSize = 25;
-  const cnFontFamily = `"Noto Serif SC", "Songti SC", ${FONT_UI}`;
+  const cnTracking = 2.6;
+  let cnSize = 30;
+  const cnFontFamily = `"PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", ${FONT_UI}`;
   ctx.save();
   ctx.font = `700 ${cnSize}px ${cnFontFamily}`;
-  while (cnSize > 19 && measureTrackedText(ctx, cnTitle, cnTracking) > safeMaxW) {
+  while (cnSize > 22 && measureTrackedText(ctx, cnTitle, cnTracking) > safeMaxW) {
     cnSize -= 1;
     ctx.font = `700 ${cnSize}px ${cnFontFamily}`;
   }
@@ -917,13 +1349,13 @@ export function getCardFloatingTextTexture(def) {
 
   // 紧贴字形双层暗轮廓 + 柔和贴字投影（确保白底线稿与暗景皆高对比易读，绝无背景块）
   ctx.save();
-  ctx.shadowColor = 'rgba(3, 6, 14, 0.96)';
-  ctx.shadowBlur = 11;
+  ctx.shadowColor = 'rgba(3, 6, 14, 0.94)';
+  ctx.shadowBlur = 8;
   ctx.shadowOffsetX = 0;
-  ctx.shadowOffsetY = 2.5;
+  ctx.shadowOffsetY = 2;
   ctx.lineJoin = 'round';
   ctx.miterLimit = 2;
-  ctx.lineWidth = 5.0;
+  ctx.lineWidth = 4.0;
   ctx.strokeStyle = 'rgba(5, 8, 16, 0.94)';
   drawTrackedText(ctx, cnTitle, cnX, cnY, cnTracking, 'stroke');
   ctx.restore();

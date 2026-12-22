@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#070b09">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="/manifest.webmanifest">
   <meta name="description" content="PRISM NFC 玩具联名全息典藏拆包台 — 每日补给、星尘工坊、心愿定轨、本命守护卡、6 阶极光工艺图鉴与跨设备云存档。">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230d1511'/><path d='M16 4 19.2 12.8 28 16 19.2 19.2 16 28 12.8 19.2 4 16 12.8 12.8Z' fill='%2332ad62'/></svg>">
   <title>PRISM · 全息典藏多系列拆包台</title>
@@ -47,7 +48,7 @@
           <path d="M3.5 4.2c2.2-.6 4.5-.2 6.5 1.1 2-1.3 4.3-1.7 6.5-1.1v11.4c-2.2-.5-4.5-.1-6.5 1.1-2-1.2-4.3-1.6-6.5-1.1V4.2Z" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
           <path d="M10 5.3v11.4" stroke="currentColor" stroke-width="1.3"/>
         </svg>
-        <span class="codex-pill-text">等级说明</span>
+        <span class="codex-pill-text">说明</span>
       </button>
     </div>
 
@@ -302,7 +303,7 @@
     <strong class="banner-title" id="bannerTitle">欧皇全闪包降临</strong>
   </div>
 
-  <!-- Tier V / VI 人物台词语音电影感双语字幕浮条 -->
+  <!-- Tier III ~ VI 人物台词语音电影感双语字幕浮条 -->
   <aside class="voice-caption" id="voiceCaption" data-rarity="secret" role="status" aria-live="polite" hidden>
     <div class="voice-caption-head">
       <span class="voice-wave" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -320,7 +321,9 @@
         <span class="fortune-seal" id="fortuneSeal">晴风上吉签</span>
         <span class="fortune-date" id="fortuneDate">今日首抽签票</span>
       </div>
-      <button class="fortune-close" id="fortuneCloseBtn" type="button" aria-label="收起签票">×</button>
+      <button class="fortune-close icon-btn-close" id="fortuneCloseBtn" type="button" aria-label="关闭签票" title="关闭">
+        <svg class="v-icon" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
     </div>
     <p class="fortune-text" id="fortuneText">今天运气爆棚！想做的事，放手去做吧。</p>
     <p class="fortune-todo" id="fortuneTodo">宜：推进一件酝酿已久的计划 · 把好运分给喜欢的人</p>
@@ -360,10 +363,88 @@
       <span class="shopkeeper-name">PRISM 卡牌店老板</span>
       <p class="shopkeeper-text" id="shopkeeperText"></p>
     </div>
-    <button type="button" class="shopkeeper-close" id="shopkeeperCloseBtn" aria-label="关闭提示">×</button>
+    <button type="button" class="shopkeeper-close icon-btn-close" id="shopkeeperCloseBtn" aria-label="关闭提示" title="关闭">
+      <svg class="v-icon" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
   </div>
 
-  <!-- 底部快捷道具胶囊与一体化控制台 -->
+  <!-- 抽卡台上方居中：精简黄色卡包图标 + 拥有数量（无 20 上限） -->
+  <button class="stage-stock-pill" id="stageStockPill" type="button" title="当前拥有卡包数量 · 点击前往星尘工坊兑换" aria-label="当前拥有卡包数量">
+    <svg class="v-icon stage-pack-gold-svg" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+      <rect x="4" y="2.2" width="12" height="15.6" rx="2.1" fill="#ffd859" fill-opacity="0.28" stroke="#ffd859" stroke-width="1.6"/>
+      <path d="M4 5.4h12M4 14.6h12" stroke="#ffd859" stroke-width="1.25" stroke-opacity="0.82"/>
+      <path d="M10 7.2 11.3 9.4 13.5 10.2 11.3 11 10 13.2 8.7 11 6.5 10.2 8.7 9.4Z" fill="#ffe78a"/>
+    </svg>
+    <strong class="stage-stock-val" id="stageStockVal">4</strong>
+  </button>
+
+  <!-- 抽卡台右上方悬浮功能图标列：上「摇动手机验包」+ 下「道具（好运 Buff）」 -->
+  <div class="stage-right-tools" id="stageRightTools" aria-label="拆包快捷工具">
+    <button class="stage-tool-btn shake-icon-btn" id="shakeBtn" type="button" aria-label="摇包验包" title="摇包验包">
+      <svg class="v-icon shake-phone-svg" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+        <g transform="rotate(-10 12 12)">
+          <rect x="7.5" y="3.5" width="9" height="17" rx="2.4" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.75"/>
+          <line x1="10.5" y1="17.3" x2="13.5" y2="17.3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+        </g>
+        <path d="M4.2 8.2c-1 2.2-1 5.4 0 7.6M2.2 10.2c-.6 1.2-.6 2.8 0 4M19.8 8.2c1 2.2 1 5.4 0 7.6M21.8 10.2c.6 1.2.6 2.8 0 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+    </button>
+
+    <button
+      class="stage-tool-btn items-icon-btn"
+      id="stageItemsBtn"
+      type="button"
+      aria-label="道具"
+      title="道具与好运 Buff"
+      aria-haspopup="dialog"
+      aria-expanded="false"
+      aria-controls="itemsPopover"
+    >
+      <svg class="v-icon stage-items-svg" viewBox="0 0 24 24" width="21" height="21" aria-hidden="true">
+        <path d="M8.5 7.5V6.2a3.5 3.5 0 0 1 7 0v1.3" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+        <path d="M5.2 8.5h13.6l1 10.6a2.2 2.2 0 0 1-2.2 2.4H6.4a2.2 2.2 0 0 1-2.2-2.4l1-10.6Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+        <path d="M12 11.4l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1 1-2.2Z" fill="currentColor"/>
+      </svg>
+      <em class="stage-tool-badge" id="stageItemsBadge" hidden>0</em>
+      <i class="stage-tool-armed-dot" id="stageItemsArmedDot" hidden aria-hidden="true"></i>
+    </button>
+  </div>
+
+  <!-- 道具（好运 Buff）快捷选择浮层 -->
+  <div class="items-popover-layer" id="itemsPopover" hidden>
+    <div class="items-popover-backdrop" id="itemsPopoverBackdrop"></div>
+    <section class="items-popover-panel" id="itemsPopoverPanel" role="dialog" aria-label="道具与好运 Buff">
+      <header class="items-popover-head">
+        <div>
+          <strong>道具背包</strong>
+          <small>点击即可为当前卡包启用或使用</small>
+        </div>
+        <button class="icon-circle-btn" id="closeItemsPopoverBtn" type="button" aria-label="关闭道具面板" title="关闭">
+          <svg class="v-icon" viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+        </button>
+      </header>
+      <div class="items-popover-list" id="itemsPopoverList"></div>
+    </section>
+  </div>
+
+  <!-- 抽卡台下方极简保底文字提示（取代复杂进度条与点阵） -->
+  <button class="stage-pity-note" id="stagePityText" type="button" title="点击查看概率与保底说明">再抽 5 包必出鎏金</button>
+
+  <!-- 移动端单包沉浸态顶部轻浮条（仅在竖屏单包叠翻 / 3+2 结算态展示） -->
+  <div class="single-stage-hud" id="singleStageHud" hidden>
+    <button class="single-hud-back icon-circle-btn" id="singleExitBtn" type="button" aria-label="返回主抽卡台" title="返回">
+      <svg class="v-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5M7.5 10h9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <div class="single-hud-pill" id="singleHudPill">
+      <div class="single-hud-dots" id="singleHudDots" aria-hidden="true">
+        <i></i><i></i><i></i><i></i><i></i>
+      </div>
+      <span class="single-hud-label" id="singleHudLabel">1 / 5 · 轻点或滑动翻开</span>
+    </div>
+    <span class="single-hud-spacer" aria-hidden="true"></span>
+  </div>
+
+  <!-- 底部操作区（拆包待翻与结算态自动展示核心翻卡/重抽操作，大厅态保持极简通透） -->
   <div class="bottom-chrome" id="bottomChrome">
     <div class="buff-quick-bar" id="buffBar" hidden></div>
     <p class="gesture-hint" id="gestureHint" hidden></p>
@@ -381,54 +462,161 @@
         <i class="binder-bar" aria-hidden="true"><i id="binderFill"></i></i>
       </button>
 
-      <i class="console-sep" aria-hidden="true"></i>
-
-      <button class="console-item supply-meter" id="supplyBadge" type="button" title="每日自动补给 1 包（上限 20 包）· 点击打开星尘工坊兑换补给">
-        <svg class="v-icon supply-svg" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
-          <rect x="4.2" y="2.4" width="11.6" height="15.2" rx="1.8" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5"/>
-          <path d="M4.2 5.4h11.6M4.2 14.8h11.6" stroke="currentColor" stroke-width="1.2" stroke-opacity="0.65"/>
-          <path d="M10 7.2 11.3 9.4 13.5 10.2 11.3 11 10 13.2 8.7 11 6.5 10.2 8.7 9.4Z" fill="currentColor"/>
-        </svg>
+      <button class="console-item supply-meter" id="supplyBadge" type="button" hidden aria-hidden="true">
         <span class="console-meta">
-          <span class="console-kicker">卡包库存</span>
-          <strong class="console-val" id="ticketCountText">4 / 20 包</strong>
+          <strong class="console-val" id="ticketCountText">4 包</strong>
         </span>
       </button>
 
-      <i class="console-sep" aria-hidden="true"></i>
-
-      <button class="console-item pity-meter" id="pityBadge" type="button" aria-live="polite" title="点击查看 6 阶稀有度概率与双档保底详细说明">
+      <button class="console-item pity-meter" id="pityBadge" type="button" hidden aria-hidden="true">
         <span class="pity-pips" id="pityPipsWrap" aria-hidden="true">
-          <i class="pity-pip"></i>
-          <i class="pity-pip"></i>
-          <i class="pity-pip"></i>
-          <i class="pity-pip"></i>
-          <i class="pity-pip"></i>
+          <i class="pity-pip"></i><i class="pity-pip"></i><i class="pity-pip"></i><i class="pity-pip"></i><i class="pity-pip"></i>
         </span>
         <span class="console-meta">
           <span class="console-kicker" id="hardPityText">大保底 0/15</span>
-          <strong class="console-val" id="pityText">5 包内小保底</strong>
+          <strong class="console-val" id="pityText">再抽 5 包必出鎏金</strong>
+          <i class="pity-gauge-track" aria-hidden="true"><i class="pity-gauge-fill" id="pityGaugeFill"></i></i>
         </span>
       </button>
 
-      <i class="console-sep" aria-hidden="true"></i>
-
       <div class="console-actions" id="actionDock">
-        <button class="dock-btn secondary shake-peek-btn" id="shakeBtn" type="button">
-          <svg class="v-icon shake-btn-icon" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true">
-            <rect x="5.6" y="3.2" width="8.8" height="13.6" rx="1.8" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.45"/>
-            <path d="M2.6 7.2c-.8 1.7-.8 3.9 0 5.6M17.4 7.2c.8 1.7.8 3.9 0 5.6M10 6.8l.9 2.2 2.2.9-2.2.9-.9 2.2-.9-2.2-2.2-.9 2.2-.9Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
-          </svg>
-          <span>摇包验包</span>
-        </button>
-        <button class="dock-btn primary five-pull-btn" id="fivePullBtn" type="button" title="一次连拆 5 包（消耗 5 包库存）">
+        <button class="dock-btn primary five-pull-btn" id="fivePullBtn" type="button" hidden title="一次连拆 5 包（消耗 5 包库存）">
           <span>✦ 五连抽</span>
         </button>
+        <button class="dock-btn primary" id="singleNextBtn" type="button" hidden>翻开这张卡</button>
         <button class="dock-btn primary" id="flipAllBtn" type="button" hidden>一键翻开</button>
         <button class="dock-btn regret" id="regretBtn" type="button" hidden title="消耗 1 张后悔卡，撤销本包并免费重拆一包">时光后悔重抽</button>
         <button class="dock-btn primary" id="againBtn" type="button" hidden>再来一包</button>
       </div>
     </footer>
+  </div>
+
+  <!-- 移动端常驻 4 格底部主导航栏（<=860px 主大厅展示，进入翻卡/3D展台自动平滑退场） -->
+  <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="移动端主导航">
+    <button class="mbn-item active" id="mTabPack" type="button" data-mtab="pack">
+      <span class="mbn-icon-wrap">
+        <svg class="v-icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+          <rect x="4.2" y="2.4" width="11.6" height="15.2" rx="2" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.5"/>
+          <path d="M4.2 5.6h11.6M4.2 14.4h11.6" stroke="currentColor" stroke-width="1.2" stroke-opacity="0.65"/>
+          <path d="M10 7.4 11.2 9.4 13.2 10.2 11.2 11 10 13 8.8 11 6.8 10.2 8.8 9.4Z" fill="currentColor"/>
+        </svg>
+        <em class="mbn-badge" id="mTabPackBadge">4</em>
+      </span>
+      <span class="mbn-label">抽卡</span>
+    </button>
+
+    <button class="mbn-item" id="mTabBinder" type="button" data-mtab="binder">
+      <span class="mbn-icon-wrap">
+        <svg class="v-icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+          <rect x="3" y="2.6" width="14" height="14.8" rx="2.4" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.5"/>
+          <path d="M6.8 2.6v14.8M10 7.2h4M10 10.6h2.8" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
+        </svg>
+        <em class="mbn-badge subtle" id="mTabBinderBadge">0/40</em>
+      </span>
+      <span class="mbn-label">图鉴</span>
+    </button>
+
+    <button class="mbn-item" id="mTabWorkshop" type="button" data-mtab="workshop">
+      <span class="mbn-icon-wrap">
+        <svg class="v-icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+          <path d="M10 2.4 12.1 7.9 17.6 10 12.1 12.1 10 17.6 7.9 12.1 2.4 10 7.9 7.9Z" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+        </svg>
+        <i class="mbn-dot" id="mTabWorkshopDot" hidden aria-hidden="true"></i>
+      </span>
+      <span class="mbn-label">工坊</span>
+    </button>
+
+    <button class="mbn-item" id="mTabProfile" type="button" data-mtab="profile">
+      <span class="mbn-icon-wrap">
+        <svg class="v-icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+          <circle cx="10" cy="7.2" r="3.1" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5"/>
+          <path d="M4.2 16.6c.8-3 3.1-4.6 5.8-4.6s5 1.6 5.8 4.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+        <i class="sync-dot mbn-sync-dot" id="mTabSyncDot" data-status="guest" aria-hidden="true"></i>
+      </span>
+      <span class="mbn-label">我的</span>
+    </button>
+  </nav>
+
+  <!-- 移动端「我的」个人中心与设置贴底抽屉 -->
+  <div class="binder-modal mobile-profile-modal" id="mobileProfileModal" role="dialog" aria-modal="true" aria-labelledby="mpTitle" hidden>
+    <div class="binder-backdrop" id="mobileProfileBackdrop"></div>
+    <section class="binder-sheet mobile-profile-sheet">
+      <header class="binder-head">
+        <div>
+          <p class="binder-sub" id="mpSub">云端存档 · 展台灯光 · 音效与概率图鉴</p>
+          <h2 class="binder-title art-foil-heading" id="mpTitle">COLLECTOR HUB · 藏家中心</h2>
+        </div>
+        <div class="binder-actions">
+          <button class="binder-close icon-circle-btn" id="closeMobileProfileBtn" type="button" aria-label="关闭我的中心" title="关闭">
+            <svg class="v-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+      </header>
+      <div class="mp-body">
+        <button class="mp-account-card" id="mpAccountCardBtn" type="button">
+          <span class="mp-rank-slot" id="mpRankCrest" aria-hidden="true"></span>
+          <span class="mp-account-copy">
+            <strong id="mpAccountName">见习旅人</strong>
+            <small id="mpAccountHint">未登录云端 · 点击登录或注册同步存档</small>
+          </span>
+          <span class="mp-account-cta">管理 →</span>
+        </button>
+
+        <div class="mp-tile-grid">
+          <button class="mp-tile" id="mpGalleryBtn" type="button">
+            <svg class="v-icon icon-emerald" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+              <rect x="4.5" y="2.8" width="11" height="14.4" rx="2" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M10 6.5 11.4 9.2 14 10 11.4 10.8 10 13.5 8.6 10.8 6 10 8.6 9.2Z" fill="currentColor"/>
+            </svg>
+            <span class="mp-tile-text"><strong>3D 赏卡展台</strong><small>360° 观摩全息闪卡</small></span>
+          </button>
+
+          <button class="mp-tile" id="mpCodexBtn" type="button">
+            <svg class="v-icon icon-emerald" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+              <path d="M3.5 4.2c2.2-.6 4.5-.2 6.5 1.1 2-1.3 4.3-1.7 6.5-1.1v11.4c-2.2-.5-4.5-.1-6.5 1.1-2-1.2-4.3-1.6-6.5-1.1V4.2Z" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+              <path d="M10 5.3v11.4" stroke="currentColor" stroke-width="1.3"/>
+            </svg>
+            <span class="mp-tile-text"><strong>等级与概率</strong><small>六阶闪膜与双保底</small></span>
+          </button>
+
+          <button class="mp-tile" id="mpShareBtn" type="button">
+            <svg class="v-icon icon-gold" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+              <circle cx="14.6" cy="4.6" r="2.2" fill="currentColor" fill-opacity="0.26" stroke="currentColor" stroke-width="1.4"/>
+              <circle cx="5.2" cy="10" r="2.2" fill="currentColor" fill-opacity="0.26" stroke="currentColor" stroke-width="1.4"/>
+              <circle cx="14.6" cy="15.4" r="2.2" fill="currentColor" fill-opacity="0.26" stroke="currentColor" stroke-width="1.4"/>
+              <path d="m7.2 8.9 5.3-3.1M7.2 11.1l5.3 3.1" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+            <span class="mp-tile-text"><strong>好运分享</strong><small id="mpShareSub">好友 Buff 收件箱</small></span>
+            <i class="lucky-share-dot" id="mpShareDot" hidden aria-hidden="true"></i>
+          </button>
+
+          <button class="mp-tile" id="mpLetterBtn" type="button">
+            <svg class="v-icon icon-gold" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+              <rect x="2.8" y="4.2" width="14.4" height="11.6" rx="2" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.5"/>
+              <path d="m3.6 5.4 6.4 5 6.4-5" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span class="mp-tile-text"><strong>赠礼信笺</strong><small>收藏纪念手札</small></span>
+          </button>
+        </div>
+
+        <div class="mp-pref-row">
+          <button class="mp-pref-btn" id="mpThemeBtn" type="button">
+            <span id="mpThemeLabel">切换白昼展台</span>
+          </button>
+          <button class="mp-pref-btn" id="mpAudioBtn" type="button">
+            <span>音频混音台</span>
+          </button>
+        </div>
+        <button class="mp-motion-btn" id="mpMotionShakeBtn" type="button">
+          <span class="mp-motion-copy">
+            <strong id="mpMotionShakeLabel">摇手机验包：点击开启</strong>
+            <small id="mpMotionShakeHint">摇晃手机即可触发 3D 摇包粒子与稀有度音效（iOS 需 HTTPS 授权）</small>
+          </span>
+          <span class="mp-motion-pill" id="mpMotionShakePill">体感</span>
+        </button>
+      </div>
+    </section>
   </div>
 
   <!-- 独立全屏 3D 典藏赏卡展台 UI（支持本命守护绑定与星尘永久点亮异画） -->
@@ -437,8 +625,12 @@
 
     <div class="gallery-hud-top">
       <div class="gallery-nav-left">
-        <button class="gallery-pill-btn" id="galleryBackBinderBtn" type="button">← 典藏册</button>
-        <button class="gallery-pill-btn ghost" id="galleryBackPackBtn" type="button">返回抽卡</button>
+        <button class="gallery-pill-btn icon-circle-btn" id="galleryBackBinderBtn" type="button" aria-label="返回典藏册" title="返回">
+          <svg class="v-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5M7.5 10h9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="gallery-pill-btn ghost icon-circle-btn" id="galleryBackPackBtn" type="button" aria-label="返回抽卡台" title="返回抽卡台">
+          <svg class="v-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><rect x="4.5" y="2.6" width="11" height="14.8" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4.5 5.8h11M4.5 14.2h11" stroke="currentColor" stroke-width="1.2"/></svg>
+        </button>
       </div>
       <div class="gallery-card-head">
         <h2 class="gallery-card-name art-foil-heading" id="galleryCardName" data-rarity="secret">FRIEREN</h2>
@@ -468,7 +660,7 @@
               </svg>
               <span class="rail-btn-text">光学调参</span>
             </button>
-            <button class="gallery-pill-btn gallery-voice-btn" id="galleryVoiceBtn" type="button" hidden title="重播该高阶典藏卡人物台词语音">角色语音</button>
+            <button class="gallery-pill-btn gallery-voice-btn" id="galleryVoiceBtn" type="button" hidden title="重播该 III 级及以上典藏卡人物台词语音">角色语音</button>
           </div>
         </div>
       </div>
@@ -494,18 +686,18 @@
       </div>
 
       <div class="gallery-panel-sec">
-        <span class="gallery-sec-label">光学折射微调</span>
+        <span class="gallery-sec-label">光学折射微调 <em class="gallery-range-note">0% · 标准100% · 160%</em></span>
         <label class="gallery-slider-row">
           <span class="gallery-slider-head"><span>全息折射</span><b id="valGalleryHolo">100%</b></span>
-          <input type="range" id="slGalleryHolo" min="0" max="1.6" step="0.05" value="1">
+          <span class="gallery-slider-track-wrap"><input type="range" id="slGalleryHolo" min="0" max="1.6" step="0.05" value="1"><i class="slider-default-tick" aria-hidden="true"></i></span>
         </label>
         <label class="gallery-slider-row">
           <span class="gallery-slider-head"><span>星尘细闪</span><b id="valGalleryGlitter">100%</b></span>
-          <input type="range" id="slGalleryGlitter" min="0" max="1.6" step="0.05" value="1">
+          <span class="gallery-slider-track-wrap"><input type="range" id="slGalleryGlitter" min="0" max="1.6" step="0.05" value="1"><i class="slider-default-tick" aria-hidden="true"></i></span>
         </label>
         <label class="gallery-slider-row">
           <span class="gallery-slider-head"><span>清漆反光</span><b id="valGalleryGlare">100%</b></span>
-          <input type="range" id="slGalleryGlare" min="0" max="1.6" step="0.05" value="1">
+          <span class="gallery-slider-track-wrap"><input type="range" id="slGalleryGlare" min="0" max="1.6" step="0.05" value="1"><i class="slider-default-tick" aria-hidden="true"></i></span>
         </label>
       </div>
     </aside>
@@ -523,12 +715,17 @@
     <section class="binder-sheet">
       <header class="binder-head">
         <div>
-          <p class="binder-sub" id="binderStatsText">已拆 0 包 · 累计收录 0 张</p>
-          <h2 class="binder-title art-foil-heading" id="binderTitle">PRISM · 葬送的芙莉莲典藏卡册</h2>
+          <h2 class="binder-title art-foil-heading" id="binderTitle">葬送的芙莉莲 · 典藏卡册</h2>
         </div>
         <div class="binder-actions">
-          <button class="binder-reset" id="binderOpenCodexBtn" type="button">等级与概率说明</button>
-          <button class="binder-close" id="closeBinderBtn" type="button" aria-label="关闭典藏卡册">关闭</button>
+          <div class="binder-progress-pill" id="binderProgressPill" title="已拆 0 包 · 累计收录 0 张">
+            <span class="binder-progress-val" id="binderProgressVal">0 / 40</span>
+            <span class="binder-progress-track" aria-hidden="true"><i id="binderProgressFill"></i></span>
+            <em class="binder-progress-pct" id="binderProgressPct">0%</em>
+          </div>
+          <button class="binder-close icon-circle-btn" id="closeBinderBtn" type="button" aria-label="关闭典藏卡册" title="关闭">
+            <svg class="v-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+          </button>
         </div>
       </header>
       <div class="binder-toolbar">
@@ -550,7 +747,9 @@
           <h2 class="binder-title art-foil-heading" id="codexModalTitle">RARITY & CRAFT CODEX · 等级与工艺图鉴</h2>
         </div>
         <div class="binder-actions">
-          <button class="binder-close" id="closeCodexModalBtn" type="button" aria-label="关闭等级说明">关闭</button>
+          <button class="binder-close icon-circle-btn" id="closeCodexModalBtn" type="button" aria-label="关闭等级说明" title="关闭">
+            <svg class="v-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+          </button>
         </div>
       </header>
       <div class="codex-scroll" id="codexBody"></div>
@@ -567,7 +766,16 @@
           <h2 class="binder-title art-foil-heading" id="packModalTitle">ARCHIVE VAULT · IP 与卡包展馆</h2>
         </div>
         <div class="binder-actions">
-          <button class="binder-close" id="closePackModalBtn" type="button" aria-label="关闭卡包切换">关闭</button>
+          <button class="binder-reset pack-codex-btn" id="packOpenCodexBtn" type="button" title="查看稀有度、闪膜工艺与保底说明">
+            <svg class="v-icon" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true">
+              <path d="M3.5 4.2c2.2-.6 4.5-.2 6.5 1.1 2-1.3 4.3-1.7 6.5-1.1v11.4c-2.2-.5-4.5-.1-6.5 1.1-2-1.2-4.3-1.6-6.5-1.1V4.2Z" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+              <path d="M10 5.3v11.4" stroke="currentColor" stroke-width="1.3"/>
+            </svg>
+            <span>说明</span>
+          </button>
+          <button class="binder-close icon-circle-btn" id="closePackModalBtn" type="button" aria-label="关闭卡包切换" title="关闭">
+            <svg class="v-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+          </button>
         </div>
       </header>
       <div class="pack-ip-tabs" id="packIpTabs" role="tablist" aria-label="按 IP 筛选卡包"></div>
@@ -585,7 +793,9 @@
           <h2 class="binder-title art-foil-heading" id="authModalTitle">CLOUD ARCHIVE · 藏家云端账号</h2>
         </div>
         <div class="binder-actions">
-          <button class="binder-close" id="closeAuthModalBtn" type="button" aria-label="关闭账号窗口">关闭</button>
+          <button class="binder-close icon-circle-btn" id="closeAuthModalBtn" type="button" aria-label="关闭账号窗口" title="关闭">
+            <svg class="v-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+          </button>
         </div>
       </header>
 
@@ -623,12 +833,13 @@
     <section class="binder-sheet ach-sheet">
       <header class="binder-head">
         <div>
-          <p class="binder-sub" id="achModalSub">重复卡凝结星尘 · 晋升五阶藏家头衔 · 珍藏每日吉签手札</p>
           <h2 class="binder-title art-foil-heading" id="achModalTitle">SANCTUARY · 星尘工坊与藏家手札</h2>
         </div>
         <div class="binder-actions">
           <button class="binder-reset" id="openGiftLetterBtn" type="button">赠礼纪念信笺</button>
-          <button class="binder-close" id="closeAchModalBtn" type="button" aria-label="关闭工坊窗口">关闭</button>
+          <button class="binder-close icon-circle-btn" id="closeAchModalBtn" type="button" aria-label="关闭工坊窗口" title="关闭">
+            <svg class="v-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+          </button>
         </div>
       </header>
 
@@ -684,7 +895,9 @@
           <p class="binder-sub" id="boxExpandSub">每个 IP 卡盒容量独立（初始 2 包，上限 5 包）</p>
         </div>
         <div class="binder-actions">
-          <button class="binder-close" id="closeBoxExpandBtn" type="button">关闭</button>
+          <button class="binder-close icon-circle-btn" id="closeBoxExpandBtn" type="button" aria-label="关闭扩盒窗口" title="关闭">
+            <svg class="v-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+          </button>
         </div>
       </header>
       <div class="box-expand-body" id="boxExpandBody"></div>
@@ -712,6 +925,19 @@
       <p class="letter-sign" id="giftLetterSign">—— 祝天天开心 · 好运常伴</p>
       <button class="dock-btn primary nfc-claim-btn" id="closeGiftLetterBtn" type="button">珍藏收好</button>
     </section>
+  </div>
+
+  <!-- 按当前 IP 分包首次加载进度浮层（已写入本地缓存后自动跳过） -->
+  <div class="pack-preload-overlay" id="packPreloadOverlay" role="status" aria-live="polite" hidden>
+    <div class="pack-preload-card">
+      <div class="pack-preload-head">
+        <span class="pack-preload-badge">PRISM ARCHIVE</span>
+        <strong class="pack-preload-pct" id="packPreloadPct">0%</strong>
+      </div>
+      <h2 class="pack-preload-title" id="packPreloadTitle">正在准备卡包典藏素材</h2>
+      <div class="pack-preload-track" aria-hidden="true"><i class="pack-preload-fill" id="packPreloadFill"></i></div>
+      <p class="pack-preload-status" id="packPreloadStatus">首次缓存后本地持久化，下次打开免加载秒进</p>
+    </div>
   </div>
 
   <p class="sr-only" id="liveStatus" aria-live="polite"></p>
