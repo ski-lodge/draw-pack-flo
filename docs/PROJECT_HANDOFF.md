@@ -33,7 +33,7 @@
 
 | 路径 | 核心职责 |
 | :--- | :--- |
-| `public/sw.js` & `public/manifest.webmanifest` | **本地持久化缓存 Service Worker（`prism-media-v2`）与 PWA 清单**：拦截 `/assets/**` 实现 Cache-First 磁盘直读，完整支持 HTTP 206 `Range` 分段响应（保障 iOS/Chrome 音视频流畅播控），配合 `manifest.webmanifest` 支持「添加到主屏幕」以获得 iOS 持久存储豁免 |
+| `vite.config.js` & `public/sw.js` | **生产 Workbox PWA + 开发环境统一本地持久化缓存（`prism-media-v2`）**：生产构建由 `vite-plugin-pwa` 自动生成 `dist/sw.js` 与 `dist/manifest.webmanifest`，拦截全部 `/assets/**` 图片/视频/MP3 音频执行 Cache-First + `rangeRequests: true`（HTTP 206 分段响应）最长 365 天留存；开发环境由 `public/sw.js` 提供一致缓存行为，配合 PWA「添加到主屏幕」获得 iOS 长期留存 |
 | `src/assets-preloader.js` | **按当前 IP 分包预加载管理器**：启动时注册 `/sw.js` 并申请 `navigator.storage.persist()`；首次访问仅 6 路并发拉取当前默认 IP 全部卡图/缩略图/LIVE 视频/角色语音/压缩 BGM 与 90KB 共享 SFX 落盘缓存；后续启动或切回已缓存 IP 直接跳过进度浮层秒进；切换至未访问新 IP 时二次按需短暂加载 |
 | `index.html` | 页面 DOM 结构：极简大厅浮层（上方居中黄色卡包库存 `#stageStockPill`、右上方竖排纯图标工具列 `#stageRightTools` 含摇手机 `#shakeBtn` 与道具背包 `#stageItemsBtn`、道具弹窗 `#itemsPopover`、底部极简保底文字 `#stagePityText`）、4 格移动端底部主导航 `#mobileBottomNav`、实底全屏一级 Tab 页（图鉴 `#binderModal` 含右上进度胶囊 `#binderProgressPill` / 工坊 `#achModal` / 我的 `#mobileProfileModal`）、卡包选择弹窗（含「说明」入口 `#packOpenCodexBtn`）、按 IP 分包预加载进度浮层 `#packPreloadOverlay` 及全站纯 SVG 图标关闭/返回按钮 |
 | `src/main.js` | 应用主入口：PixiJS v8 初始化、启动离屏 WebGL 卡面着色器预热（`warmupCardShaders`）、物理撕包与移动端 TCG Pocket 叠翻/3+2 总览交互、主循环 `tick()`、卡包盒会话（已隐藏大厅多选与五连抽入口，保留底层能力）与老板催促/抽卡反应联动、独立 BGM/SFX 音量控制台、移动端 4 格底栏切换与开发调试栏（`#devDebugBar`，正式构建自动隐藏） |

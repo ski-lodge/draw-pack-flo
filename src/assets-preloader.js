@@ -35,8 +35,12 @@ function toAbsoluteUrl(relPath) {
 
 export function initPersistentMediaCache() {
   try {
-    if ('serviceWorker' in navigator && (window.isSecureContext || window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost')) {
-      navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+    if (
+      !import.meta.env.PROD &&
+      'serviceWorker' in navigator &&
+      (window.isSecureContext || window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost')
+    ) {
+      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
     }
   } catch {}
 

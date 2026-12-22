@@ -37,16 +37,17 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,woff2,svg}'],
         // 放行 PocketBase 云存档接口与管理后台，绝不被前端路由拦截
         navigateFallbackDenylist: [/^\/api\//, /^\/_\//],
-        // 卡图、缩略图、GIF 与 MP4 采用「缓存优先」：下载一次永久本地秒开
+        // 卡图、缩略图、GIF、MP4 与 BGM/语音/SFX MP3 统一采用「缓存优先 + Range 206 支持」：下载一次本地长期秒开
         runtimeCaching: [
           {
-            urlPattern: /\/assets\/.*\.(?:webp|png|jpg|jpeg|gif|mp4|webm)$/i,
+            urlPattern: /\/assets\/.*\.(?:webp|png|jpg|jpeg|gif|mp4|webm|mp3|wav|ogg|m4a)$/i,
             handler: 'CacheFirst',
             options: {
-              cacheName: 'prism-card-media-v1',
+              cacheName: 'prism-media-v2',
+              rangeRequests: true,
               expiration: {
-                maxEntries: 500,
-                maxAgeSeconds: 60 * 60 * 24 * 90, // 90 天
+                maxEntries: 600,
+                maxAgeSeconds: 60 * 60 * 24 * 365, // 365 天
               },
               cacheableResponse: {
                 statuses: [0, 200],
