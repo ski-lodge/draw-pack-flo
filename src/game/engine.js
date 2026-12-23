@@ -19,7 +19,7 @@ import {
 import { selectFortuneForPackRoll } from '../config/fortunes.js';
 import { getAllPacks, getPackById } from '../packs-registry.js';
 import { pickOne } from '../physics.js';
-import { currentLocalHour, daysBetween, detectFestivalToday, todayKey } from './date-utils.js';
+import { currentLocalHour, daysBetween, detectFestivalToday, todayKey, weekKey } from './date-utils.js';
 import { getPackState } from './profile.js';
 import { getPackTopRarity } from '../gacha.js';
 
@@ -696,9 +696,33 @@ export function getTodayObtainedBuffs(profile) {
     : [];
 }
 
-/** 星尘占卜：获取一条尚未解锁的隐藏成就线索（每日免费 1 次，之后 15 星尘） */
+/** 获取当前隐藏成就占卜额度（仅免费：每日最多 1 次，每周最多 2 次） */
+export function getOracleStatus(profile, now = new Date()) {
+  const today = todayKey(now);
+  const curWeek = weekKey(now);
+  const weeklyLimit = GAME_CONFIG.oracle?.weeklyLimit || 2;
+  const usedToday = profile?.daily?.lastOracleDate === today;
+  let usedThisWeek =
+    profile?.daily?.oracleWeek === curWeek
+      ? Math.max(0, Number(profile?.daily?.oracleWeekCount) || 0)
+      : 0;
+  // 兼容旧档：若今日已占卜过但尚未写入 oracleWeek，则计入本周 1 次
+  if (usedToday && usedThisWeek === 0) usedThisWeek = 1;
+  const weeklyRemaining = Math.max(0, weeklyLimit - usedThisWeek);
+  const canDivine = !usedToday && weeklyRemaining > 0;
+  return {
+    today,
+    week: curWeek,
+    usedToday,
+    usedThisWeek,
+    weeklyLimit,
+    weeklyRemaining,
+    canDivine,
+  };
+}
+
+/** 隐藏成就免费占卜：每日免费 1 次，每周上限 2 次（不消耗星尘） */
 export function divineHiddenAchievementClue(profile) {
-  const today = todayKey();
   if (!Array.isArray(profile.revealedHints)) profile.revealedHints = [];
   const revealedSet = new Set(profile.revealedHints);
 
@@ -709,17 +733,28 @@ export function divineHiddenAchievementClue(profile) {
     return { ok: false, reason: 'no_more_clues', message: '所有未解锁隐藏成就的线索都已占卜完毕！' };
   }
 
-  const isFree = profile.daily?.lastOracleDate !== today;
-  const cost = isFree ? 0 : (GAME_CONFIG.oracle?.clueCost || 15);
-  if (!isFree && (profile.stardust || 0) < cost) {
-    return { ok: false, reason: 'not_enough_dust', message: `星尘不足，星尘占卜需要 ${cost} 星尘` };
+  const st = getOracleStatus(profile);
+  if (st.usedToday) {
+    return {
+      ok: false,
+      reason: 'daily_limit',
+      message:
+        st.weeklyRemaining > 0
+          ? `今日免费占卜已使用（本周 ${st.usedThisWeek}/${st.weeklyLimit}），明日再来吧`
+          : `本周 ${st.weeklyLimit} 次免费占卜已用完，下周一重置`,
+    };
+  }
+  if (st.weeklyRemaining <= 0) {
+    return {
+      ok: false,
+      reason: 'weekly_limit',
+      message: `本周 ${st.weeklyLimit} 次免费占卜已用完，下周一 00:00 重置`,
+    };
   }
 
-  if (isFree) {
-    profile.daily.lastOracleDate = today;
-  } else {
-    profile.stardust = Math.max(0, (profile.stardust || 0) - cost);
-  }
+  profile.daily.lastOracleDate = st.today;
+  profile.daily.oracleWeek = st.week;
+  profile.daily.oracleWeekCount = st.usedThisWeek + 1;
 
   const chosen = candidates[Math.floor(Math.random() * candidates.length)];
   profile.revealedHints.unshift(chosen.id);
@@ -729,11 +764,13 @@ export function divineHiddenAchievementClue(profile) {
 
   return {
     ok: true,
-    free: isFree,
-    cost,
+    free: true,
+    cost: 0,
     achievement: chosen,
     hint: getAchievementHint(chosen),
     remainingHidden: candidates.length - 1,
+    weeklyUsed: st.usedThisWeek + 1,
+    weeklyLimit: st.weeklyLimit,
     unlockedAchievements,
   };
 }

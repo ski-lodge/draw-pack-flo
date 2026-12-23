@@ -121,10 +121,10 @@ export const GAME_CONFIG = {
     },
   },
 
-  /* ---------------- 6. 每日第一次通过 NFC 碰一碰的随机奖励 ---------------- */
+  /* ---------------- 6. 隐藏成就星盘占卜（仅每日免费 1 次，每周上限 2 次） ---------------- */
   oracle: {
-    clueCost: 15,
     freeDailyClues: 1,
+    weeklyLimit: 2,
   },
 
   nfc: {
@@ -360,7 +360,7 @@ export const ACHIEVEMENTS = [
   { id: 'fest-midautumn', group: '节日', tier: 'silver', title: '月下拾星', desc: '在端午或中秋佳节期间拆开一包补充包', stat: 'festMoon', goal: 1, reward: { tickets: 2 } },
   { id: 'fest-winter', group: '节日', tier: 'gold', title: '霜夜礼赞', desc: '在万圣夜、冬至或圣诞佳节期间拆开一包补充包', stat: 'festWinter', goal: 1, reward: { buff: 'regret', amount: 1 } },
   { id: 'fest-all-3', group: '节日', tier: 'aurora', title: '四季巡礼', desc: '在 3 个不同的节日中都留下过拆包足迹', stat: 'distinctFestivals', goal: 3, reward: { buff: 'god', amount: 1 } },
-  { id: 'oracle-3', group: '奇遇', tier: 'bronze', title: '星盘问卜', desc: '使用星尘占卜探寻过 3 条隐藏成就线索', stat: 'oracleUsed', goal: 3, reward: { stardust: 25 } },
+  { id: 'oracle-3', group: '奇遇', tier: 'bronze', title: '星盘问卜', desc: '通过隐藏成就星盘占卜探寻过 3 条线索', stat: 'oracleUsed', goal: 3, reward: { stardust: 25 } },
   { id: 'box-shopkeeper', group: '奇遇', tier: 'silver', title: '卡店玄学大师', desc: '在卡包盒反复挑包摇包验包，触发老板催促彩蛋', stat: 'shopkeeperNags', goal: 1, reward: { stardust: 35 } },
   { id: 'box-expand-1', group: '收藏', tier: 'gold', title: '藏盒掌柜', desc: '首次使用典藏扩盒令为任意 IP 卡包盒扩容槽位', stat: 'boxExpansions', goal: 1, reward: { tickets: 2 } },
 ];
@@ -428,7 +428,7 @@ const HIDDEN_HINT_BY_ID = {
   'share-4': '持续把每周一次的好运祝福送给身边的伙伴。',
   'redeem-1': '打开好友送来的好运口令，在收件箱里激活这份跨越屏幕的祝福。',
   'redeem-5': '多次接收并激活挚友赠予的好运 Buff，见证羁绊星辉。',
-  'oracle-3': '在成就圣殿里多次借助星尘占卜，窥探更多隐藏星象。',
+  'oracle-3': '在成就圣殿里多次轻点星盘占卜，窥探更多隐藏星象。',
   'multi-ip-2': '切换不同系列的卡包，在多个世界线里留下你的收藏足迹。',
   'multi-ip-4': '踏遍展台收录的每一个卡包系列，成为真正的全馆巡礼者。',
   'complete-1': '将某一个系列的每一张图鉴尽数点亮，达成完美典藏。',

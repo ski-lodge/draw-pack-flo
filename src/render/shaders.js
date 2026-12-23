@@ -60,7 +60,7 @@ void main() {
 }
 `;
 
-/* ---------- 1. 建筑光学竖纹玻璃展厅双光效背景着色器 ---------- */
+/* ---------- 1. 典藏展厅穹拱双光效舞台背景着色器（暗房墨玉圣殿 / 白昼天光青石展廊） ---------- */
 const BACKDROP_FRAG = /* glsl */ `
 precision highp float;
 
@@ -81,84 +81,157 @@ float hash12(vec2 p) {
 void main() {
   vec2 uv = vUV;
   float aspect = uViewport.x / max(1.0, uViewport.y);
+  vec2 ap = vec2((uv.x - 0.5) * aspect, uv.y - 0.5);
+  float sideDist = abs(uv.x - 0.5) * 2.0;
 
-  // 透视展厅后墙与两侧竖纹光学玻璃柱廊
-  float sideDist = abs(uv.x - 0.5) * 2.0; // 0 中央, 1 左右边缘
-  float wallStart = 0.46;
-  float wallMask = smoothstep(wallStart, wallStart + 0.06, sideDist);
-  float depthT = clamp((sideDist - wallStart) / (1.0 - wallStart), 0.0, 1.0);
+  // 1. 居中典藏穹拱壁龛（自适应竖屏手机与宽屏桌面，优雅框定中央卡包与卡牌）
+  float floorY = 0.768;
+  float aboveFloor = 1.0 - smoothstep(floorY - 0.014, floorY + 0.010, uv.y);
+  float floorMask = smoothstep(floorY - 0.010, floorY + 0.018, uv.y);
+  float fy = clamp((uv.y - floorY) / max(0.001, 1.0 - floorY), 0.0, 1.0);
 
-  // 建筑竖纹光学玻璃柱面折射纹（密度随景深递增）
-  float fluteFreq = mix(58.0, 22.0, pow(depthT, 0.72));
-  float flutePhase = sideDist * fluteFreq * 3.14159265;
-  float fluteWave = 0.5 + 0.5 * cos(flutePhase);
-  float fluteHighlight = pow(fluteWave, 4.5);
-  float fluteSharp = pow(fluteWave, 14.0);
-  float glassColumnStep = 0.86 + 0.14 * sin(depthT * 24.0);
+  float archHalfW = min(0.39 * aspect, 0.37);
+  float archTopY = -0.355;
+  float archSpringY = archTopY + archHalfW * 0.88;
+  float dxNorm = abs(ap.x) / max(0.001, archHalfW);
+  float dyDome = (ap.y - archSpringY) / max(0.001, archHalfW * 0.88);
+  float archRad = (ap.y < archSpringY) ? length(vec2(dxNorm, dyDome)) : dxNorm;
 
-  // 地板与天花板透视分界
-  float floorY = 0.765;
-  float floorMask = smoothstep(floorY - 0.012, floorY + 0.025, uv.y);
-  float ceilMask = smoothstep(0.11, 0.02, uv.y) * (1.0 - wallMask * 0.75);
+  float inArch = smoothstep(1.012, 0.962, archRad) * aboveFloor;
+  float archAO = smoothstep(0.68, 1.0, archRad) * inArch;
+  float archRim = exp(-pow((archRad - 0.996) * 86.0, 2.0)) * aboveFloor;
+  float archRimOuter = exp(-pow((archRad - 1.062) * 96.0, 2.0)) * aboveFloor * 0.52;
 
-  // 地面光学焦散反光波纹
-  float fy = max(0.0, (uv.y - floorY) / (1.0 - floorY));
-  float caustic1 = sin((uv.x - 0.5) * 18.0 + fy * 6.5) * cos((uv.x - 0.5) * 11.0 - fy * 9.0);
-  float caustic2 = sin((uv.x - 0.5) * 29.0 - fy * 12.0 + 1.2) * 0.5 + 0.5;
-  float caustic = smoothstep(0.32, 0.92, caustic1 * 0.5 + 0.5) * caustic2 * floorMask * (1.0 - smoothstep(0.15, 0.98, abs(uv.x - 0.5) * 1.4));
+  // 两侧柔和建筑柱廊（远景轻柔光影，避免竖屏出现生硬粗条纹）
+  float pilasterMask = smoothstep(1.04, 1.38, archRad) * aboveFloor;
+  float fluteWave = 0.5 + 0.5 * cos(sideDist * 26.0 * 3.14159265 + sin(uTime * 0.16) * 0.3);
+  float fluteSoft = pow(fluteWave, 2.2) * pilasterMask;
+  float fluteCrest = pow(fluteWave, 9.0) * pilasterMask;
 
-  // ---- 暗房聚光配色（#070b09 深墨绿建筑展厅 + 顶部聚光灯） ----
-  vec3 darkWall = mix(vec3(0.032, 0.046, 0.040), vec3(0.062, 0.088, 0.078), 1.0 - length((uv - vec2(0.5, 0.45)) * vec2(1.1, 1.3)));
-  vec3 darkGlass = mix(vec3(0.026, 0.044, 0.038), vec3(0.135, 0.195, 0.172), fluteHighlight * glassColumnStep);
-  darkGlass += vec3(0.28, 0.42, 0.36) * fluteSharp * (0.45 + 0.55 * depthT);
-  // 侧面柔和光晕柱
-  float sideGlow = exp(-pow((depthT - 0.34) * 5.2, 2.0)) * 0.18 + exp(-pow((depthT - 0.72) * 6.5, 2.0)) * 0.14;
-  darkGlass += vec3(0.26, 0.38, 0.34) * sideGlow;
+  // 展厅地坪透视线 + 悬浮展示台光环 + 丝绸焦散
+  float horizonRim = exp(-pow((uv.y - floorY) * 230.0, 2.0)) * (0.35 + 0.65 * (1.0 - sideDist * 0.55));
+  vec2 ringP = vec2(ap.x / max(0.001, archHalfW * 0.76), (uv.y - (floorY + 0.068)) / 0.044);
+  float ringDist = length(ringP);
+  float pedestalRing = exp(-pow((ringDist - 1.0) * 14.0, 2.0)) * floorMask;
+  float pedestalInner = exp(-pow((ringDist - 0.64) * 18.0, 2.0)) * floorMask * 0.45;
+  float pedestalGlow = exp(-ringDist * ringDist * 1.45) * floorMask;
 
-  vec3 darkCol = mix(darkWall, darkGlass, wallMask);
-  // 展厅地面漫反射与焦散
-  vec3 darkFloor = mix(vec3(0.045, 0.066, 0.058), vec3(0.018, 0.028, 0.024), fy);
-  darkFloor += vec3(0.14, 0.36, 0.25) * caustic * 0.42;
-  darkFloor += vec3(0.16, 0.26, 0.22) * exp(-pow((uv.x - 0.5) * 3.4, 2.0)) * (1.0 - fy * 0.7) * 0.28;
-  darkCol = mix(darkCol, darkFloor, floorMask * (1.0 - wallMask * 0.55));
-  darkCol = mix(darkCol, vec3(0.024, 0.032, 0.029), ceilMask * 0.65);
+  float caustic1 = sin((uv.x - 0.5) * 16.0 + fy * 6.0 + uTime * 0.24) * cos((uv.x - 0.5) * 10.0 - fy * 8.0 - uTime * 0.17);
+  float caustic2 = sin((uv.x - 0.5) * 25.0 - fy * 11.0 + 1.4 + uTime * 0.12) * 0.5 + 0.5;
+  float caustic = smoothstep(0.30, 0.92, caustic1 * 0.5 + 0.5) * caustic2 * floorMask * (1.0 - smoothstep(0.18, 0.92, sideDist));
 
-  // 顶部锥形舞台聚光灯（等价 .stage-spotlight conic-gradient）
-  vec2 spotDir = uv - vec2(0.5, -0.16);
+  // 舞台顶部柔和锥形聚光
+  vec2 spotDir = uv - vec2(0.5, -0.18);
   float spotAngle = abs(atan(spotDir.x * aspect, max(0.001, spotDir.y)));
-  float spotBeam = smoothstep(0.36, 0.0, spotAngle) * smoothstep(1.05, 0.1, uv.y);
-  darkCol += vec3(0.12, 0.22, 0.16) * spotBeam * 0.34;
-  darkCol += vec3(0.20, 0.24, 0.22) * smoothstep(0.14, 0.0, spotAngle) * smoothstep(0.95, 0.05, uv.y) * 0.18;
+  float spotBeam = smoothstep(0.42, 0.0, spotAngle) * smoothstep(1.02, 0.08, uv.y);
+  float spotCore = smoothstep(0.16, 0.0, spotAngle) * smoothstep(0.92, 0.04, uv.y);
 
-  // 中央柔光与四边暗角
-  float centerRadial = exp(-dot((uv - vec2(0.5, 0.42)) * vec2(1.4, 1.8), (uv - vec2(0.5, 0.42)) * vec2(1.4, 1.8)));
-  darkCol += vec3(0.075, 0.105, 0.090) * centerRadial * 0.45;
-  float darkVig = smoothstep(0.35, 1.15, length((uv - vec2(0.5, 0.48)) * vec2(1.15, 1.25)));
-  darkCol *= mix(1.0, 0.44, darkVig);
-  darkCol *= mix(1.0, 0.62, smoothstep(0.76, 1.0, uv.y));
-  darkCol *= mix(1.0, 0.68, smoothstep(0.20, 0.0, uv.y));
+  // 慢漂浮星尘微粒（双层景深，营造博物馆空气纵深感）
+  float motes = 0.0;
+  for (int i = 0; i < 2; i++) {
+    float fi = float(i);
+    float scale = 13.0 + fi * 10.0;
+    vec2 gridUv = vec2(ap.x, uv.y) * scale + vec2(sin(uTime * (0.13 + fi * 0.06) + uv.y * 2.4) * 0.22, uTime * (0.14 + fi * 0.08));
+    vec2 cell = floor(gridUv);
+    vec2 f = fract(gridUv) - 0.5;
+    float rnd = hash12(cell + fi * 37.0);
+    if (rnd > 0.87) {
+      vec2 jitter = vec2(hash12(cell + 13.7) - 0.5, hash12(cell + 51.3) - 0.5) * 0.56;
+      float d = length(f - jitter);
+      float twinkle = 0.42 + 0.58 * sin(uTime * (1.5 + rnd * 2.4) + rnd * 62.8);
+      motes += smoothstep(0.105, 0.015, d) * twinkle * (0.58 - fi * 0.20);
+    }
+  }
+  float moteMask = exp(-dot(ap * vec2(2.1, 1.45), ap * vec2(2.1, 1.45))) * aboveFloor;
+  motes *= moteMask;
 
-  // ---- 白昼展台配色（#f3f4f3 明亮光学玻璃展廊） ----
-  vec3 dayWall = mix(vec3(0.985, 0.988, 0.982), vec3(0.925, 0.938, 0.930), length((uv - vec2(0.5, 0.36)) * vec2(1.0, 1.1)));
-  vec3 dayGlass = mix(vec3(0.84, 0.895, 0.875), vec3(0.985, 0.992, 0.988), fluteHighlight);
-  dayGlass = mix(dayGlass, vec3(0.62, 0.74, 0.68), smoothstep(0.72, 1.0, depthT) * 0.45);
-  dayGlass -= vec3(0.08, 0.06, 0.07) * (1.0 - fluteWave) * (0.35 + 0.65 * depthT);
-  vec3 dayCol = mix(dayWall, dayGlass, wallMask);
+  // =========================================================================
+  // A. 暗房聚光展台（Obsidian Emerald & Champagne-Gold Observatory）
+  // =========================================================================
+  float archTopGrad = smoothstep(0.85, 0.05, uv.y);
+  float shimmer = 0.72 + 0.28 * sin(uTime * 0.55 + uv.y * 5.0 - sideDist * 3.0);
 
-  vec3 dayFloor = mix(vec3(0.95, 0.96, 0.955), vec3(0.87, 0.895, 0.885), fy);
-  dayFloor += vec3(0.12, 0.16, 0.14) * caustic * 0.4;
-  dayCol = mix(dayCol, dayFloor, floorMask * (1.0 - wallMask * 0.45));
-  dayCol += vec3(0.05) * exp(-dot((uv - vec2(0.5, 0.24)) * vec2(1.3, 1.8), (uv - vec2(0.5, 0.24)) * vec2(1.3, 1.8)));
-  float dayVig = smoothstep(0.45, 1.25, length((uv - vec2(0.5, 0.46)) * vec2(1.1, 1.2)));
-  dayCol = mix(dayCol, vec3(0.89, 0.91, 0.90), dayVig * 0.36);
+  // 外墙深墨玉黑绒 + 远景丝绸玻璃柱
+  vec3 darkOuter = mix(vec3(0.018, 0.032, 0.028), vec3(0.038, 0.064, 0.055), archTopGrad * (1.0 - sideDist * 0.55));
+  darkOuter += vec3(0.055, 0.105, 0.088) * fluteSoft * 0.65;
+  darkOuter += vec3(0.14, 0.24, 0.19) * fluteCrest * 0.42;
+
+  // 穹拱内壁：丝绒翠黑纵深 + 拱缘内阴角
+  float nicheRadial = exp(-dot((uv - vec2(0.5, 0.40)) * vec2(1.45, 1.55), (uv - vec2(0.5, 0.40)) * vec2(1.45, 1.55)));
+  vec3 darkNiche = mix(vec3(0.020, 0.042, 0.035), vec3(0.068, 0.132, 0.105), nicheRadial * 0.85 + archTopGrad * 0.25);
+  darkNiche *= mix(1.0, 0.62, archAO);
+
+  vec3 darkCol = mix(darkOuter, darkNiche, inArch);
+  // 香槟金 + 翠玉双层拱门细镶边
+  vec3 darkGold = vec3(0.86, 0.71, 0.39);
+  vec3 darkJade = vec3(0.32, 0.78, 0.58);
+  darkCol += mix(darkJade, darkGold, 0.62) * archRim * (0.20 + 0.28 * archTopGrad) * shimmer;
+  darkCol += darkJade * archRimOuter * (0.14 + 0.16 * archTopGrad);
+
+  // 顶部舞台聚光与星尘空气粒
+  darkCol += vec3(0.10, 0.24, 0.17) * spotBeam * 0.34;
+  darkCol += vec3(0.24, 0.28, 0.24) * spotCore * 0.15;
+  darkCol += mix(vec3(0.55, 0.92, 0.74), darkGold, 0.48) * motes * 0.55;
+
+  // 黑曜石镜面展台地坪
+  vec3 darkFloor = mix(vec3(0.038, 0.068, 0.056), vec3(0.010, 0.018, 0.015), pow(fy, 0.85));
+  darkFloor += vec3(0.12, 0.34, 0.24) * pedestalGlow * 0.48;
+  darkFloor += mix(darkJade, darkGold, 0.52) * (pedestalRing * 0.42 + pedestalInner * 0.28);
+  darkFloor += vec3(0.12, 0.34, 0.24) * caustic * 0.34;
+  darkCol = mix(darkCol, darkFloor, floorMask);
+  darkCol += mix(darkJade, darkGold, 0.45) * horizonRim * 0.24;
+
+  // 四周深邃收边暗角
+  float darkVig = smoothstep(0.42, 1.24, length((uv - vec2(0.5, 0.47)) * vec2(1.12, 1.22)));
+  darkCol *= mix(1.0, 0.48, darkVig);
+
+  // =========================================================================
+  // B. 白昼展台（Sunlit Alabaster & Recessed Celadon Pavilion）
+  //    外框明亮通透天光石廊，中央凹陷青岚石壁龛保持适度中明度，让白昼下卡包与 6 阶摇包粒子极度清晰！
+  // =========================================================================
+  // 斜向柔和建筑天光束
+  float beamAxis = uv.x * 0.82 + uv.y * 0.58;
+  float sunShaft1 = exp(-pow((beamAxis - 0.56) * 5.2, 2.0));
+  float sunShaft2 = exp(-pow((beamAxis - 0.82) * 7.5, 2.0)) * 0.65;
+  float sunBeams = (sunShaft1 + sunShaft2) * smoothstep(0.92, 0.02, uv.y) * (0.88 + 0.12 * sin(uTime * 0.35));
+
+  // 外墙：温润象牙白石灰石 + 轻柔浅青柱廊
+  vec3 dayOuter = mix(vec3(0.84, 0.885, 0.862), vec3(0.935, 0.955, 0.942), archTopGrad * 0.78 + (1.0 - sideDist) * 0.22);
+  dayOuter += vec3(0.045, 0.052, 0.048) * fluteSoft * 0.72;
+  dayOuter -= vec3(0.05, 0.038, 0.042) * (1.0 - fluteWave) * pilasterMask * 0.42;
+
+  // 穹拱内壁：清雅沉静的青岚灰绿展示壁龛（刻意控制在 70%~80% 明度，避免纯白吞没验包粒子）
+  vec3 dayNiche = mix(vec3(0.685, 0.758, 0.728), vec3(0.795, 0.855, 0.828), nicheRadial * 0.68 + archTopGrad * 0.32);
+  dayNiche *= mix(1.0, 0.89, archAO);
+
+  vec3 dayCol = mix(dayOuter, dayNiche, inArch);
+  // 淡拉丝香槟金穹拱细边线
+  vec3 dayBrass = vec3(0.74, 0.60, 0.34);
+  dayCol = mix(dayCol, dayBrass, archRim * (0.28 + 0.16 * archTopGrad));
+  dayCol = mix(dayCol, vec3(0.54, 0.64, 0.59), archRimOuter * 0.32);
+
+  // 温润斜阳天光与日光浮尘
+  dayCol += vec3(0.085, 0.078, 0.055) * sunBeams * (1.0 - inArch * 0.38);
+  dayCol += vec3(0.18, 0.15, 0.09) * motes * 0.55;
+
+  // 洞石大理石地坪 + 浅金展台光环
+  vec3 dayFloor = mix(vec3(0.815, 0.862, 0.840), vec3(0.715, 0.775, 0.748), pow(fy, 0.85));
+  dayFloor += vec3(0.07, 0.085, 0.075) * pedestalGlow * 0.55;
+  dayFloor = mix(dayFloor, dayBrass, pedestalRing * 0.30 + pedestalInner * 0.16);
+  dayFloor += vec3(0.08, 0.10, 0.085) * caustic * 0.38;
+  dayCol = mix(dayCol, dayFloor, floorMask);
+  dayCol = mix(dayCol, vec3(0.62, 0.70, 0.66), horizonRim * 0.38);
+
+  float dayVig = smoothstep(0.52, 1.30, length((uv - vec2(0.5, 0.46)) * vec2(1.08, 1.18)));
+  dayCol = mix(dayCol, vec3(0.76, 0.82, 0.79), dayVig * 0.34);
 
   vec3 col = mix(darkCol, dayCol, uDayMix);
 
-  // 胶片微噪点（抑制暗部色带）
-  float grain = (hash12(gl_FragCoord.xy + fract(uTime * 0.17) * 91.0) - 0.5) * mix(0.026, 0.015, uDayMix);
+  // 细腻胶片微噪点（抑制色带）
+  float grain = (hash12(gl_FragCoord.xy + fract(uTime * 0.17) * 91.0) - 0.5) * mix(0.022, 0.012, uDayMix);
   col += grain;
 
-  // Ultra / Secret / LIVE 翻牌与爆包冲击舞台全屏辉光（screen 混合等价）
+  // Ultra / Secret / LIVE 翻牌与爆包冲击舞台全屏辉光
   if (uImpactFlash > 0.001) {
     float r = length((uv - vec2(0.5, 0.48)) * vec2(1.2, 1.45));
     vec3 flare;

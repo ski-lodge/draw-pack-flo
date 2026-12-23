@@ -7,7 +7,8 @@
     "dev": "vite --host 127.0.0.1 --port 4180",
     "dev:pb": "server\\bin\\pocketbase.exe serve --http 127.0.0.1:8090 --dir server\\pb_data --migrationsDir server\\pb_migrations --publicDir dist",
     "build": "vite build",
-    "preview": "vite preview --host 127.0.0.1 --port 4180"
+    "preview": "vite preview --host 127.0.0.1 --port 4180",
+    "start": "node server/static-server.mjs"
   },
   "dependencies": {
     "@fontsource/cinzel": "^5.3.1",

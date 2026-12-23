@@ -15,7 +15,7 @@ import { getOrBakeCardFrontTexture } from '../textures.js';
 import { getOrLoadLiveMedia } from './live-media.js';
 import { GAME_CONFIG } from '../config/game-config.js';
 import { getCardVoiceEntry } from '../config/voice-lines.js';
-import { getBuffIconSvg, getRarityCrestSvg, UI_ICONS } from '../ui/icons.js';
+import { getFoilCraftSvg, getRarityCrestSvg, UI_ICONS } from '../ui/icons.js';
 
 function createDiscQuad() {
   return new MeshGeometry({
@@ -35,6 +35,7 @@ export class GalleryStudioController {
     getBinderState,
     getProfile,
     onToggleFavorite,
+    onRequestUnlockFoil,
     onSublimateFoil,
     onPlayCardVoice,
     onBackToBinder,
@@ -48,6 +49,7 @@ export class GalleryStudioController {
     this.getBinderState = getBinderState;
     this.getProfile = getProfile;
     this.onToggleFavorite = onToggleFavorite;
+    this.onRequestUnlockFoil = onRequestUnlockFoil;
     this.onSublimateFoil = onSublimateFoil;
     this.onPlayCardVoice = onPlayCardVoice;
     this.onBackToBinder = onBackToBinder;
@@ -80,6 +82,8 @@ export class GalleryStudioController {
 
     // DOM 句柄
     const $ = (s) => rootEl.querySelector(s);
+    this.hudTopEl = $('.gallery-hud-top');
+    this.dockWrapEl = $('.gallery-dock-wrap');
     this.titleEl = $('#galleryCardName');
     this.traitEl = $('#galleryCardTrait');
     this.metaEl = $('#galleryCardMeta');
@@ -89,24 +93,22 @@ export class GalleryStudioController {
     this.favBtn = $('#galleryFavBtn');
     this.panelToggleBtn = $('#galleryPanelToggle');
     this.toolRailEl = $('#galleryToolRail');
-    this.railToggleBtn = $('#galleryRailToggle');
-    this.panelEl = $('#galleryPanel');
+    this.tuningWrapEl = $('#galleryTuningWrap');
+    this.tuningMenuEl = $('#galleryTuningMenu');
     this.flipBackBtn = $('#galleryFlipBtn');
-    this.variantGroup = $('#galleryVariantGroup');
-    this.sublimateBtn = $('#gallerySublimateBtn');
+    this.foilOptionBtns = [...rootEl.querySelectorAll('.gallery-foil-opt')];
     this.dockEl = $('#galleryDock');
     this.prevBtn = $('#galleryPrevBtn');
     this.nextBtn = $('#galleryNextBtn');
     this.stageHitEl = $('#galleryHitLayer');
 
-    this.slHolo = $('#slGalleryHolo');
-    this.slGlitter = $('#slGalleryGlitter');
-    this.slGlare = $('#slGalleryGlare');
-    this.valHolo = $('#valGalleryHolo');
-    this.valGlitter = $('#valGalleryGlitter');
-    this.valGlare = $('#valGalleryGlare');
+    // 渲染逆闪 / 棱镜纯矢量图标（未解锁置灰，解锁后高亮可切换）
+    this.foilOptionBtns.forEach((btn) => {
+      const vKey = btn.dataset.variant;
+      btn.innerHTML = getFoilCraftSvg(vKey, 20);
+    });
 
-    // 状态与弹簧
+    // 状态与弹簧（光学参数固定默认 100%，精简交互零缩卡）
     this.active = false;
     this.vw = window.innerWidth;
     this.vh = window.innerHeight;
@@ -145,8 +147,8 @@ export class GalleryStudioController {
     this.rotZ = new SpringValue(0, 0.42, 0.16);
     this.flipSpring = new SpringValue(0, 0.48, 0.22);
     this.scaleSpring = new SpringValue(0.86, 0.45, 0.22);
-    this.panelLiftSpring = new SpringValue(0, 0.36, 0.20);
-    this.panelOpen = false;
+    this.menuOpen = false;
+    this._lastCardRect = { left: 48, top: 136, width: 300, height: 420 };
 
     this._bindEvents();
   }
@@ -164,6 +166,21 @@ export class GalleryStudioController {
     };
   }
 
+  _setMenuOpen(open) {
+    this.menuOpen = Boolean(open);
+    this.tuningMenuEl?.classList.toggle('collapsed', !this.menuOpen);
+    this.panelToggleBtn?.classList.toggle('active', this.menuOpen);
+    this.panelToggleBtn?.setAttribute('aria-expanded', String(this.menuOpen));
+  }
+
+  _applyUnlockedFoil(variantKey) {
+    this.variantKey = variantKey;
+    const foilVariant = FOIL_VARIANTS.find((v) => v.key === variantKey) || null;
+    this.cardView?.setFoilVariant(foilVariant);
+    this._syncActiveCardMeta();
+    this._syncControlsUI();
+  }
+
   _bindEvents() {
     this.backBinderBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -179,33 +196,13 @@ export class GalleryStudioController {
       this.onBackToPack?.();
     });
 
-    this.panelToggleBtn.addEventListener('click', (e) => {
+    this.panelToggleBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
       this.sound.call('click');
-      const collapsed = this.panelEl.classList.toggle('collapsed');
-      this.panelOpen = !collapsed;
-      this.panelLiftSpring.to = this.panelOpen ? 1 : 0;
-      this.rootEl.classList.toggle('is-panel-open', this.panelOpen);
-      this.panelToggleBtn.classList.toggle('active', this.panelOpen);
-      this.panelToggleBtn.setAttribute('aria-expanded', String(this.panelOpen));
+      this._setMenuOpen(!this.menuOpen);
     });
 
-    this.railToggleBtn?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.sound.call('click');
-      const isCollapsed = this.toolRailEl?.classList.toggle('collapsed');
-      this.railToggleBtn.setAttribute('aria-expanded', String(!isCollapsed));
-      if (isCollapsed && this.panelEl && !this.panelEl.classList.contains('collapsed')) {
-        this.panelEl.classList.add('collapsed');
-        this.panelOpen = false;
-        this.panelLiftSpring.to = 0;
-        this.rootEl.classList.remove('is-panel-open');
-        this.panelToggleBtn?.classList.remove('active');
-        this.panelToggleBtn?.setAttribute('aria-expanded', 'false');
-      }
-    });
-
-    this.flipBackBtn.addEventListener('click', (e) => {
+    this.flipBackBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
       this.sound.call('cardFlip', this.unlockedDefs[this.activeIdx]?.rarity || 'rare', 2);
       this.showBack = !this.showBack;
@@ -219,15 +216,37 @@ export class GalleryStudioController {
       this._syncControlsUI();
     });
 
-    this.variantGroup.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-variant]');
-      if (!btn) return;
-      e.stopPropagation();
-      this.sound.call('click');
-      this.variantKey = btn.dataset.variant;
-      const foilVariant = FOIL_VARIANTS.find((v) => v.key === this.variantKey) || null;
-      this.cardView?.setFoilVariant(foilVariant);
-      this._syncControlsUI();
+    this.foilOptionBtns.forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const def = this.unlockedDefs[this.activeIdx];
+        if (!def) return;
+        const vKey = btn.dataset.variant;
+        const vObj = FOIL_VARIANTS.find((v) => v.key === vKey);
+        if (!vObj) return;
+        const binderState = this.getBinderState();
+        const rec = binderState.owned[def.id];
+        const owned = Boolean(rec?.foils?.includes(vObj.label));
+
+        if (!owned) {
+          this.sound.call('click');
+          if (this.onRequestUnlockFoil) {
+            this.onRequestUnlockFoil(def, vKey, btn, () => {
+              this._applyUnlockedFoil(vKey);
+            });
+          } else {
+            const ok = this.onSublimateFoil?.(def, vKey);
+            if (ok) this._applyUnlockedFoil(vKey);
+          }
+          return;
+        }
+
+        this.sound.call('click');
+        this.variantKey = this.variantKey === vKey ? 'none' : vKey;
+        const foilVariant = FOIL_VARIANTS.find((v) => v.key === this.variantKey) || null;
+        this.cardView?.setFoilVariant(foilVariant);
+        this._syncControlsUI();
+      });
     });
 
     const stopHudPtr = (e) => e.stopPropagation();
@@ -236,6 +255,7 @@ export class GalleryStudioController {
 
     this.voiceBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (this.menuOpen) this._setMenuOpen(false);
       const def = this.unlockedDefs[this.activeIdx];
       if (!def) return;
       this.voiceBtn.classList.remove('is-speaking');
@@ -250,6 +270,7 @@ export class GalleryStudioController {
 
     this.favBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (this.menuOpen) this._setMenuOpen(false);
       const def = this.unlockedDefs[this.activeIdx];
       if (!def) return;
       this.onToggleFavorite?.(def);
@@ -257,28 +278,6 @@ export class GalleryStudioController {
       this._syncActiveCardMeta();
       this._syncControlsUI();
     });
-
-    this.sublimateBtn?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const def = this.unlockedDefs[this.activeIdx];
-      if (!def || this.variantKey === 'none') return;
-      const ok = this.onSublimateFoil?.(def, this.variantKey);
-      if (ok) {
-        this._syncActiveCardMeta();
-        this._syncControlsUI();
-      }
-    });
-
-    const bindSlider = (input, outEl, key) => {
-      input.addEventListener('input', () => {
-        this[key] = parseFloat(input.value);
-        outEl.textContent = `${Math.round(this[key] * 100)}%`;
-        this.cardView?.setMaterialTuning({ holo: this.holo, glitter: this.glitter, glare: this.glare });
-      });
-    };
-    bindSlider(this.slHolo, this.valHolo, 'holo');
-    bindSlider(this.slGlitter, this.valGlitter, 'glitter');
-    bindSlider(this.slGlare, this.valGlare, 'glare');
 
     this.prevBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -296,6 +295,7 @@ export class GalleryStudioController {
       const btn = e.target.closest('.gallery-dock-card');
       if (!btn) return;
       e.stopPropagation();
+      if (this.menuOpen) this._setMenuOpen(false);
       const idx = Number(btn.dataset.idx);
       if (Number.isFinite(idx)) {
         this.sound.call('click');
@@ -317,6 +317,7 @@ export class GalleryStudioController {
 
     this.stageHitEl.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
+      if (this.menuOpen) this._setMenuOpen(false);
       try {
         this.stageHitEl.setPointerCapture(e.pointerId);
       } catch {}
@@ -392,14 +393,15 @@ export class GalleryStudioController {
   }
 
   _syncControlsUI() {
-    this.flipBackBtn.classList.toggle('active', this.showBack);
-    this.flipBackBtn.setAttribute('aria-pressed', String(this.showBack));
+    this.flipBackBtn?.classList.toggle('active', this.showBack);
+    this.flipBackBtn?.setAttribute('aria-pressed', String(this.showBack));
 
     const def = this.unlockedDefs[this.activeIdx];
     const activePack = this.getActivePack();
     const binderState = this.getBinderState();
     const rec = def ? binderState.owned[def.id] : null;
     const prof = this.getProfile?.();
+    const cost = GAME_CONFIG.stardust.foilUpgradeCost;
 
     if (this.voiceBtn && def) {
       const voiceEntry = getCardVoiceEntry(def);
@@ -408,7 +410,6 @@ export class GalleryStudioController {
         const vLabel = `播放${voiceEntry.speaker}角色语音`;
         this.voiceBtn.title = vLabel;
         this.voiceBtn.setAttribute('aria-label', vLabel);
-        this.voiceBtn.innerHTML = `<span class="rail-btn-glyph" aria-hidden="true">♫</span><span class="rail-btn-text">角色语音</span>`;
       }
     }
 
@@ -419,58 +420,58 @@ export class GalleryStudioController {
       this.favBtn.classList.toggle('is-fav', isFav);
       this.favBtn.setAttribute('aria-pressed', String(isFav));
       this.favBtn.setAttribute('aria-label', isFav ? '取消本命守护' : '设为本命守护');
-      this.favBtn.innerHTML = `${isFav ? UI_ICONS.heartSolid : UI_ICONS.heart}<span class="rail-btn-text">${isFav ? '本命守护' : '设为本命'}</span>`;
+      this.favBtn.title = isFav ? '取消本命守护' : '设为本命守护';
+      this.favBtn.innerHTML = isFav ? UI_ICONS.heartSolid : UI_ICONS.heart;
     }
-    this.panelToggleBtn?.setAttribute('aria-label', '光学调参');
 
-    this.variantGroup.querySelectorAll('[data-variant]').forEach((btn) => {
+    this.foilOptionBtns.forEach((btn) => {
       const vKey = btn.dataset.variant;
       const vObj = FOIL_VARIANTS.find((v) => v.key === vKey);
-      const owned = vObj ? Boolean(rec?.foils?.includes(vObj.label)) : true;
-      btn.classList.toggle('active', vKey === this.variantKey);
-      btn.classList.toggle('owned-craft', owned && vKey !== 'none');
+      const owned = vObj ? Boolean(rec?.foils?.includes(vObj.label)) : false;
+      const isActive = owned && vKey === this.variantKey;
+      btn.classList.toggle('is-locked', !owned);
+      btn.classList.toggle('owned-craft', owned);
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-pressed', String(isActive));
+      const label = vObj ? vObj.label : vKey;
+      const tip = owned
+        ? isActive
+          ? `${label}（点击切回原版）`
+          : `切换【${label}】`
+        : `未解锁【${label}】· 点击消耗 ${cost} 星尘解锁`;
+      btn.title = tip;
+      btn.setAttribute('aria-label', tip);
     });
+  }
 
-    if (this.sublimateBtn && def) {
-      if (this.variantKey === 'none') {
-        this.sublimateBtn.hidden = true;
-      } else {
-        const vObj = FOIL_VARIANTS.find((v) => v.key === this.variantKey);
-        const alreadyOwned = Boolean(vObj && rec?.foils?.includes(vObj.label));
-        const cost = GAME_CONFIG.stardust.foilUpgradeCost;
-        this.sublimateBtn.hidden = false;
-        this.sublimateBtn.disabled = alreadyOwned;
-        this.sublimateBtn.classList.toggle('owned', alreadyOwned);
-        this.sublimateBtn.title = alreadyOwned
-          ? `已永久点亮【${vObj.label}】`
-          : `消耗 ${cost} 星尘永久点亮【${vObj?.label || '异画'}】`;
-        this.sublimateBtn.innerHTML = alreadyOwned
-          ? `<span>✓ 已点亮</span>`
-          : `${getBuffIconSvg('stardust', 15)}<span>${cost}星尘</span>`;
-      }
-    }
-
-    this.slHolo.value = String(this.holo);
-    this.valHolo.textContent = `${Math.round(this.holo * 100)}%`;
-    this.slGlitter.value = String(this.glitter);
-    this.valGlitter.textContent = `${Math.round(this.glitter * 100)}%`;
-    this.slGlare.value = String(this.glare);
-    this.valGlare.textContent = `${Math.round(this.glare * 100)}%`;
+  _measureCardBand() {
+    const isNarrow = this.vw <= 860;
+    const hudRect = this.hudTopEl?.getBoundingClientRect();
+    const dockRect = this.dockWrapEl?.getBoundingClientRect();
+    const hudBottom = hudRect && hudRect.bottom > 24 ? hudRect.bottom : isNarrow ? 102 : 124;
+    const topBound = hudBottom + 14;
+    const bottomBound =
+      dockRect && dockRect.top > topBound + 120
+        ? dockRect.top - 10
+        : this.vh - (isNarrow ? 86 : 112);
+    return { topBound, bottomBound, hudBottom, availH: Math.max(160, bottomBound - topBound) };
   }
 
   _computeCardWidth() {
-    // 移动端沉浸展台（无全局顶栏）：大幅放大主角 3D 卡占比（最高屏宽 ~76%）
+    // 严格依据顶部文字底边与底部多卡卡册顶边的实测净高计算尺寸，居中对称、零遮挡、永不缩卡
     const isNarrow = this.vw <= 860;
-    if (isNarrow) {
-      const reserveV = 204; // 顶栏标题 96px + 底部胶片条 92px + 留白
-      const availH = Math.max(210, (this.vh - reserveV) / 1.09);
-      const availW = Math.max(190, this.vw * 0.76);
-      return Math.min(310, availW, availH * CARD_ASPECT);
-    }
-    const reserveV = 360;
-    const availH = Math.max(200, (this.vh - reserveV) / 1.09);
-    const availW = Math.max(180, (this.vw - 72) * 0.68);
-    return Math.min(316, availW, availH * CARD_ASPECT);
+    const persp = 1400 / 1290;
+    const { availH } = this._measureCardBand();
+    const maxScreenH = Math.max(150, availH * 0.92);
+    const maxWFromH = (maxScreenH / persp) * CARD_ASPECT;
+    const maxWFromW = isNarrow
+      ? Math.min(310, (this.vw * 0.78) / persp)
+      : Math.min(316, ((this.vw - 120) * 0.64) / persp);
+    return Math.max(144, Math.min(maxWFromW, maxWFromH));
+  }
+
+  getCardScreenRect() {
+    return { ...this._lastCardRect };
   }
 
   _buildDock() {
@@ -524,12 +525,7 @@ export class GalleryStudioController {
     this.rootEl.hidden = false;
 
     this.showBack = false;
-    this.panelOpen = false;
-    this.panelEl?.classList.add('collapsed');
-    this.rootEl.classList.remove('is-panel-open');
-    this.panelToggleBtn?.classList.remove('active');
-    this.panelToggleBtn?.setAttribute('aria-expanded', 'false');
-    this.panelLiftSpring.x = this.panelLiftSpring.to = this.panelLiftSpring.v = 0;
+    this._setMenuOpen(false);
     this.orbitYaw = 0;
     this.orbitPitch = 0;
     this.yawVel = 0;
@@ -542,6 +538,10 @@ export class GalleryStudioController {
     this.glare = 1.0;
 
     this.selectByIndex(this.activeIdx, { spinKick: true });
+    // 首帧显示后再基于真实 DOM 顶栏/底栏高度精确同步一次卡牌尺寸
+    requestAnimationFrame(() => {
+      if (this.active) this.resize(this.vw, this.vh);
+    });
     return true;
   }
 
@@ -550,6 +550,7 @@ export class GalleryStudioController {
     this.active = false;
     this.container.visible = false;
     this.rootEl.hidden = true;
+    this._setMenuOpen(false);
     this.dragging = false;
     this.pointerIn = false;
     if (this.cardView) {
@@ -562,6 +563,10 @@ export class GalleryStudioController {
   handleKeyDown(e) {
     if (!this.active) return false;
     if (e.key === 'Escape') {
+      if (this.menuOpen) {
+        this._setMenuOpen(false);
+        return true;
+      }
       this.sound.call('click');
       this.close();
       this.onBackToBinder?.();
@@ -727,7 +732,6 @@ export class GalleryStudioController {
       this.rotZ.step(h);
       this.flipSpring.step(h);
       this.scaleSpring.step(h);
-      this.panelLiftSpring.step(h);
     }
 
     // 展台柔和光晕色平滑过渡（LIVE RARE 在极光青与流彩粉之间缓步呼吸）
@@ -743,33 +747,32 @@ export class GalleryStudioController {
       this.curAuraRgb[i] += (this.targetAuraRgb[i] - this.curAuraRgb[i]) * lerp;
     }
 
-    const isNarrow = this.vw <= 860;
-    const liftT = isNarrow ? clamp(this.panelLiftSpring.x, 0, 1) : 0;
     const persp = 1400 / 1290;
+    const { topBound, bottomBound, hudBottom, availH } = this._measureCardBand();
     const baseCardW = this._computeCardWidth();
-    const baseCardH = (baseCardW / CARD_ASPECT) * persp;
+    const screenW = baseCardW * persp;
+    const screenH = (baseCardW / CARD_ASPECT) * persp;
+    const dynamicScale = this.scaleSpring.x;
 
-    // 移动端展开底部光学调参抽屉（~220px）时，自动将 3D 卡牌丝滑缩放上移至上半屏居中安全区，100% 无遮挡实时预览！
-    let dynamicScale = this.scaleSpring.x;
-    let baseCenterY = isNarrow ? 2 : -22;
-    if (isNarrow && liftT > 0.002) {
-      const topSafe = 94;
-      const drawerH = Math.min(238, Math.max(206, this.vh * 0.31));
-      const safeH = Math.max(180, this.vh - topSafe - drawerH - 16);
-      const fitScale = clamp((safeH * 0.94) / Math.max(160, baseCardH), 0.56, 0.96);
-      dynamicScale = this.scaleSpring.x * (1 + (fitScale - 1) * liftT);
-      const targetScreenY = topSafe + safeH * 0.5;
-      const liftedY = (targetScreenY - this.vh * 0.4) / persp - this.vh * 0.1;
-      baseCenterY = baseCenterY * (1 - liftT) + liftedY * liftT;
-    }
-
-    const cardCenterY = baseCenterY + Math.sin(clockSec * 1.55) * (5 * (1 - liftT * 0.5)) * motion;
+    // 严格居中于顶部标题文字与底部多卡卡册之间的净空区域，上下留白对称且永不被底栏遮挡
+    const targetScreenY = topBound + availH * 0.5;
+    const baseCenterY = (targetScreenY - this.vh * 0.4) / persp - this.vh * 0.1;
+    const cardCenterY = baseCenterY + Math.sin(clockSec * 1.55) * 4 * motion;
+    const screenCardX = this.vw * 0.5;
     const screenCardY = this.vh * 0.4 + (this.vh * 0.1 + cardCenterY) * persp;
-    const cardH = baseCardH * dynamicScale;
+    const cardWNow = screenW * dynamicScale;
+    const cardHNow = screenH * dynamicScale;
+    this._lastCardRect = {
+      left: screenCardX - cardWNow * 0.5,
+      top: screenCardY - cardHNow * 0.5,
+      width: cardWNow,
+      height: cardHNow,
+      hudBottom,
+    };
 
     // 1. 呼吸光晕
     const breathe = 0.92 + 0.08 * Math.sin(clockSec * 1.4) * motion;
-    this.auraMesh.position.set(this.vw * 0.5 + this.rotY.x * 0.9, screenCardY - this.rotX.x * 0.6);
+    this.auraMesh.position.set(screenCardX + this.rotY.x * 0.9, screenCardY - this.rotX.x * 0.6);
     this.auraMesh.scale.set(breathe, breathe);
     const ac = this.auraShader.resources.glowUniforms.uniforms.uGlowColor;
     ac[0] = this.curAuraRgb[0];
@@ -777,10 +780,10 @@ export class GalleryStudioController {
     ac[2] = this.curAuraRgb[2];
     ac[3] = dayMix > 0.5 ? 0.24 : 0.36;
 
-    // 2. 底部接触投影
-    const floorY = Math.min(this.vh - (liftT > 0.2 ? 232 : 108), screenCardY + cardH * 0.54 + 14);
+    // 2. 底部接触投影（紧贴卡牌下方且不侵占底部卡册区）
+    const floorY = Math.min(bottomBound + 4, screenCardY + cardHNow * 0.52 + 12);
     const shScale = clamp(1 - Math.sin(clockSec * 1.55) * 0.05 * motion, 0.85, 1.15);
-    this.shadowMesh.position.set(this.vw * 0.5 + this.rotY.x * 0.6, floorY);
+    this.shadowMesh.position.set(screenCardX + this.rotY.x * 0.6, floorY);
     this.shadowMesh.scale.set(shScale, shScale);
     const sc = this.shadowShader.resources.glowUniforms.uniforms.uGlowColor;
     sc[0] = dayMix * 0.1;

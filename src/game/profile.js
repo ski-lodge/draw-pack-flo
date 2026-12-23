@@ -35,6 +35,8 @@ export function createEmptyProfile() {
       lastFortuneDate: null,
       lastFortune: null,
       lastOracleDate: null,
+      oracleWeek: null, // ISO week key 'YYYY-Www'
+      oracleWeekCount: 0, // 本周已占卜次数（上限 2）
       todayBuffs: [], // [{ buff, amount, source, date, obtainedAt }]
     },
     share: {
@@ -320,6 +322,23 @@ export function mergeProfiles(a, b) {
   out.daily.todayBuffs = mergedTodayBuffs
     .sort((x, y) => (y.obtainedAt || 0) - (x.obtainedAt || 0))
     .slice(0, 12);
+
+  // 合并本周占卜计数（同周取最大值，跨周保留较新周）
+  const nWeek = newer.daily?.oracleWeek || '';
+  const oWeek = older.daily?.oracleWeek || '';
+  if (nWeek && nWeek === oWeek) {
+    out.daily.oracleWeek = nWeek;
+    out.daily.oracleWeekCount = Math.max(
+      Number(newer.daily?.oracleWeekCount) || 0,
+      Number(older.daily?.oracleWeekCount) || 0
+    );
+  } else if (oWeek > nWeek) {
+    out.daily.oracleWeek = oWeek;
+    out.daily.oracleWeekCount = Math.max(0, Number(older.daily?.oracleWeekCount) || 0);
+  } else {
+    out.daily.oracleWeek = nWeek || null;
+    out.daily.oracleWeekCount = Math.max(0, Number(newer.daily?.oracleWeekCount) || 0);
+  }
 
   out.wishes = { ...older.wishes, ...newer.wishes };
   if (!out.favoriteCard && older.favoriteCard) {

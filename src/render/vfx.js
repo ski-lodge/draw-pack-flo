@@ -35,14 +35,32 @@ const ESCALATION_RING_COLORS = {
 const STAR_BASE = [0, -7, 1.4, -1.4, 7, 0, 1.4, 1.4, 0, 7, -1.4, 1.4, -7, 0, -1.4, -1.4];
 const CONF_STAR = [0, -6, 1.3, -1.3, 6, 0, 1.3, 1.3, 0, 6, -1.3, 1.3, -6, 0, -1.3, -1.3];
 
-/** 摇包验包 · 6 阶稀有度专属 1x1 像素核心 + 周围荧光色表（Tier II 稀有=冰蓝，Tier III 全息=星紫） */
+/** 摇包验包 · 6 阶稀有度专属双模式荧光/宝石微粒色表（暗房荧光 + 白昼高饱和宝石色防融入背景） */
 export const PEEK_PIXEL_PALETTE = {
-  common: { core: 0xe2e8f0, glow: 0x94a3b8, glowR: 4.0, label: '银白', hex: '#cbd5e1' },
-  rare: { core: 0x67e8f9, glow: 0x0ea5e9, glowR: 4.9, label: '冰蓝', hex: '#38bdf8' },
-  holo: { core: 0xd8b4fe, glow: 0x9333ea, glowR: 5.4, label: '星紫', hex: '#a855f7' },
-  ultra: { core: 0xffe066, glow: 0xf59e0b, glowR: 5.8, label: '鎏金', hex: '#ffd454' },
-  secret: { core: 0xff7ae5, glow: 0xec4899, glowR: 6.2, label: '玫红', hex: '#ff5cd6' },
-  live: { core: 0x2effdf, glow: 0x00d9b8, glowR: 6.8, label: '极光翠', hex: '#00f5d4' },
+  common: {
+    core: 0xe2e8f0, glow: 0x94a3b8, glowR: 4.0, label: '银白', hex: '#cbd5e1',
+    dayCore: 0xf8fafc, dayRim: 0x334155, dayGlow: 0x475569,
+  },
+  rare: {
+    core: 0x67e8f9, glow: 0x0ea5e9, glowR: 4.9, label: '冰蓝', hex: '#38bdf8',
+    dayCore: 0xbae6fd, dayRim: 0x0369a1, dayGlow: 0x0284c7,
+  },
+  holo: {
+    core: 0xd8b4fe, glow: 0x9333ea, glowR: 5.4, label: '星紫', hex: '#a855f7',
+    dayCore: 0xf3e8ff, dayRim: 0x6d28d9, dayGlow: 0x7c3aed,
+  },
+  ultra: {
+    core: 0xffe066, glow: 0xf59e0b, glowR: 5.8, label: '鎏金', hex: '#ffd454',
+    dayCore: 0xfef9c3, dayRim: 0xb45309, dayGlow: 0xd97706,
+  },
+  secret: {
+    core: 0xff7ae5, glow: 0xec4899, glowR: 6.2, label: '玫红', hex: '#ff5cd6',
+    dayCore: 0xfce7f3, dayRim: 0xbe185d, dayGlow: 0xdb2777,
+  },
+  live: {
+    core: 0x2effdf, glow: 0x00d9b8, glowR: 6.8, label: '极光翠', hex: '#00f5d4',
+    dayCore: 0xccfbf1, dayRim: 0x0f766e, dayGlow: 0x0d9488,
+  },
 };
 
 export class VfxRenderer {
@@ -576,10 +594,11 @@ export class VfxRenderer {
     }
   }
 
-  step({ dt, vw, vh, packH, tearVertices, packLocalToStage, clockSec = 0, escalatingCards = [] }) {
+  step({ dt, vw, vh, packH, tearVertices, packLocalToStage, clockSec = 0, escalatingCards = [], dayMix = 0 }) {
     this._stepCardBorderMist(escalatingCards, clockSec);
     this.glowGfx.clear();
     this.solidGfx.clear();
+    const dMix = clamp(dayMix, 0, 1);
 
     // 0.5 瞬爆并快速收住的高阶光闪（出卡瞬间爆亮 -> 急收归零不挡画）
     if (this.flashBursts.length) {
@@ -646,6 +665,9 @@ export class VfxRenderer {
         const alpha = Math.sin(u * Math.PI) * 0.92;
         this.glowGfx.moveTo(px, py).lineTo(x, y).stroke({ color: m.color, alpha: alpha * 0.65, width: m.size * 1.15 });
         this.glowGfx.circle(x, y, m.size * (1 - u * 0.35)).fill({ color: 0xffffff, alpha });
+        if (dMix > 0.15) {
+          this.solidGfx.moveTo(px, py).lineTo(x, y).stroke({ color: m.color, alpha: alpha * 0.55 * dMix, width: m.size * 1.1 });
+        }
         this.inwardMotes[writeIdx++] = m;
       }
       this.inwardMotes.length = writeIdx;
@@ -669,8 +691,15 @@ export class VfxRenderer {
         const alpha = Math.pow(1 - u, 1.6) * 0.92;
         const lineW = Math.max(0.6, ring.width * (1 - u * 0.7));
 
-        this.glowGfx.circle(ring.x, ring.y, r).stroke({ color: ring.color, alpha: alpha * 0.38, width: lineW * 2.6 });
-        this.glowGfx.circle(ring.x, ring.y, r).stroke({ color: ring.color, alpha, width: lineW });
+        if (dMix < 0.95) {
+          const darkA = alpha * (1 - dMix * 0.7);
+          this.glowGfx.circle(ring.x, ring.y, r).stroke({ color: ring.color, alpha: darkA * 0.38, width: lineW * 2.6 });
+          this.glowGfx.circle(ring.x, ring.y, r).stroke({ color: ring.color, alpha: darkA, width: lineW });
+        }
+        if (dMix > 0.1) {
+          const dayRingCol = lerpColorInt(ring.color, 0x0f172a, 0.28);
+          this.solidGfx.circle(ring.x, ring.y, r).stroke({ color: dayRingCol, alpha: alpha * 0.78 * dMix, width: lineW * 1.35 });
+        }
         this.shockRings[writeIdx++] = ring;
       }
       this.shockRings.length = writeIdx;
@@ -696,7 +725,15 @@ export class VfxRenderer {
         const u = sp.age / sp.life;
         const k = sp.scale * (1 - u * 0.65);
         const alpha = Math.pow(1 - u, 1.25);
-        this._drawTransformedStar(this.glowGfx, STAR_BASE, sp.x, sp.y, k, k, Math.cos(sp.rot), Math.sin(sp.rot), sp.color, alpha);
+        const cosR = Math.cos(sp.rot);
+        const sinR = Math.sin(sp.rot);
+        if (dMix < 0.95) {
+          this._drawTransformedStar(this.glowGfx, STAR_BASE, sp.x, sp.y, k, k, cosR, sinR, sp.color, alpha * (1 - dMix * 0.65));
+        }
+        if (dMix > 0.1) {
+          const daySparkCol = lerpColorInt(sp.color, 0x0f172a, 0.34);
+          this._drawTransformedStar(this.solidGfx, STAR_BASE, sp.x, sp.y, k * 1.12, k * 1.12, cosR, sinR, daySparkCol, alpha * 0.88 * dMix);
+        }
         this.sparkParticles[writeIdx++] = sp;
       }
       this.sparkParticles.length = writeIdx;
@@ -742,6 +779,9 @@ export class VfxRenderer {
           life: rand(0.62, 1.22),
           coreColor: em.style.core,
           glowColor: em.style.glow,
+          dayCoreColor: em.style.dayCore ?? em.style.core,
+          dayRimColor: em.style.dayRim ?? em.style.glow,
+          dayGlowColor: em.style.dayGlow ?? em.style.glow,
           glowR: em.style.glowR * rand(0.85, 1.18),
           twinklePhase: rand(0, Math.PI * 2),
         });
@@ -752,7 +792,7 @@ export class VfxRenderer {
       this._prevNotchRight = null;
     }
 
-    // 2.5 摇包验包 1×1 像素荧光微粒（撕口两端左右逸出）
+    // 2.5 摇包验包荧光/宝石微粒（撕口两端左右逸出；白昼模式自动切换高饱和深描边宝石粒子确保清晰度）
     if (this.peekPixelParticles.length) {
       let writeIdx = 0;
       for (let i = 0; i < this.peekPixelParticles.length; i++) {
@@ -777,13 +817,24 @@ export class VfxRenderer {
         const alpha = fadeIn * fadeOut * twinkle;
         const glowScale = 1 - u * 0.28;
 
-        // 外圈柔和荧光晕 + 内圈高饱和荧光 + 中心锐利 1x1 像素点
-        this.glowGfx.circle(p.x, p.y, p.glowR * glowScale).fill({ color: p.glowColor, alpha: alpha * 0.28 });
-        this.glowGfx.circle(p.x, p.y, p.glowR * 0.44 * glowScale).fill({ color: p.coreColor, alpha: alpha * 0.62 });
-        const px = Math.round(p.x) - 0.5;
-        const py = Math.round(p.y) - 0.5;
-        this.solidGfx.rect(px, py, 1, 1).fill({ color: 0xffffff, alpha: Math.min(1, alpha * 1.15) });
-        this.glowGfx.rect(px, py, 1, 1).fill({ color: p.coreColor, alpha });
+        // 暗房模式：加法荧光晕 + 锐利中心星点
+        if (dMix < 0.96) {
+          const darkW = 1 - dMix * 0.88;
+          this.glowGfx.circle(p.x, p.y, p.glowR * glowScale).fill({ color: p.glowColor, alpha: alpha * 0.28 * darkW });
+          this.glowGfx.circle(p.x, p.y, p.glowR * 0.44 * glowScale).fill({ color: p.coreColor, alpha: alpha * 0.62 * darkW });
+          const px = Math.round(p.x) - 0.5;
+          const py = Math.round(p.y) - 0.5;
+          this.solidGfx.rect(px, py, 1, 1).fill({ color: 0xffffff, alpha: Math.min(1, alpha * 1.15 * darkW) });
+          this.glowGfx.rect(px, py, 1, 1).fill({ color: p.coreColor, alpha: alpha * darkW });
+        }
+
+        // 白昼模式：正常混合高饱和宝石微粒（饱和色晕 + 深色宝石轮廓 + 亮心高光），在明亮天光展台上依然一目了然
+        if (dMix > 0.04) {
+          const dayR = p.glowR * glowScale;
+          this.solidGfx.circle(p.x, p.y, dayR * 1.18).fill({ color: p.dayGlowColor, alpha: alpha * 0.30 * dMix });
+          this.solidGfx.circle(p.x, p.y, Math.max(2.1, dayR * 0.52)).fill({ color: p.dayRimColor, alpha: Math.min(1, alpha * 0.94 * dMix) });
+          this.solidGfx.circle(p.x, p.y, Math.max(1.15, dayR * 0.26)).fill({ color: p.dayCoreColor, alpha: Math.min(1, alpha * 0.96 * dMix) });
+        }
 
         this.peekPixelParticles[writeIdx++] = p;
       }
