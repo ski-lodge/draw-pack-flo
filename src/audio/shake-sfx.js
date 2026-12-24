@@ -234,7 +234,11 @@ export function createShakeSfxBank() {
      * - 底层：真实铝箔袋身摇晃 + 袋内卡叠轻擦
      * - 卡片层：从包内 5 张卡中随机抽取 1~3 张，间隔 0.10~0.20s 叠加播放各等级卡片音效
      */
-    playShake(ctx, route, { cardRarities = [], intensity = 1, playBell = null } = {}) {
+    playShake(
+      ctx,
+      route,
+      { cardRarities = [], intensity = 1, playBell = null, guaranteePeak = false, exactSequence = false } = {}
+    ) {
       preload(ctx);
       const now = ctx.currentTime;
       const swing = Math.random() < 0.5 ? -1 : 1;
@@ -264,23 +268,47 @@ export function createShakeSfxBank() {
         send: 0.1,
       });
 
-      // 2. 从卡包内 5 张卡中随机抽取 1~3 张，以 0.10~0.20s 随机延迟叠加触发对应等级卡片音效
+      // 2. 卡片声纹层：听声鉴卡按预设 3 摇全覆盖排期精确发声；普通摇包随机抽取 1~3 张错峰叠加
+      const rankMap = { common: 1, rare: 2, holo: 3, ultra: 4, secret: 5, live: 6 };
       const pool = Array.isArray(cardRarities) && cardRarities.length > 0 ? [...cardRarities] : ['common', 'rare'];
-      for (let i = pool.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [pool[i], pool[j]] = [pool[j], pool[i]];
+      let selected = [];
+      if (exactSequence) {
+        selected = pool;
+      } else if (guaranteePeak && pool.length > 0) {
+        let peakIdx = 0;
+        for (let i = 1; i < pool.length; i++) {
+          if ((rankMap[pool[i]] || 1) > (rankMap[pool[peakIdx]] || 1)) peakIdx = i;
+        }
+        const peak = pool.splice(peakIdx, 1)[0];
+        for (let i = pool.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [pool[i], pool[j]] = [pool[j], pool[i]];
+        }
+        const extra = Math.min(pool.length, 1 + Math.floor(Math.random() * 2));
+        selected = [peak, ...pool.slice(0, extra)];
+        for (let i = selected.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [selected[i], selected[j]] = [selected[j], selected[i]];
+        }
+      } else {
+        for (let i = pool.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [pool[i], pool[j]] = [pool[j], pool[i]];
+        }
+        const triggerCount = Math.min(pool.length, 1 + Math.floor(Math.random() * 3));
+        selected = pool.slice(0, triggerCount);
       }
-      const triggerCount = Math.min(pool.length, 1 + Math.floor(Math.random() * 3)); // 1, 2 或 3 张
-      let cursor = now + rand(0.025, 0.06);
+
+      let cursor = now + rand(0.035, 0.065);
       const triggered = [];
 
-      for (let k = 0; k < triggerCount; k++) {
-        const rarity = pool[k];
+      for (let k = 0; k < selected.length; k++) {
+        const rarity = selected[k];
         const delayMs = Math.round((cursor - now) * 1000);
         const pan = clamp((k % 2 === 0 ? -1 : 1) * swing * rand(0.22, 0.58), -0.78, 0.78);
         playRarityCardSfx(ctx, route, playBell, rarity, cursor, pan);
         triggered.push({ rarity, delayMs });
-        cursor += rand(0.10, 0.20); // 每张卡片间严格 0.10s ~ 0.20s 随机错峰叠加
+        cursor += exactSequence ? rand(0.16, 0.22) : rand(0.11, 0.21);
       }
 
       return { playedFoil, triggered };

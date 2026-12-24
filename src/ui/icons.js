@@ -90,11 +90,13 @@ export const UI_ICONS = {
   </svg>`,
 };
 
+let iconUidSeq = 0;
+
 /**
  * 异画闪膜工艺专属纯图标纹章 SVG（逆闪异画 / 棱镜星尘，与卡面 3D 纯图标徽章严格一致）
  */
 export function getFoilCraftSvg(craftKey, size = 24) {
-  const uid = `fc-${craftKey}-${size}`;
+  const uid = `fc-${craftKey}-${size}-${++iconUidSeq}`;
   if (craftKey === 'prism') {
     return `<svg class="foil-crest crest-prism" viewBox="0 0 36 36" width="${size}" height="${size}" aria-hidden="true">
       <defs>
@@ -126,8 +128,6 @@ export function getFoilCraftSvg(craftKey, size = 24) {
     <circle cx="11.5" cy="12" r="1.8" fill="#fff3c4"/>
   </svg>`;
 }
-
-let iconUidSeq = 0;
 
 /**
  * 典藏级多色全息道具宝石徽标（每个道具独立渐变、高光切面与星芒点缀，自动生成唯一 gradient ID 避免同页冲突）
@@ -303,7 +303,7 @@ export function getBuffIconSvg(buffKey, size = 24) {
  * 6 阶稀有度专属精雕宝石纹章 SVG（用于等级图鉴说明、典藏册筛选、展台徽章与奖励展示）
  */
 export function getRarityCrestSvg(rarity, size = 28) {
-  const uid = `${rarity}-${size}`;
+  const uid = `${rarity}-${size}-${++iconUidSeq}`;
   switch (rarity) {
     case 'live':
       return `<svg class="rarity-crest crest-live" viewBox="0 0 36 36" width="${size}" height="${size}" aria-hidden="true">
@@ -395,7 +395,7 @@ export function getRankCrestSvg(level = 1, size = 20) {
     5: ['#00f5d4', '#ff66dc'],
   };
   const [c1, c2] = palettes[level] || palettes[1];
-  const uid = `rk-${level}-${size}`;
+  const uid = `rk-${level}-${size}-${++iconUidSeq}`;
   return `<svg class="rank-crest" viewBox="0 0 28 28" width="${size}" height="${size}" aria-hidden="true">
     <defs>
       <linearGradient id="${uid}" x1="0%" y1="0%" x2="100%" y2="100%">

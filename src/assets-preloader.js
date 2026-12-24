@@ -66,7 +66,8 @@ export function collectPackAssetUrls(pack, ipId, { includeSharedSfx = true } = {
   for (const card of pack?.cards || []) {
     if (card.thumb) urls.add(card.thumb);
     if (card.image) urls.add(card.image);
-    if (card.liveMedia) urls.add(card.liveMedia);
+    if (card.liveMedia?.url) urls.add(card.liveMedia.url);
+    else if (typeof card.liveMedia === 'string') urls.add(card.liveMedia);
     const voiceEntry = getCardVoiceEntry(card);
     if (voiceEntry?.voiceUrl) urls.add(voiceEntry.voiceUrl);
   }

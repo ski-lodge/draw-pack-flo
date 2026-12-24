@@ -4,6 +4,7 @@
 
 import { FOIL_VARIANTS, RARITY_META } from './cards-config.js';
 import { GAME_CONFIG } from './config/game-config.js';
+import { createCardCopy } from './game/card-grading.js';
 import { pickOne, rand } from './physics.js';
 
 function rollRarityByWeights(weights, buckets) {
@@ -156,7 +157,12 @@ export function generatePackRoll(
   const entries = rest.map((def) => {
     const foilChance = isGodPack ? 0.55 : luckBoost ? 0.34 : def.rarity === 'common' ? 0.16 : 0.24;
     const foilVariant = Math.random() < foilChance ? pickOne(FOIL_VARIANTS) : null;
-    return { def, foilVariant };
+    const copy = createCardCopy({
+      foilVariant,
+      isGodPack,
+      luckBoost,
+    });
+    return { def, foilVariant, copy };
   });
 
   let maxRank = 1;

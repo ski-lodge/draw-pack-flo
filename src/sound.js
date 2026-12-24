@@ -236,15 +236,31 @@ export function createSoundController({
         setMuted() {
           master.gain.setTargetAtTime(effectiveGain(), now(), 0.015);
         },
-        setRip(intensity) {
+        setRip(intensity, ipId = 'frieren') {
           const v = clamp(intensity, 0, 1);
           if (Math.abs(v - currentRip) < 0.01 && (v > 0 || currentRip === 0)) return;
           const t = now();
           const rising = v > currentRip;
           currentRip = v;
-          ripGain.gain.setTargetAtTime(Math.pow(v, 0.8) * 0.16, t, rising ? 0.008 : 0.048);
-          ripBand.frequency.setTargetAtTime(1750 + 2100 * v, t, 0.02);
-          ripSource.playbackRate.setTargetAtTime(0.72 + 0.82 * v, t, 0.02);
+          if (ipId === 'jjk') {
+            // 咒术回战：更低沉带撕裂封印电感摩擦的咒印铝箔撕声
+            ripBand.Q.setTargetAtTime(1.25, t, 0.03);
+            ripGain.gain.setTargetAtTime(Math.pow(v, 0.78) * 0.17, t, rising ? 0.008 : 0.05);
+            ripBand.frequency.setTargetAtTime(1180 + 1850 * v, t, 0.02);
+            ripSource.playbackRate.setTargetAtTime(0.58 + 0.74 * v, t, 0.02);
+          } else if (ipId === 'kny') {
+            // 鬼灭之刃：高频冷冽如日轮刀锋利划破封口的金属脆嘶声
+            ripBand.Q.setTargetAtTime(0.95, t, 0.03);
+            ripGain.gain.setTargetAtTime(Math.pow(v, 0.8) * 0.165, t, rising ? 0.006 : 0.042);
+            ripBand.frequency.setTargetAtTime(2250 + 2550 * v, t, 0.018);
+            ripSource.playbackRate.setTargetAtTime(0.92 + 0.92 * v, t, 0.018);
+          } else {
+            // 葬送的芙莉莲：清亮典雅铝箔撕拉声
+            ripBand.Q.setTargetAtTime(0.65, t, 0.03);
+            ripGain.gain.setTargetAtTime(Math.pow(v, 0.8) * 0.16, t, rising ? 0.008 : 0.048);
+            ripBand.frequency.setTargetAtTime(1750 + 2100 * v, t, 0.02);
+            ripSource.playbackRate.setTargetAtTime(0.72 + 0.82 * v, t, 0.02);
+          }
         },
         grab() {
           if (!shakeBank.playGrab(ctx, route)) {
@@ -265,6 +281,51 @@ export function createSoundController({
             playFilteredNoise({ at: t, buffer: foilCrackle, freqStart: 2400, freqEnd: 3500, q: 0.8, gain: 0.16, attack: 0.005, dur: 0.1, panStart: -0.35, panEnd: 0.35 });
           }
           return res;
+        },
+        shakeBlindTest(cardRarities = [], intensity = 1.04) {
+          const t = now();
+          const rarities = Array.isArray(cardRarities) ? cardRarities : ['common'];
+          const res = shakeBank.playShake(ctx, route, {
+            cardRarities: rarities,
+            intensity,
+            playBell,
+            exactSequence: true,
+          });
+          if (!res?.playedFoil) {
+            playFilteredNoise({ at: t, buffer: foilCrackle, freqStart: 2400, freqEnd: 3500, q: 0.8, gain: 0.15, attack: 0.005, dur: 0.1, panStart: -0.35, panEnd: 0.35 });
+          }
+          return res;
+        },
+        /** 类似 iPhone 系统通知的清脆晶莹双音提示（短促通透不刺耳） */
+        shopkeeperNotify() {
+          const t = now();
+          const notes = [
+            { freq: 987.77, delay: 0, gain: 0.068, dur: 0.19 }, // B5
+            { freq: 1318.51, delay: 0.072, gain: 0.076, dur: 0.32 }, // E6
+          ];
+          for (const n of notes) {
+            const at = t + n.delay;
+            // 主纯正弦玻璃泛音 + 极轻二倍泛音，还原 iOS 通知水滴清脆质感
+            const osc1 = ctx.createOscillator();
+            const g1 = ctx.createGain();
+            osc1.type = 'sine';
+            osc1.frequency.setValueAtTime(n.freq, at);
+            envelope(g1.gain, at, n.gain, 0.004, n.dur);
+            osc1.connect(g1);
+            route(g1, 0.24);
+            osc1.start(at);
+            osc1.stop(at + n.dur + 0.03);
+
+            const osc2 = ctx.createOscillator();
+            const g2 = ctx.createGain();
+            osc2.type = 'sine';
+            osc2.frequency.setValueAtTime(n.freq * 2, at);
+            envelope(g2.gain, at, n.gain * 0.22, 0.003, n.dur * 0.48);
+            osc2.connect(g2);
+            route(g2, 0.18);
+            osc2.start(at);
+            osc2.stop(at + n.dur * 0.55 + 0.02);
+          }
         },
         peekTestRarity(rarity = 'rare') {
           return shakeBank.playSingleRarityTest(ctx, route, rarity, playBell);
@@ -295,11 +356,60 @@ export function createSoundController({
         boing() {
           playToneContour(330, [[0, 0.82], [0.05, 1.58], [0.12, 0.86], [0.21, 1.24], [0.3, 1]], { gain: 0.11, send: 0.2 });
         },
-        burst(isGodPack = false) {
+        burst(isGodPack = false, ipId = 'frieren') {
           const t = now();
-          playFilteredNoise({ at: t, freqStart: 4800, freqEnd: 1750, q: 0.9, gain: 0.15, attack: 0.002, dur: 0.1 });
-          playToneContour(310, [[0, 0.8], [0.05, 3.3]], { at: t, gain: 0.28, send: 0.15 });
-          playFilteredNoise({ at: t + 0.01, freqStart: 520, freqEnd: 3300, q: 0.8, gain: 0.09, attack: 0.2, dur: 0.68, send: 0.6 });
+          if (ipId === 'jjk') {
+            // 咒术回战：领域展开破封低频重击 + 咒力电弧爆裂 + 暗黑小九和弦晶鸣
+            playToneContour(96, [[0, 1.0], [0.26, 0.42]], { at: t, gain: 0.24, attack: 0.004, send: 0.35, wave: 'sine' });
+            playFilteredNoise({ at: t, freqStart: 3600, freqEnd: 920, q: 1.4, gain: 0.16, attack: 0.002, dur: 0.14 });
+            playFilteredNoise({ at: t + 0.015, freqStart: 420, freqEnd: 4200, q: 1.1, gain: 0.1, attack: 0.14, dur: 0.62, send: 0.68 });
+            const jjkNotes = [311.13, 369.99, 466.16, 554.37, 622.25];
+            jjkNotes.forEach((hz, i) => {
+              playBell(hz, {
+                at: t + 0.055 + i * 0.045,
+                gain: isGodPack ? 0.046 : 0.036,
+                dur: 0.56,
+                send: 0.88,
+                pan: -0.6 + i * 0.3,
+              });
+            });
+          } else if (ipId === 'kny') {
+            // 鬼灭之刃：日轮刀出鞘清越剑鸣 + 太鼓沉响 + 和风五声筝鸣
+            playToneContour(138, [[0, 1.0], [0.18, 0.48]], { at: t, gain: 0.2, attack: 0.003, send: 0.25, wave: 'triangle' });
+            playFilteredNoise({ at: t, freqStart: 6200, freqEnd: 1900, q: 1.2, gain: 0.15, attack: 0.001, dur: 0.11 });
+            // 金属剑刃清啸泛音
+            playBell(2637.02, { at: t + 0.006, gain: 0.032, dur: 0.42, send: 0.72, pan: -0.25 });
+            playBell(1975.53, { at: t + 0.018, gain: 0.026, dur: 0.36, send: 0.7, pan: 0.25 });
+            // 火焰与水呼吸扫风 + 和风音阶
+            playFilteredNoise({ at: t + 0.02, freqStart: 780, freqEnd: 3800, q: 0.75, gain: 0.095, attack: 0.12, dur: 0.58, send: 0.64 });
+            const knyNotes = [293.66, 329.63, 440.0, 493.88, 587.33];
+            knyNotes.forEach((hz, i) => {
+              playBell(hz, {
+                at: t + 0.07 + i * 0.048,
+                gain: isGodPack ? 0.044 : 0.034,
+                dur: 0.46,
+                send: 0.86,
+                pan: -0.55 + i * 0.27,
+              });
+            });
+          } else {
+            // 葬送的芙莉莲：魔法风铃星光竖琴开包声
+            playFilteredNoise({ at: t, freqStart: 4800, freqEnd: 1750, q: 0.9, gain: 0.15, attack: 0.002, dur: 0.1 });
+            playToneContour(310, [[0, 0.8], [0.05, 3.3]], { at: t, gain: 0.28, send: 0.15 });
+            playFilteredNoise({ at: t + 0.01, freqStart: 520, freqEnd: 3300, q: 0.8, gain: 0.09, attack: 0.2, dur: 0.68, send: 0.6 });
+            if (!isGodPack) {
+              for (let i = 0; i < 4; i++) {
+                const step = 7 + Math.floor(Math.random() * 6);
+                playBell(pentatonicFreq(step), {
+                  at: t + 0.08 + i * 0.055,
+                  gain: 0.032,
+                  dur: 0.42,
+                  send: 0.85,
+                  pan: Math.random() * 1.4 - 0.7,
+                });
+              }
+            }
+          }
 
           if (isGodPack) {
             // 欧皇全闪包专属爆包号角：柔和压低 BGM + 深沉次低音冲击 + 圣光铜管和弦铺底 + 12 音立体声竖琴瀑布
@@ -337,17 +447,6 @@ export function createSoundController({
                 pan: clamp(-0.72 + (i / (steps.length - 1)) * 1.44, -0.85, 0.85),
               });
             });
-          } else {
-            for (let i = 0; i < 4; i++) {
-              const step = 7 + Math.floor(Math.random() * 6);
-              playBell(pentatonicFreq(step), {
-                at: t + 0.08 + i * 0.055,
-                gain: 0.032,
-                dur: 0.42,
-                send: 0.85,
-                pan: Math.random() * 1.4 - 0.7,
-              });
-            }
           }
         },
         godSpreadSting() {
@@ -638,6 +737,148 @@ export function createSoundController({
         },
         click() {
           playToneContour(880, [[0, 0.9], [0.045, 1.14]], { gain: 0.04, send: 0 });
+        },
+        shopBell() {
+          const t = now();
+          playBell(1760, { at: t, gain: 0.075, dur: 0.42, send: 0.55, pan: -0.25 });
+          playBell(2637, { at: t + 0.065, gain: 0.048, dur: 0.36, send: 0.62, pan: -0.15 });
+        },
+        shopWelcome() {
+          const t = now();
+          const notes = [1046.5, 1318.5, 1567.98, 2093];
+          notes.forEach((f, idx) => {
+            playBell(f, {
+              at: t + idx * 0.075,
+              gain: idx === notes.length - 1 ? 0.08 : 0.056,
+              dur: 0.48 + idx * 0.06,
+              send: 0.68,
+              pan: -0.22 + idx * 0.14,
+            });
+          });
+        },
+        shopSlam() {
+          const t = now();
+          // 柜台重拍低频冲击 + 卷帘门拉下金属滑音
+          playToneContour(155, [[0, 1.15], [0.09, 0.42], [0.24, 0.28]], {
+            at: t,
+            gain: 0.145,
+            attack: 0.004,
+            send: 0.38,
+            wave: 'triangle',
+          });
+          playFilteredNoise({
+            at: t + 0.03,
+            filterType: 'bandpass',
+            freqStart: 2200,
+            freqEnd: 380,
+            q: 1.4,
+            gain: 0.125,
+            attack: 0.015,
+            dur: 0.36,
+            send: 0.45,
+            panStart: -0.35,
+            panEnd: 0.35,
+          });
+          playToneContour(340, [[0, 1.0], [0.16, 0.68]], {
+            at: t + 0.28,
+            gain: 0.068,
+            attack: 0.01,
+            send: 0.4,
+            wave: 'sawtooth',
+          });
+        },
+        shopReopen() {
+          const t = now();
+          // 卷帘门拉起 + 铜铃迎客 + 明亮和弦（赔礼复工专属新音效）
+          playFilteredNoise({
+            at: t,
+            filterType: 'bandpass',
+            freqStart: 420,
+            freqEnd: 2650,
+            q: 1.25,
+            gain: 0.09,
+            attack: 0.02,
+            dur: 0.32,
+            send: 0.5,
+            panStart: 0.3,
+            panEnd: -0.25,
+          });
+          const chord = [783.99, 987.77, 1174.66, 1567.98];
+          chord.forEach((f, idx) => {
+            playBell(f, {
+              at: t + 0.24 + idx * 0.07,
+              gain: idx === 3 ? 0.088 : 0.062,
+              dur: 0.56 + idx * 0.07,
+              send: 0.74,
+              pan: -0.24 + idx * 0.16,
+            });
+          });
+        },
+        alchemyForge(targetRarity = 'ultra') {
+          const t = now();
+          const isTop = targetRarity === 'live' || targetRarity === 'secret';
+          playFilteredNoise({
+            at: t,
+            filterType: 'bandpass',
+            freqStart: 620,
+            freqEnd: isTop ? 5800 : 4200,
+            q: 1.75,
+            gain: 0.075,
+            attack: 0.04,
+            dur: 0.34,
+            send: 0.72,
+            panStart: -0.32,
+            panEnd: 0.32,
+          });
+          const notes = isTop
+            ? [587.33, 880.0, 1174.66, 1760.0]
+            : [523.25, 659.25, 783.99, 1046.5];
+          notes.forEach((f, idx) => {
+            playBell(f, {
+              at: t + 0.06 + idx * 0.065,
+              gain: idx === 3 ? 0.095 : 0.068,
+              dur: 0.52 + idx * 0.08,
+              send: 0.85,
+              pan: -0.22 + idx * 0.15,
+            });
+          });
+        },
+        dismantleCrystal() {
+          const t = now();
+          playFilteredNoise({
+            at: t,
+            filterType: 'highpass',
+            freqStart: 2400,
+            freqEnd: 6400,
+            q: 1.4,
+            gain: 0.048,
+            attack: 0.01,
+            dur: 0.22,
+            send: 0.68,
+            panStart: -0.18,
+            panEnd: 0.18,
+          });
+          [1046.5, 1318.5, 1567.98].forEach((f, idx) => {
+            playBell(f, {
+              at: t + idx * 0.045,
+              gain: 0.056,
+              dur: 0.36,
+              send: 0.76,
+              pan: -0.14 + idx * 0.14,
+            });
+          });
+        },
+        gradeSssChime() {
+          const t = now();
+          [1174.66, 1479.98, 1760.0, 2349.32].forEach((f, idx) => {
+            playBell(f, {
+              at: t + idx * 0.05,
+              gain: idx === 3 ? 0.092 : 0.064,
+              dur: 0.62,
+              send: 0.9,
+              pan: -0.2 + idx * 0.13,
+            });
+          });
         },
       };
     } catch {

@@ -7,6 +7,7 @@
 
 import PocketBase from 'pocketbase';
 import {
+  createAdminFullUnlockProfile,
   isProfileEmpty,
   loadLocalProfile,
   mergeProfiles,
@@ -15,6 +16,35 @@ import {
 } from './profile.js';
 
 const PB_BASE_URL = (import.meta.env.VITE_POCKETBASE_URL || window.location.origin).replace(/\/$/, '');
+const LOCAL_ADMIN_SESSION_KEY = 'prism-admin-local-session';
+const ADMIN_TEST_ACCOUNT = {
+  username: 'admin',
+  password: '112233',
+  id: 'admin-tester',
+  displayName: 'admin',
+};
+
+function isAdminCredentials(rawAccount, password) {
+  return (
+    String(rawAccount || '').trim().toLowerCase() === ADMIN_TEST_ACCOUNT.username &&
+    String(password || '') === ADMIN_TEST_ACCOUNT.password
+  );
+}
+
+function readLocalAdminSession() {
+  try {
+    return localStorage.getItem(LOCAL_ADMIN_SESSION_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeLocalAdminSession(active) {
+  try {
+    if (active) localStorage.setItem(LOCAL_ADMIN_SESSION_KEY, '1');
+    else localStorage.removeItem(LOCAL_ADMIN_SESSION_KEY);
+  } catch {}
+}
 
 function utf8ToHex(str) {
   const bytes = new TextEncoder().encode(str);
@@ -60,23 +90,47 @@ export function createCloudSyncController({ onStateChange } = {}) {
   const pb = new PocketBase(PB_BASE_URL);
   pb.autoCancellation(false);
 
-  let status = pb.authStore.isValid ? 'syncing' : 'guest'; // 'guest' | 'synced' | 'syncing' | 'offline'
+  let localAdminActive = readLocalAdminSession();
+  let status = localAdminActive ? 'synced' : pb.authStore.isValid ? 'syncing' : 'guest'; // 'guest' | 'synced' | 'syncing' | 'offline'
   let profileRecordId = null;
   let pushTimer = null;
   let pendingProfile = null;
 
   function getUser() {
+    if (localAdminActive) {
+      return {
+        id: ADMIN_TEST_ACCOUNT.id,
+        displayName: ADMIN_TEST_ACCOUNT.displayName,
+        isAdmin: true,
+      };
+    }
     const rec = pb.authStore.record;
     if (!pb.authStore.isValid || !rec) return null;
+    const displayName = rec.name || (rec.email || '').split('@')[0] || '藏家';
     return {
       id: rec.id,
-      displayName: rec.name || (rec.email || '').split('@')[0] || '藏家',
+      displayName,
+      isAdmin: displayName.toLowerCase() === ADMIN_TEST_ACCOUNT.username,
     };
+  }
+
+  function isAdminAccount() {
+    return Boolean(getUser()?.isAdmin);
   }
 
   function setStatus(next) {
     status = next;
     onStateChange?.({ status, user: getUser() });
+  }
+
+  function ensureAdminLocalProfile() {
+    const existing = loadLocalProfile(ADMIN_TEST_ACCOUNT.id);
+    if (!existing?.unlocks?.shake || !existing?.packBoxUnlocked || isProfileEmpty(existing)) {
+      const preset = createAdminFullUnlockProfile();
+      saveLocalProfile(ADMIN_TEST_ACCOUNT.id, preset);
+      return preset;
+    }
+    return existing;
   }
 
   async function fetchOrCreateRemoteRecord(userId, displayName, initialProfile) {
@@ -107,6 +161,11 @@ export function createCloudSyncController({ onStateChange } = {}) {
   async function pushNow(profileToSave) {
     const user = getUser();
     if (!user) return false;
+    if (localAdminActive) {
+      saveLocalProfile(ADMIN_TEST_ACCOUNT.id, profileToSave);
+      setStatus('synced');
+      return true;
+    }
     clearTimeout(pushTimer);
     pushTimer = null;
     pendingProfile = null;
@@ -137,7 +196,7 @@ export function createCloudSyncController({ onStateChange } = {}) {
   function scheduleSave(profile, { immediate = false } = {}) {
     const user = getUser();
     saveLocalProfile(user?.id || null, profile);
-    if (!user) return;
+    if (!user || localAdminActive) return;
 
     pendingProfile = profile;
     clearTimeout(pushTimer);
@@ -151,8 +210,14 @@ export function createCloudSyncController({ onStateChange } = {}) {
     }
   }
 
-  /** 页面启动时：若本地存有登录 Token，自动刷新并拉取合并云端存档 */
+  /** 页面启动时：若本地存有登录 Token 或内置测试账号会话，自动恢复档案 */
   async function restoreSession() {
+    if (localAdminActive) {
+      const adminProf = ensureAdminLocalProfile();
+      setStatus('synced');
+      return { user: getUser(), profile: adminProf };
+    }
+
     const user = getUser();
     if (!user) {
       setStatus('guest');
@@ -169,7 +234,10 @@ export function createCloudSyncController({ onStateChange } = {}) {
         refreshedUser.displayName,
         localProf
       );
-      const merged = rec?.data ? mergeProfiles(localProf, rec.data) : localProf;
+      let merged = rec?.data ? mergeProfiles(localProf, rec.data) : localProf;
+      if (refreshedUser.isAdmin && isProfileEmpty(merged)) {
+        merged = createAdminFullUnlockProfile();
+      }
       saveLocalProfile(refreshedUser.id, merged);
       await pb.collection('profiles').update(
         rec.id,
@@ -199,8 +267,13 @@ export function createCloudSyncController({ onStateChange } = {}) {
     if (!password || password.length < 6) {
       throw new Error('密码长度至少需要 6 位');
     }
+    if (display.toLowerCase() === ADMIN_TEST_ACCOUNT.username) {
+      throw new Error('admin 为内置测试账号，请直接使用密码登录');
+    }
 
     try {
+      localAdminActive = false;
+      writeLocalAdminSession(false);
       await pb.collection('users').create(
         {
           email,
@@ -232,14 +305,48 @@ export function createCloudSyncController({ onStateChange } = {}) {
     }
   }
 
-  /** 登录已有账号（多设备拉取云端存档，若云端为空则合并当前游客进度） */
+  /** 登录已有账号（支持内置默认全解锁测试账号 admin / 112233，在纯静态预览或 PocketBase 后端均可直接登录） */
   async function login(rawAccount, password, currentGuestProfile) {
     const { display, email } = normalizeAccountIdentity(rawAccount);
     if (!display || !password) {
       throw new Error('请输入账号名和密码');
     }
 
+    if (isAdminCredentials(display, password)) {
+      // 优先尝试连接 PocketBase 中的预置 admin 账号；若为纯静态云端预览环境则无感切换为内置全解锁测试账号
+      try {
+        await pb.collection('users').authWithPassword(email, password, { requestKey: null });
+        localAdminActive = false;
+        writeLocalAdminSession(false);
+        const user = getUser();
+        const localAccountProf = loadLocalProfile(user.id);
+        const rec = await fetchOrCreateRemoteRecord(user.id, user.displayName, createAdminFullUnlockProfile());
+        let merged = rec?.data ? mergeProfiles(localAccountProf, rec.data) : createAdminFullUnlockProfile();
+        if (!merged.unlocks?.shake || !merged.packBoxUnlocked) {
+          merged = mergeProfiles(createAdminFullUnlockProfile(), merged);
+        }
+        saveLocalProfile(user.id, merged);
+        await pb.collection('profiles').update(
+          rec.id,
+          { user: user.id, nickname: user.displayName, data: merged },
+          { requestKey: null }
+        );
+        setStatus('synced');
+        return { user, profile: merged };
+      } catch {
+        pb.authStore.clear();
+        profileRecordId = null;
+        localAdminActive = true;
+        writeLocalAdminSession(true);
+        const adminProf = ensureAdminLocalProfile();
+        setStatus('synced');
+        return { user: getUser(), profile: adminProf };
+      }
+    }
+
     try {
+      localAdminActive = false;
+      writeLocalAdminSession(false);
       await pb.collection('users').authWithPassword(email, password, { requestKey: null });
       const user = getUser();
       const localAccountProf = loadLocalProfile(user.id);
@@ -265,26 +372,87 @@ export function createCloudSyncController({ onStateChange } = {}) {
   }
 
   async function logout() {
-    if (pendingProfile) {
+    if (pendingProfile && !localAdminActive) {
       await pushNow(pendingProfile).catch(() => {});
     }
     clearTimeout(pushTimer);
     pushTimer = null;
     pendingProfile = null;
     profileRecordId = null;
+    localAdminActive = false;
+    writeLocalAdminSession(false);
     pb.authStore.clear();
     setStatus('guest');
     return { user: null, profile: loadLocalProfile(null) };
   }
 
+  /**
+   * 极轻量化数据库好运口令发布（每用户每周最多 1 条 ~180B 索引记录，零明文暴露好友八卦上下文）
+   * 若后端离线或纯静态预览环境，静默返回 null，由上层无缝回退至密文短口令
+   */
+  async function publishLuckyShare(record) {
+    if (!record?.shortKey || localAdminActive || !pb.authStore.isValid) return null;
+    try {
+      const created = await pb.collection('lucky_shares').create(
+        {
+          short_key: record.shortKey,
+          token_id: record.tokenId,
+          sender_user: pb.authStore.record?.id || '',
+          sender_name: record.senderName || '神秘藏家',
+          buff: record.buff || 'luck',
+          amount: Math.max(1, Number(record.amount) || 1),
+          source: record.source || '今日开运祝福',
+          note: record.note || '',
+          friend_card: record.friendCard || '',
+          luck_mood: record.luckMood || 'steady',
+          week: record.week || '',
+          date: record.date || '',
+        },
+        { requestKey: null }
+      );
+      return created;
+    } catch {
+      return null;
+    }
+  }
+
+  /** 按唯一索引 short_key 单次精确查询数据库中的好运分享与好友近期抽卡八卦（O(1) 索引查询，无全表扫描） */
+  async function lookupLuckyShare(shortKey) {
+    const cleanKey = String(shortKey || '').trim().toUpperCase();
+    if (!cleanKey || cleanKey.length < 8) return null;
+    try {
+      const rec = await pb.collection('lucky_shares').getFirstListItem(
+        pb.filter('short_key = {:k}', { k: cleanKey }),
+        { requestKey: null }
+      );
+      if (!rec) return null;
+      return {
+        tokenId: rec.token_id || rec.id,
+        buff: rec.buff || 'luck',
+        amount: Math.max(1, Math.min(3, Number(rec.amount) || 1)),
+        source: rec.source || '好友好运祝福',
+        senderName: rec.sender_name || '神秘藏家',
+        note: rec.note || '',
+        friendCard: rec.friend_card || '',
+        luckMood: rec.luck_mood || 'steady',
+        week: rec.week || '',
+        date: rec.date || '',
+        createdAt: Date.parse(rec.created) || Date.now(),
+        fromDatabase: true,
+      };
+    } catch {
+      return null;
+    }
+  }
+
   // 页面切后台或关闭前尽力把未上传的防抖存档立刻同步上云
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && pendingProfile) {
+    if (document.hidden && pendingProfile && !localAdminActive) {
       pushNow(pendingProfile);
     }
   });
   window.addEventListener('online', () => {
-    if (getUser() && pendingProfile) {
+    if (getUser() && pendingProfile && !localAdminActive) {
       pushNow(pendingProfile);
     }
   });
@@ -294,11 +462,14 @@ export function createCloudSyncController({ onStateChange } = {}) {
       return status;
     },
     getUser,
+    isAdminAccount,
     restoreSession,
     register,
     login,
     logout,
     scheduleSave,
     pushNow,
+    publishLuckyShare,
+    lookupLuckyShare,
   };
 }

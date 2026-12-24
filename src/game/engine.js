@@ -18,7 +18,22 @@ import {
 } from '../config/game-config.js';
 import { selectFortuneForPackRoll } from '../config/fortunes.js';
 import { getAllPacks, getPackById } from '../packs-registry.js';
-import { pickOne } from '../physics.js';
+import { clamp, pickOne } from '../physics.js';
+import {
+  computeCopyDismantleDust,
+  computeTotalCollectionRarityScore,
+  createCardCopy,
+  evaluateCardAppraisal,
+  foilCodeToVariant,
+  foilVariantToCode,
+  getBestCopyForRecord,
+  getNextRarityKey,
+  MAX_COPIES_PER_CARD,
+  normalizeCardCopy,
+  pickUpgradedCenteringSeed,
+  shouldAutoLockCopy,
+  sortCopiesByRarityScore,
+} from './card-grading.js';
 import { currentLocalHour, daysBetween, detectFestivalToday, todayKey, weekKey } from './date-utils.js';
 import { getPackState } from './profile.js';
 import { getPackTopRarity } from '../gacha.js';
@@ -88,26 +103,39 @@ function applyReward(profile, reward) {
     profile.buffs[buffKey] = (profile.buffs[buffKey] || 0) + (reward.amount || 1);
     recordDailyBuffObtained(profile, buffKey, reward.amount || 1, reward.source || '奖励获得');
   }
+  if (reward.unlock) {
+    if (!profile.unlocks || typeof profile.unlocks !== 'object') {
+      profile.unlocks = { shake: false, shakeParticles: false, guidedFeatures: [] };
+    }
+    profile.unlocks[reward.unlock] = true;
+  }
 }
 
 export function formatRewardText(reward) {
   if (!reward) return '';
-  if (reward.tickets) return `补充包 +${reward.tickets}`;
-  if (reward.type === 'ticket') return `补充包 +${reward.amount}`;
-  if (reward.stardust) return `星尘 +${reward.stardust}`;
-  if (reward.type === 'stardust') return `星尘 +${reward.amount}`;
+  const parts = [];
+  if (reward.tickets) parts.push(`补充包 +${reward.tickets}`);
+  else if (reward.type === 'ticket') parts.push(`补充包 +${reward.amount}`);
+  if (reward.stardust) parts.push(`星尘 +${reward.stardust}`);
+  else if (reward.type === 'stardust') parts.push(`星尘 +${reward.amount}`);
   const bKey = reward.buff;
   if (bKey && BUFF_META[bKey]) {
-    return `${BUFF_META[bKey].name} ×${reward.amount || 1}`;
+    parts.push(`${BUFF_META[bKey].name} ×${reward.amount || 1}`);
   }
-  return '';
+  if (reward.unlock === 'shakeParticles') {
+    parts.push('解锁【摇包粒子光效】');
+  }
+  return parts.join(' · ');
 }
 
-/** 刷新派生统计项（集齐套数、跨系列探索数、总收录独特卡数、本命绑定状态） */
+/** 刷新派生统计项（集齐套数、跨系列探索数、总收录独特卡数、本命绑定状态、SSS/遗物靓号计数） */
 export function refreshDerivedStats(profile) {
   let completed = 0;
   let explored = 0;
   let totalUnique = 0;
+  let sssCount = 0;
+  let relicOrLuckyCount = 0;
+
   for (const pack of getAllPacks()) {
     const st = profile.packs[pack.id];
     if (!st) continue;
@@ -117,30 +145,45 @@ export function refreshDerivedStats(profile) {
     if (pack.cards.length > 0 && pack.cards.every((c) => ownedIds.includes(c.id))) {
       completed += 1;
     }
+    for (const def of pack.cards) {
+      const rec = st.owned[def.id];
+      if (!rec?.copies) continue;
+      for (const cp of rec.copies) {
+        const app = evaluateCardAppraisal(def, cp);
+        if (app.conditionGrade === 'SSS') sssCount += 1;
+        if (app.isRelic || app.isLuckyWear) relicOrLuckyCount += 1;
+      }
+    }
   }
   profile.stats.completedSets = Math.max(profile.stats.completedSets || 0, completed);
   profile.stats.packsExplored = Math.max(profile.stats.packsExplored || 0, explored);
   profile.stats.totalUniqueCards = Math.max(profile.stats.totalUniqueCards || 0, totalUnique);
+  profile.stats.sssCards = Math.max(profile.stats.sssCards || 0, sssCount);
+  profile.stats.relicOrLuckyCards = Math.max(profile.stats.relicOrLuckyCards || 0, relicOrLuckyCount);
   profile.stats.hasFavorite = Math.max(
     profile.stats.hasFavorite || 0,
     profile.favoriteCard ? 1 : 0
   );
 }
 
-/** 检测新解锁成就并自动发放奖励（未解锁前在 UI 完全隐藏，达成即惊喜弹出） */
+/** 检测新解锁成就（仅标记解锁，不再自动发放奖励，需在「成就」页手动领取） */
 export function evaluateAchievements(profile) {
   refreshDerivedStats(profile);
+  if (!profile.achievements || typeof profile.achievements !== 'object') {
+    profile.achievements = {};
+  }
+  if (!profile.claimedAchievements || typeof profile.claimedAchievements !== 'object') {
+    profile.claimedAchievements = {};
+  }
   const newlyUnlocked = [];
   const now = Date.now();
 
   for (const ach of ACHIEVEMENTS) {
+    if (ach.featureFlag && !GAME_CONFIG.features?.[ach.featureFlag]) continue;
     if (profile.achievements[ach.id]) continue;
     const curVal = Number(profile.stats[ach.stat]) || 0;
     if (curVal >= ach.goal) {
       profile.achievements[ach.id] = now;
-      if (ach.reward) {
-        applyReward(profile, ach.reward, { allowExceedCap: true });
-      }
       newlyUnlocked.push(ach);
     }
   }
@@ -148,6 +191,74 @@ export function evaluateAchievements(profile) {
     profile.updatedAt = now;
   }
   return newlyUnlocked;
+}
+
+/** 查询当前已解锁但尚未手动领取奖励的成就列表 */
+export function getUnclaimedAchievements(profile) {
+  if (!profile?.achievements) return [];
+  const claimed = profile.claimedAchievements || {};
+  return ACHIEVEMENTS.filter(
+    (ach) =>
+      !(ach.featureFlag && !GAME_CONFIG.features?.[ach.featureFlag]) &&
+      Boolean(profile.achievements[ach.id]) &&
+      !claimed[ach.id]
+  );
+}
+
+/** 手动领取单个已解锁成就的奖励 */
+export function claimAchievementReward(profile, achId) {
+  if (!profile || !achId) return { ok: false, reason: 'invalid' };
+  const ach = ACHIEVEMENTS.find((a) => a.id === achId);
+  if (!ach) return { ok: false, reason: 'not_found' };
+  if (!profile.achievements?.[achId]) return { ok: false, reason: 'locked' };
+  if (!profile.claimedAchievements || typeof profile.claimedAchievements !== 'object') {
+    profile.claimedAchievements = {};
+  }
+  if (profile.claimedAchievements[achId]) return { ok: false, reason: 'already_claimed' };
+
+  const hadParticlesBefore = Boolean(profile.unlocks?.shakeParticles);
+  const now = Date.now();
+  profile.claimedAchievements[achId] = now;
+  if (ach.reward) {
+    applyReward(profile, { ...ach.reward, source: `成就奖励 · ${ach.title}` });
+  }
+  profile.updatedAt = now;
+  // 领取成就奖励（例如星尘或道具）可能顺带达成新的成就，顺便检测
+  const newlyUnlocked = evaluateAchievements(profile);
+  const newlyUnlockedParticles = !hadParticlesBefore && Boolean(profile.unlocks?.shakeParticles);
+  return {
+    ok: true,
+    ach,
+    rewardText: formatRewardText(ach.reward),
+    newlyUnlocked,
+    newlyUnlockedParticles,
+  };
+}
+
+/** 一键领取所有已解锁待领取的成就奖励 */
+export function claimAllAchievementRewards(profile) {
+  const pending = getUnclaimedAchievements(profile);
+  if (!pending.length) {
+    return { ok: false, count: 0, claimed: [], newlyUnlocked: [], newlyUnlockedParticles: false };
+  }
+  const claimed = [];
+  const newlyUnlockedAll = [];
+  let newlyUnlockedParticles = false;
+  for (const ach of pending) {
+    const res = claimAchievementReward(profile, ach.id);
+    if (res.ok) {
+      claimed.push(ach);
+      if (res.newlyUnlocked?.length) newlyUnlockedAll.push(...res.newlyUnlocked);
+      if (res.newlyUnlockedParticles) newlyUnlockedParticles = true;
+    }
+  }
+  return {
+    ok: claimed.length > 0,
+    count: claimed.length,
+    claimed,
+    newlyUnlocked: newlyUnlockedAll,
+    newlyUnlockedParticles,
+  };
 }
 
 /** 记录交互/奇遇行为计数并检测是否触发隐藏成就 */
@@ -158,11 +269,12 @@ export function recordActivityStat(profile, statKey, delta = 1) {
   return evaluateAchievements(profile);
 }
 
-/** 计算当前藏家积分与 5 阶头衔晋升进度 */
+/** 计算当前藏家积分、5 阶头衔晋升进度与「全馆总珍稀评分」 */
 export function getCollectorRankInfo(profile) {
+  const allPacks = getAllPacks();
   let totalUniqueCards = 0;
   let totalLiveCards = 0;
-  for (const pack of getAllPacks()) {
+  for (const pack of allPacks) {
     const st = profile.packs[pack.id];
     if (!st) continue;
     for (const card of pack.cards) {
@@ -172,8 +284,12 @@ export function getCollectorRankInfo(profile) {
       }
     }
   }
-  const achCount = Object.keys(profile.achievements || {}).length;
-  const score = totalUniqueCards * 2 + achCount * 4 + totalLiveCards * 4;
+  const gradingOn = Boolean(GAME_CONFIG.features?.gradingAndAlchemy);
+  const achCount = ACHIEVEMENTS.filter(
+    (ach) => !(ach.featureFlag && !GAME_CONFIG.features?.[ach.featureFlag]) && Boolean(profile.achievements?.[ach.id])
+  ).length;
+  const colStats = computeTotalCollectionRarityScore(profile, allPacks);
+  const score = totalUniqueCards * 2 + achCount * 4 + totalLiveCards * 4 + (gradingOn ? colStats.sssCount * 3 : 0);
 
   let current = COLLECTOR_RANKS[0];
   let next = null;
@@ -197,6 +313,10 @@ export function getCollectorRankInfo(profile) {
     progressPct,
     totalUniqueCards,
     achCount,
+    totalRarityScore: colStats.totalScore,
+    sssCount: colStats.sssCount,
+    mythicCount: colStats.mythicCount,
+    spareCopies: colStats.spareCopies,
   };
 }
 
@@ -237,6 +357,7 @@ export function settleDailyAndNfc(profile, { isNfc = false } = {}) {
     welcomeAdded: 0,
     dailyAdded: 0,
     cappedAtMax: false,
+    missedDays: 0,
     nfcReward: null,
     nfcAlreadyClaimedToday: false,
     shouldOpenGiftLetter: false,
@@ -254,7 +375,9 @@ export function settleDailyAndNfc(profile, { isNfc = false } = {}) {
   }
 
   if (profile.daily.lastLoginDate !== today) {
-    const gap = daysBetween(profile.daily.lastLoginDate, today);
+    const prevLoginDate = profile.daily.lastLoginDate;
+    const gap = daysBetween(prevLoginDate, today);
+    events.missedDays = prevLoginDate ? Math.max(0, gap - 1) : 0;
     profile.daily.loginStreak = gap === 1 ? (profile.daily.loginStreak || 0) + 1 : 1;
     profile.daily.lastLoginDate = today;
     profile.stats.loginDays = (profile.stats.loginDays || 0) + 1;
@@ -337,7 +460,9 @@ export function createPrePullSnapshot(
     dailyJson: JSON.stringify(profile.daily || {}),
     fortuneHistoryJson: JSON.stringify(profile.fortuneHistory || []),
     festivalKeysJson: JSON.stringify(profile.festivalKeys || []),
+    consumedCopyIdsJson: JSON.stringify(profile.consumedCopyIds || []),
     achievementsJson: JSON.stringify(profile.achievements || {}),
+    claimedAchievementsJson: JSON.stringify(profile.claimedAchievements || {}),
   };
 }
 
@@ -364,7 +489,9 @@ export function consumeRegretAndRollback(profile, snapshot) {
   profile.daily = JSON.parse(snapshot.dailyJson || '{}');
   profile.fortuneHistory = JSON.parse(snapshot.fortuneHistoryJson || '[]');
   profile.festivalKeys = JSON.parse(snapshot.festivalKeysJson || '[]');
+  profile.consumedCopyIds = JSON.parse(snapshot.consumedCopyIdsJson || '[]');
   profile.achievements = JSON.parse(snapshot.achievementsJson || '{}');
+  profile.claimedAchievements = JSON.parse(snapshot.claimedAchievementsJson || '{}');
 
   profile.stats.regretUsed = (profile.stats.regretUsed || 0) + 1;
   profile.updatedAt = Date.now();
@@ -508,6 +635,16 @@ export function isPackBoxUnlocked(profile) {
   return Boolean(profile?.packBoxUnlocked) || (Number(profile?.stats?.loginDays) || 0) >= reqDays;
 }
 
+/** 摇包听声验包 & 听声鉴卡入口：需在老板提示后解锁（首次仅解锁声效，不含粒子提示） */
+export function isShakeUnlocked(profile) {
+  return Boolean(profile?.unlocks?.shake);
+}
+
+/** 摇包粒子光效提示：作为成就奖励解锁 */
+export function isShakeParticlesUnlocked(profile) {
+  return Boolean(profile?.unlocks?.shakeParticles);
+}
+
 /** 获取指定 IP 卡包盒当前可选卡包槽位数（各 IP 独立，初始 2，上限 5） */
 export function getIpBoxSlots(profile, ipId) {
   const initSlots = GAME_CONFIG.packBox?.initialSlots ?? 2;
@@ -540,16 +677,114 @@ export function expandIpPackBox(profile, ipId) {
   return { ok: true, ipId, slots: curSlots + 1, maxSlots, unlockedAchievements };
 }
 
-/** 翻开单张卡：新卡点亮图鉴 / 心愿达成结算 / 重复卡自动凝结星尘 */
-export function unlockCardInProfile(profile, packId, def, foilVariant) {
+function recordConsumedCopyIds(profile, ids) {
+  if (!Array.isArray(ids) || !ids.length) return;
+  const clean = ids.filter((x) => typeof x === 'string' && x.length > 0);
+  if (!clean.length) return;
+  profile.consumedCopyIds = [...new Set([...clean, ...(profile.consumedCopyIds || [])])].slice(
+    0,
+    160
+  );
+}
+
+/**
+ * 翻开或合成获得单张实体卡：
+ * - 新卡点亮图鉴 / 心愿达成结算 / 存入独立磨损度百分比与异画副本（上限 8 张）
+ * - 若该卡已存满 8 张实体副本，新卡将与最末位未锁定副本比对珍稀分，择优保留并将溢出垫底卡自动提炼为星尘
+ */
+export function unlockCardInProfile(
+  profile,
+  packId,
+  def,
+  foilVariant = null,
+  { copy = null } = {}
+) {
   const state = getPackState(profile, packId);
   const prev = state.owned[def.id];
   const isNew = !prev;
-  const entry = prev || { count: 0, foils: [] };
-  entry.count += 1;
-  if (foilVariant && !entry.foils.includes(foilVariant.label)) {
-    entry.foils.push(foilVariant.label);
+  const prevBest = prev ? getBestCopyForRecord(def, prev) : null;
+  const prevBestScore = prevBest ? evaluateCardAppraisal(def, prevBest).rarityScore : 0;
+
+  const resolvedFoilCode =
+    copy && typeof copy === 'object' && copy.f !== undefined
+      ? clamp(Math.round(Number(copy.f) || 0), 0, 2)
+      : foilVariantToCode(foilVariant);
+  const resolvedVariant = foilVariant || foilCodeToVariant(resolvedFoilCode);
+
+  const incomingCopy = copy
+    ? normalizeCardCopy({ ...copy, f: resolvedFoilCode })
+    : createCardCopy({ foilCode: resolvedFoilCode });
+  if (shouldAutoLockCopy(incomingCopy)) {
+    incomingCopy.l = 1;
   }
+
+  const entry = prev || { count: 0, foils: [], copies: [] };
+  if (!Array.isArray(entry.copies)) entry.copies = [];
+  if (!Array.isArray(entry.foils)) entry.foils = [];
+  entry.count = (Number(entry.count) || 0) + 1;
+  if (resolvedVariant && !entry.foils.includes(resolvedVariant.label)) {
+    entry.foils.push(resolvedVariant.label);
+  }
+
+  const maxCap = GAME_CONFIG.alchemy?.maxCopiesPerCard || MAX_COPIES_PER_CARD;
+  const gradingOn = Boolean(GAME_CONFIG.features?.gradingAndAlchemy);
+  const incomingApp = evaluateCardAppraisal(def, incomingCopy);
+  let stardustGain = 0;
+  let autoOverflowDismantled = false;
+
+  if (!gradingOn) {
+    // 评分/分解合成隐藏模式：保留单卡记录以兼容数据结构，重复卡自动即时转化为经典星尘
+    if (entry.copies.length === 0) {
+      entry.copies = [incomingCopy];
+    }
+    if (!isNew) {
+      const baseYield = GAME_CONFIG.stardust?.duplicateYield?.[def.rarity] || 2;
+      const foilMult = resolvedFoilCode > 0 ? GAME_CONFIG.stardust?.foilBonusMultiplier || 1.5 : 1;
+      stardustGain = Math.max(1, Math.round(baseYield * foilMult));
+      profile.stardust = (profile.stardust || 0) + stardustGain;
+      profile.stats.stardustEarned = (profile.stats.stardustEarned || 0) + stardustGain;
+    }
+  } else if (entry.copies.length < maxCap) {
+    entry.copies = sortCopiesByRarityScore(def, [...entry.copies, incomingCopy]);
+  } else {
+    const sorted = sortCopiesByRarityScore(def, entry.copies);
+    // 从末尾寻找珍稀分最低且未锁定的旧副本
+    let replaceIdx = -1;
+    for (let i = sorted.length - 1; i >= 0; i--) {
+      if (!sorted[i].l) {
+        replaceIdx = i;
+        break;
+      }
+    }
+    if (replaceIdx >= 0) {
+      const worstUnlocked = sorted[replaceIdx];
+      const worstApp = evaluateCardAppraisal(def, worstUnlocked);
+      if (incomingApp.rarityScore > worstApp.rarityScore) {
+        stardustGain = worstApp.dismantleDust;
+        recordConsumedCopyIds(profile, [worstUnlocked.i]);
+        sorted.splice(replaceIdx, 1, incomingCopy);
+        entry.copies = sortCopiesByRarityScore(def, sorted);
+        autoOverflowDismantled = true;
+      } else {
+        stardustGain = incomingApp.dismantleDust;
+        recordConsumedCopyIds(profile, [incomingCopy.i]);
+        entry.copies = sorted;
+        autoOverflowDismantled = true;
+      }
+    } else {
+      // 8 张全被手动上锁保护：新溢出卡直接提炼为星尘
+      stardustGain = incomingApp.dismantleDust;
+      recordConsumedCopyIds(profile, [incomingCopy.i]);
+      entry.copies = sorted;
+      autoOverflowDismantled = true;
+    }
+
+    if (stardustGain > 0) {
+      profile.stardust = (profile.stardust || 0) + stardustGain;
+      profile.stats.stardustEarned = (profile.stats.stardustEarned || 0) + stardustGain;
+    }
+  }
+
   state.owned[def.id] = entry;
   profile.stats.cardsFlipped = (profile.stats.cardsFlipped || 0) + 1;
 
@@ -561,20 +796,22 @@ export function unlockCardInProfile(profile, packId, def, foilVariant) {
     profile.stats.wishesFulfilled = (profile.stats.wishesFulfilled || 0) + 1;
   }
 
-  // 重复卡自动凝结为璀璨星尘
-  let stardustGain = 0;
-  if (!isNew) {
-    const baseDust = GAME_CONFIG.stardust.duplicateYield[def.rarity] || 2;
-    stardustGain = foilVariant
-      ? Math.round(baseDust * GAME_CONFIG.stardust.foilBonusMultiplier)
-      : baseDust;
-    profile.stardust = (profile.stardust || 0) + stardustGain;
-    profile.stats.stardustEarned = (profile.stats.stardustEarned || 0) + stardustGain;
-  }
+  const nextBest = getBestCopyForRecord(def, entry);
+  const nextBestScore = nextBest ? evaluateCardAppraisal(def, nextBest).rarityScore : incomingApp.rarityScore;
+  const collectionScoreGain = Math.max(0, nextBestScore - prevBestScore);
 
   profile.updatedAt = Date.now();
   const unlockedAchievements = evaluateAchievements(profile);
-  return { isNew, stardustGain, wishFulfilled, unlockedAchievements };
+  return {
+    isNew,
+    copy: incomingCopy,
+    appraisal: incomingApp,
+    collectionScoreGain,
+    autoOverflowDismantled,
+    stardustGain,
+    wishFulfilled,
+    unlockedAchievements,
+  };
 }
 
 /** 典藏册：设置或取消当前卡包的心愿定轨卡 */
@@ -590,7 +827,7 @@ export function toggleWishCard(profile, packId, cardId) {
   return { activeWishId: cardId };
 }
 
-/** 3D 赏卡展台：设置或取消本命守护卡 */
+/** 3D 赏卡展台：设置或取消本命守护卡（设为本命时自动为当前主卡加上收藏锁） */
 export function toggleFavoriteCard(profile, packId, cardId) {
   const cur = profile.favoriteCard;
   if (cur && cur.packId === packId && cur.cardId === cardId) {
@@ -599,6 +836,12 @@ export function toggleFavoriteCard(profile, packId, cardId) {
     return { isFavorite: false, unlockedAchievements: [] };
   }
   profile.favoriteCard = { packId, cardId };
+  const st = getPackState(profile, packId);
+  const rec = st.owned?.[cardId];
+  const pack = getPackById(packId);
+  const def = pack?.cards?.find((c) => c.id === cardId);
+  const best = getBestCopyForRecord(def || 'common', rec);
+  if (best) best.l = 1;
   profile.stats.hasFavorite = 1;
   profile.updatedAt = Date.now();
   const unlockedAchievements = evaluateAchievements(profile);
@@ -620,8 +863,8 @@ export function exchangeStardustItem(profile, shopItemId) {
   return { ok: true, item, unlockedAchievements };
 }
 
-/** 3D 赏卡展台：消耗星尘为已拥有卡牌永久点亮指定异画闪膜工艺 */
-export function sublimateCardFoil(profile, packId, cardId, variantKey) {
+/** 3D 赏卡展台：消耗星尘为已拥有卡牌永久点亮指定异画闪膜工艺（同步升级当前展示主卡副本闪膜） */
+export function sublimateCardFoil(profile, packId, cardId, variantKey, copyId = null) {
   const variant = FOIL_VARIANTS.find((v) => v.key === variantKey);
   if (!variant) return { ok: false, reason: '请选择逆闪或棱镜工艺' };
 
@@ -640,6 +883,16 @@ export function sublimateCardFoil(profile, packId, cardId, variantKey) {
   profile.stardust -= cost;
   if (!rec.foils) rec.foils = [];
   rec.foils.push(variant.label);
+  const pack = getPackById(packId);
+  const def = pack?.cards?.find((c) => c.id === cardId);
+  if (Array.isArray(rec.copies) && rec.copies.length > 0) {
+    const target =
+      (copyId && rec.copies.find((c) => c.i === copyId)) || getBestCopyForRecord(def || 'common', rec);
+    if (target && (target.f || 0) < variant.code) {
+      target.f = variant.code;
+    }
+    rec.copies = sortCopiesByRarityScore(def || 'common', rec.copies);
+  }
   profile.stats.foilUpgrades = (profile.stats.foilUpgrades || 0) + 1;
   profile.updatedAt = Date.now();
   const unlockedAchievements = evaluateAchievements(profile);
@@ -666,8 +919,15 @@ export function redeemSelectorForCard(profile, packId, cardId) {
 
   profile.buffs.selector -= 1;
   profile.stats.selectorUsed = (profile.stats.selectorUsed || 0) + 1;
-  const { unlockedAchievements, wishFulfilled } = unlockCardInProfile(profile, pack.id, def, null);
-  return { ok: true, def, wishFulfilled, unlockedAchievements };
+  const unlockRes = unlockCardInProfile(profile, pack.id, def, null);
+  return {
+    ok: true,
+    def,
+    copy: unlockRes.copy,
+    appraisal: unlockRes.appraisal,
+    wishFulfilled: unlockRes.wishFulfilled,
+    unlockedAchievements: unlockRes.unlockedAchievements,
+  };
 }
 
 /** 记录今日获得的 Buff（供每周一次的「分享今日好运 Buff」功能使用） */
@@ -727,7 +987,11 @@ export function divineHiddenAchievementClue(profile) {
   const revealedSet = new Set(profile.revealedHints);
 
   const candidates = ACHIEVEMENTS.filter(
-    (ach) => !ach.visible && !profile.achievements[ach.id] && !revealedSet.has(ach.id)
+    (ach) =>
+      !(ach.featureFlag && !GAME_CONFIG.features?.[ach.featureFlag]) &&
+      !ach.visible &&
+      !profile.achievements[ach.id] &&
+      !revealedSet.has(ach.id)
   );
   if (!candidates.length) {
     return { ok: false, reason: 'no_more_clues', message: '所有未解锁隐藏成就的线索都已占卜完毕！' };
@@ -774,3 +1038,539 @@ export function divineHiddenAchievementClue(profile) {
     unlockedAchievements,
   };
 }
+
+/* ============================================================================
+ * 卡片副本管理 · 星尘分解提炼 · 三位一体炼金合成（5合1升阶 / 2合1精修 / 缺卡锻造）
+ * ============================================================================ */
+
+/** 切换指定实体卡牌副本的收藏保护锁（🔒） */
+export function toggleCardCopyLock(profile, packId, cardId, copyId) {
+  const st = getPackState(profile, packId);
+  const rec = st.owned?.[cardId];
+  if (!rec || !Array.isArray(rec.copies)) {
+    return { ok: false, reason: '尚未拥有该卡牌副本' };
+  }
+  const target = rec.copies.find((c) => c.i === copyId);
+  if (!target) return { ok: false, reason: '未找到指定卡牌副本' };
+
+  if (target.l) {
+    delete target.l;
+  } else {
+    target.l = 1;
+  }
+  profile.updatedAt = Date.now();
+  return { ok: true, locked: Boolean(target.l), copy: target };
+}
+
+/** 将指定副本设为图鉴与 3D 赏卡展台的展示主卡 */
+export function setPrimaryCardCopy(profile, packId, cardId, copyId) {
+  const st = getPackState(profile, packId);
+  const rec = st.owned?.[cardId];
+  if (!rec || !Array.isArray(rec.copies)) {
+    return { ok: false, reason: '尚未拥有该卡牌' };
+  }
+  const target = rec.copies.find((c) => c.i === copyId);
+  if (!target) return { ok: false, reason: '未找到该卡牌副本' };
+  rec.primaryId = target.i;
+  profile.updatedAt = Date.now();
+  return { ok: true, primaryId: target.i, copy: target };
+}
+
+/** 分解单张多余卡牌副本为璀璨星尘（受孤本保护与收藏锁保护） */
+export function dismantleSingleCopy(profile, packId, cardId, copyId) {
+  const pack = getPackById(packId);
+  const def = pack?.cards?.find((c) => c.id === cardId);
+  if (!def) return { ok: false, reason: '未找到该卡牌定义' };
+  const st = getPackState(profile, pack.id);
+  const rec = st.owned?.[cardId];
+  if (!rec || !Array.isArray(rec.copies) || rec.copies.length <= 1) {
+    return { ok: false, reason: '孤本保护中：每张已点亮图鉴卡至少需保留 1 张副本' };
+  }
+  const idx = rec.copies.findIndex((c) => c.i === copyId);
+  if (idx < 0) return { ok: false, reason: '未找到要分解的副本' };
+  const target = rec.copies[idx];
+  if (target.l) {
+    return { ok: false, reason: '该副本已加锁保护，请先解锁后再分解' };
+  }
+
+  const dust = computeCopyDismantleDust(def, target);
+  rec.copies.splice(idx, 1);
+  rec.copies = sortCopiesByRarityScore(def, rec.copies);
+  if (rec.primaryId === copyId) {
+    delete rec.primaryId;
+  }
+  recordConsumedCopyIds(profile, [copyId]);
+
+  profile.stardust = (profile.stardust || 0) + dust;
+  profile.stats.stardustEarned = (profile.stats.stardustEarned || 0) + dust;
+  profile.stats.cardsDismantled = (profile.stats.cardsDismantled || 0) + 1;
+  profile.updatedAt = Date.now();
+  const unlockedAchievements = evaluateAchievements(profile);
+
+  return {
+    ok: true,
+    def,
+    dismantledCount: 1,
+    stardustGain: dust,
+    remainingCopies: rec.copies.length,
+    unlockedAchievements,
+  };
+}
+
+/**
+ * 扫描全馆可安全一键分解的冗余重复副本候选集
+ * - 永远保留每张卡最高珍稀分主卡（或玩家钦定的展示主卡）+ 所有上锁副本
+ * - 默认可选保留磨损 < 5.00%（keepLowWearBelowBps = 500）的低磨升阶好胚与带异画副本
+ */
+export function getSmartDismantleCandidates(
+  profile,
+  { keepLowWearBelowBps = 500, keepFoils = true, maxRarityRank = 6 } = {}
+) {
+  const items = [];
+  let totalDust = 0;
+
+  for (const pack of getAllPacks()) {
+    const st = profile?.packs?.[pack.id];
+    if (!st?.owned) continue;
+    for (const def of pack.cards) {
+      const rank = RARITY_META[def.rarity]?.rank || 1;
+      if (rank > maxRarityRank) continue;
+      const rec = st.owned[def.id];
+      if (!rec || !Array.isArray(rec.copies) || rec.copies.length <= 1) continue;
+
+      const sorted = sortCopiesByRarityScore(def, rec.copies);
+      const protectedPrimary = getBestCopyForRecord(def, rec) || sorted[0];
+
+      for (const cp of sorted) {
+        if (cp.i === protectedPrimary?.i) continue;
+        if (cp.l) continue;
+        if (keepLowWearBelowBps > 0 && cp.w <= keepLowWearBelowBps) continue;
+        if (keepFoils && (cp.f || 0) > 0) continue;
+        const app = evaluateCardAppraisal(def, cp);
+        items.push({
+          packId: pack.id,
+          ipId: pack.ipId,
+          cardId: def.id,
+          copyId: cp.i,
+          def,
+          copy: cp,
+          appraisal: app,
+          dust: app.dismantleDust,
+        });
+        totalDust += app.dismantleDust;
+      }
+    }
+  }
+
+  return {
+    items,
+    totalCount: items.length,
+    totalDust,
+  };
+}
+
+/** 批量分解指定副本列表（内置二次孤本与安全锁校验，绝不拆空任何已收录图鉴） */
+export function executeBatchDismantle(profile, targets) {
+  if (!Array.isArray(targets) || !targets.length) {
+    return { ok: false, reason: '当前没有符合条件的冗余副本可分解' };
+  }
+
+  const byCardKey = new Map();
+  for (const t of targets) {
+    if (!t?.packId || !t?.cardId || !t?.copyId) continue;
+    const key = `${t.packId}::${t.cardId}`;
+    if (!byCardKey.has(key)) byCardKey.set(key, new Set());
+    byCardKey.get(key).add(t.copyId);
+  }
+
+  let dismantledCount = 0;
+  let stardustGain = 0;
+  const consumedIds = [];
+
+  for (const [key, idSet] of byCardKey.entries()) {
+    const [packId, cardId] = key.split('::');
+    const pack = getPackById(packId);
+    const def = pack?.cards?.find((c) => c.id === cardId);
+    const st = getPackState(profile, packId);
+    const rec = st.owned?.[cardId];
+    if (!def || !rec || !Array.isArray(rec.copies) || rec.copies.length <= 1) continue;
+
+    const sorted = sortCopiesByRarityScore(def, rec.copies);
+    const kept = [];
+    for (const cp of sorted) {
+      const remainingPossible = sorted.length - (sorted.indexOf(cp) + 1) + kept.length;
+      // 强制保底至少留下 1 张（且锁定卡必留）
+      if (cp.l || !idSet.has(cp.i) || (kept.length === 0 && remainingPossible === 0)) {
+        kept.push(cp);
+      } else {
+        stardustGain += computeCopyDismantleDust(def, cp);
+        dismantledCount += 1;
+        consumedIds.push(cp.i);
+      }
+    }
+    // 兜底防线
+    if (kept.length === 0 && sorted.length > 0) {
+      kept.push(sorted[0]);
+    }
+    rec.copies = sortCopiesByRarityScore(def, kept);
+    if (rec.primaryId && !rec.copies.some((c) => c.i === rec.primaryId)) {
+      delete rec.primaryId;
+    }
+  }
+
+  if (dismantledCount === 0) {
+    return { ok: false, reason: '所选副本均受孤本或收藏锁保护，未执行分解' };
+  }
+
+  recordConsumedCopyIds(profile, consumedIds);
+  profile.stardust = (profile.stardust || 0) + stardustGain;
+  profile.stats.stardustEarned = (profile.stats.stardustEarned || 0) + stardustGain;
+  profile.stats.cardsDismantled = (profile.stats.cardsDismantled || 0) + dismantledCount;
+  profile.updatedAt = Date.now();
+  const unlockedAchievements = evaluateAchievements(profile);
+
+  return {
+    ok: true,
+    dismantledCount,
+    stardustGain,
+    unlockedAchievements,
+  };
+}
+
+/**
+ * 列出指定稀有度下可用于「5合1 汰换升阶」的全部多余未锁定副本
+ * - 规则：仅副本数 >= 2 的卡牌可贡献最多 (copies.length - 1) 张未锁定副本，确保每张图鉴至少留 1 张底卡
+ */
+export function listTradeUpEligibleCopies(profile, rarity, { filterIpId = 'all' } = {}) {
+  const pool = [];
+  for (const pack of getAllPacks()) {
+    if (filterIpId !== 'all' && pack.ipId !== filterIpId) continue;
+    const st = profile?.packs?.[pack.id];
+    if (!st?.owned) continue;
+    for (const def of pack.cards) {
+      if (def.rarity !== rarity) continue;
+      const rec = st.owned[def.id];
+      if (!rec || !Array.isArray(rec.copies) || rec.copies.length <= 1) continue;
+      const unlockedCopies = rec.copies.filter((c) => !c.l);
+      if (!unlockedCopies.length) continue;
+      const maxContribute = Math.min(unlockedCopies.length, rec.copies.length - 1);
+      // 全部未锁定副本都允许玩家手动挑（哪怕挑走低磨神胚，只要留下另一张底卡即可）；列表返回卡片剩余可贡献上限
+      for (const cp of unlockedCopies) {
+        pool.push({
+          packId: pack.id,
+          ipId: pack.ipId,
+          cardId: def.id,
+          copyId: cp.i,
+          maxFromThisCard: maxContribute,
+          totalCardCopies: rec.copies.length,
+          def,
+          copy: cp,
+          appraisal: evaluateCardAppraisal(def, cp),
+        });
+      }
+    }
+  }
+  pool.sort((a, b) => a.copy.w - b.copy.w || b.appraisal.rarityScore - a.appraisal.rarityScore);
+  return pool;
+}
+
+/**
+ * 玩法一：【汰换升阶契约】（5 合 1 稀有度跃迁：COMMON -> RARE -> HOLO -> ULTRA -> SECRET -> LIVE）
+ * - 继承 5 张材料的平均磨损度百分比、IP 血统权重与异画闪膜基因（每张异画材料 +20% 异画产出率）
+ */
+export function executeTradeUpSynthesis(profile, materialRefs) {
+  if (!Array.isArray(materialRefs) || materialRefs.length !== 5) {
+    return { ok: false, reason: '请放入满 5 张同稀有度的多余卡牌副本' };
+  }
+
+  const seenCopyIds = new Set();
+  const countByCardKey = new Map();
+  const resolved = [];
+
+  for (const ref of materialRefs) {
+    if (!ref?.packId || !ref?.cardId || !ref?.copyId) {
+      return { ok: false, reason: '合成材料信息不完整' };
+    }
+    if (seenCopyIds.has(ref.copyId)) {
+      return { ok: false, reason: '不能重复放入同一张卡牌副本' };
+    }
+    seenCopyIds.add(ref.copyId);
+
+    const pack = getPackById(ref.packId);
+    const def = pack?.cards?.find((c) => c.id === ref.cardId);
+    const st = getPackState(profile, ref.packId);
+    const rec = st.owned?.[ref.cardId];
+    const copy = rec?.copies?.find((c) => c.i === ref.copyId);
+    if (!pack || !def || !rec || !copy) {
+      return { ok: false, reason: '部分材料副本已不存在，请重新选择' };
+    }
+    if (copy.l) {
+      return { ok: false, reason: `【${def.name}】副本已加锁保护，请先解锁或更换材料` };
+    }
+
+    const cardKey = `${pack.id}::${def.id}`;
+    const nextUsed = (countByCardKey.get(cardKey) || 0) + 1;
+    if (rec.copies.length - nextUsed < 1) {
+      return { ok: false, reason: `孤本保护：【${def.name}】至少需保留 1 张底卡在图鉴中` };
+    }
+    countByCardKey.set(cardKey, nextUsed);
+    resolved.push({ pack, ipId: pack.ipId, def, rec, copy });
+  }
+
+  const sourceRarity = resolved[0].def.rarity;
+  if (!resolved.every((x) => x.def.rarity === sourceRarity)) {
+    return { ok: false, reason: '放入的 5 张材料卡必须为相同稀有度' };
+  }
+  const targetRarity = getNextRarityKey(sourceRarity);
+  if (!targetRarity) {
+    return { ok: false, reason: '当前稀有度已达最高神迹阶，无法继续升阶' };
+  }
+
+  const dustCost = GAME_CONFIG.alchemy?.tradeUpDustCost?.[sourceRarity] ?? 20;
+  if ((profile.stardust || 0) < dustCost) {
+    return {
+      ok: false,
+      reason: `催化星尘不足（升阶需 ${dustCost} 星尘，当前 ${profile.stardust || 0}）`,
+    };
+  }
+
+  // 1. 按 5 张材料的 IP 占比抽取目标卡包
+  const chosenMaterial = resolved[Math.floor(Math.random() * resolved.length)];
+  const allPacks = getAllPacks();
+  const ipPacksWithTier = allPacks.filter(
+    (p) => p.ipId === chosenMaterial.ipId && p.cards.some((c) => c.rarity === targetRarity)
+  );
+  const fallbackPacks = allPacks.filter((p) => p.cards.some((c) => c.rarity === targetRarity));
+  const outPack = pickOne(ipPacksWithTier.length ? ipPacksWithTier : fallbackPacks);
+  if (!outPack) {
+    return { ok: false, reason: '目标稀有度卡池暂不可用' };
+  }
+
+  // 2. 在目标卡包同阶池中抽取产出卡（对未收录图鉴卡给予 1.35x 温和倾斜）
+  const outPackState = getPackState(profile, outPack.id);
+  const candidates = outPack.cards.filter((c) => c.rarity === targetRarity);
+  const weightedPool = [];
+  let totalW = 0;
+  for (const c of candidates) {
+    const w = outPackState.owned[c.id] ? 1.0 : 1.35;
+    weightedPool.push([c, w]);
+    totalW += w;
+  }
+  let rPick = Math.random() * totalW;
+  let outDef = candidates[0];
+  for (const [c, w] of weightedPool) {
+    rPick -= w;
+    if (rPick <= 0) {
+      outDef = c;
+      break;
+    }
+  }
+
+  // 3. 磨损度百分比继承计算：0.88 * 平均磨损 + 微扰
+  const avgWearBps = resolved.reduce((s, x) => s + (Number(x.copy.w) || 0), 0) / 5;
+  const jitterBps = Math.round((Math.random() - 0.36) * 260);
+  const outWearBps = clamp(Math.round(avgWearBps * 0.88 + jitterBps), 0, 10000);
+
+  // 4. 异画基因传承：每张异画材料提供 +20% 异画率
+  const prismMats = resolved.filter((x) => x.copy.f === 2).length;
+  const revMats = resolved.filter((x) => x.copy.f === 1).length;
+  const foilProb = Math.min(1.0, (prismMats + revMats) * 0.2);
+  let outFoilCode = 0;
+  if (Math.random() < foilProb) {
+    const prismShare = prismMats + revMats > 0 ? (prismMats + 0.35) / (prismMats + revMats + 0.7) : 0.5;
+    outFoilCode = Math.random() < prismShare ? 2 : 1;
+  }
+
+  // 5. 扣除星尘与 5 张材料副本
+  profile.stardust -= dustCost;
+  const consumedIds = [];
+  for (const item of resolved) {
+    item.rec.copies = item.rec.copies.filter((c) => c.i !== item.copy.i);
+    if (item.rec.primaryId === item.copy.i) {
+      delete item.rec.primaryId;
+    }
+    consumedIds.push(item.copy.i);
+  }
+  recordConsumedCopyIds(profile, consumedIds);
+
+  // 6. 锻造产出新卡并入库
+  const outCopy = createCardCopy({
+    wearBps: outWearBps,
+    foilCode: outFoilCode,
+  });
+  const outVariant = foilCodeToVariant(outFoilCode);
+  const unlockRes = unlockCardInProfile(profile, outPack.id, outDef, outVariant, {
+    copy: outCopy,
+  });
+
+  profile.stats.tradeUps = (profile.stats.tradeUps || 0) + 1;
+  profile.updatedAt = Date.now();
+  const extraAchs = evaluateAchievements(profile);
+  const mergedAchMap = new Map();
+  for (const a of [...(unlockRes.unlockedAchievements || []), ...extraAchs]) {
+    mergedAchMap.set(a.id, a);
+  }
+
+  return {
+    ok: true,
+    sourceRarity,
+    targetRarity,
+    dustCost,
+    avgInputWearBps: Math.round(avgWearBps),
+    outPack,
+    outDef,
+    outCopy: unlockRes.copy,
+    outVariant,
+    appraisal: unlockRes.appraisal,
+    isNew: unlockRes.isNew,
+    collectionScoreGain: unlockRes.collectionScoreGain,
+    stardustOverflow: unlockRes.stardustGain,
+    wishFulfilled: unlockRes.wishFulfilled,
+    unlockedAchievements: [...mergedAchMap.values()],
+  };
+}
+
+/**
+ * 玩法二：【同名融合精修】（2 合 1 削减磨损度百分比 42% ~ 55% + 居中度校准 + 异画无损继承）
+ */
+export function executeCardPolishFusion(profile, packId, cardId, mainCopyId, subCopyId) {
+  if (!mainCopyId || !subCopyId || mainCopyId === subCopyId) {
+    return { ok: false, reason: '请选择 1 张主卡与 1 张不同的同名副卡进行融合精修' };
+  }
+  const pack = getPackById(packId);
+  const def = pack?.cards?.find((c) => c.id === cardId);
+  if (!pack || !def) return { ok: false, reason: '未找到该卡牌' };
+
+  const st = getPackState(profile, pack.id);
+  const rec = st.owned?.[cardId];
+  if (!rec || !Array.isArray(rec.copies) || rec.copies.length < 2) {
+    return { ok: false, reason: '该卡牌需要拥有至少 2 张副本才能进行融合精修' };
+  }
+
+  const mainCopy = rec.copies.find((c) => c.i === mainCopyId);
+  const subCopy = rec.copies.find((c) => c.i === subCopyId);
+  if (!mainCopy || !subCopy) {
+    return { ok: false, reason: '未找到所选的主卡或副卡副本' };
+  }
+  if (subCopy.l) {
+    return { ok: false, reason: '作为消耗材料的副卡处于加锁状态，请先解锁副卡' };
+  }
+
+  const beforeApp = evaluateCardAppraisal(def, mainCopy);
+  const canInheritFoil = (subCopy.f || 0) > (mainCopy.f || 0);
+  if (mainCopy.w === 0 && beforeApp.centeringPct >= 99.9 && !canInheritFoil) {
+    return { ok: false, reason: '该主卡已达 0.00% 绝对零磨损与满分居中，无需继续精修' };
+  }
+
+  const dustCost = GAME_CONFIG.alchemy?.polishDustCost?.[def.rarity] ?? 30;
+  if ((profile.stardust || 0) < dustCost) {
+    return {
+      ok: false,
+      reason: `星尘不足（融合精修需 ${dustCost} 星尘，当前 ${profile.stardust || 0}）`,
+    };
+  }
+
+  // 削减 42% ~ 55% 磨损百分比（保底至少削减 0.25% 即 25 bps，助推临门一脚踏入 <=1.00% SSS！）
+  const keepRatio = 0.45 + Math.random() * 0.13;
+  const reducedW = Math.min(Math.round(mainCopy.w * keepRatio), mainCopy.w - 25);
+  const nextWearBps = clamp(reducedW, 0, 10000);
+  const nextSeed = pickUpgradedCenteringSeed(mainCopy.s, subCopy.s);
+  const nextFoilCode = Math.max(mainCopy.f || 0, subCopy.f || 0);
+
+  profile.stardust -= dustCost;
+  mainCopy.w = nextWearBps;
+  mainCopy.s = nextSeed;
+  mainCopy.f = nextFoilCode;
+  if (shouldAutoLockCopy(mainCopy)) {
+    mainCopy.l = 1;
+  }
+
+  const nextVariant = foilCodeToVariant(nextFoilCode);
+  if (nextVariant && !rec.foils.includes(nextVariant.label)) {
+    rec.foils.push(nextVariant.label);
+  }
+
+  rec.copies = sortCopiesByRarityScore(
+    def,
+    rec.copies.filter((c) => c.i !== subCopy.i)
+  );
+  if (rec.primaryId === subCopy.i) {
+    rec.primaryId = mainCopy.i;
+  }
+  recordConsumedCopyIds(profile, [subCopy.i]);
+
+  const afterApp = evaluateCardAppraisal(def, mainCopy);
+  profile.stats.cardPolishes = (profile.stats.cardPolishes || 0) + 1;
+  profile.updatedAt = Date.now();
+  const unlockedAchievements = evaluateAchievements(profile);
+
+  return {
+    ok: true,
+    pack,
+    def,
+    copy: mainCopy,
+    dustCost,
+    beforeApp,
+    afterApp,
+    scoreGain: Math.max(0, afterApp.rarityScore - beforeApp.rarityScore),
+    unlockedAchievements,
+  };
+}
+
+/**
+ * 玩法三：【图鉴缺卡定向锻造】（纯星尘直接锻造未收录图鉴卡，最高至 SECRET 秘藏）
+ */
+export function executeTargetedCardCraft(profile, packId, cardId) {
+  const pack = getPackById(packId);
+  const def = pack?.cards?.find((c) => c.id === cardId);
+  if (!pack || !def) return { ok: false, reason: '未找到目标卡牌' };
+
+  if (def.rarity === 'live') {
+    return {
+      ok: false,
+      reason: 'Tier-6 LIVE 动态神迹卡仅可通过拆包或「5 秘藏 → 1 LIVE」终极升阶获取',
+    };
+  }
+  const st = getPackState(profile, pack.id);
+  if (st.owned?.[def.id]) {
+    return { ok: false, reason: '该卡牌已收录在册，无需重复定向锻造' };
+  }
+
+  const dustCost = GAME_CONFIG.alchemy?.targetCraftDustCost?.[def.rarity];
+  if (!dustCost) return { ok: false, reason: '该稀有度暂不支持星尘直锻' };
+  if ((profile.stardust || 0) < dustCost) {
+    return {
+      ok: false,
+      reason: `星尘不足（定向锻造需 ${dustCost} 星尘，当前 ${profile.stardust || 0}）`,
+    };
+  }
+
+  profile.stardust -= dustCost;
+  const foilCode = Math.random() < 0.2 ? (Math.random() < 0.5 ? 2 : 1) : 0;
+  const craftedCopy = createCardCopy({ foilCode });
+  const foilVariant = foilCodeToVariant(foilCode);
+  const unlockRes = unlockCardInProfile(profile, pack.id, def, foilVariant, {
+    copy: craftedCopy,
+  });
+
+  profile.stats.targetedCrafts = (profile.stats.targetedCrafts || 0) + 1;
+  profile.updatedAt = Date.now();
+  const extraAchs = evaluateAchievements(profile);
+  const mergedAchMap = new Map();
+  for (const a of [...(unlockRes.unlockedAchievements || []), ...extraAchs]) {
+    mergedAchMap.set(a.id, a);
+  }
+
+  return {
+    ok: true,
+    pack,
+    def,
+    dustCost,
+    copy: unlockRes.copy,
+    foilVariant,
+    appraisal: unlockRes.appraisal,
+    wishFulfilled: unlockRes.wishFulfilled,
+    unlockedAchievements: [...mergedAchMap.values()],
+  };
+}
+

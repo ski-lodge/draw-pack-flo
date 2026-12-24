@@ -15,6 +15,12 @@ import { getOrBakeCardFrontTexture } from '../textures.js';
 import { getOrLoadLiveMedia } from './live-media.js';
 import { GAME_CONFIG } from '../config/game-config.js';
 import { getCardVoiceEntry } from '../config/voice-lines.js';
+import {
+  evaluateCardAppraisal,
+  foilCodeToVariant,
+  getBestCopyForRecord,
+  sortCopiesByRarityScore,
+} from '../game/card-grading.js';
 import { getFoilCraftSvg, getRarityCrestSvg, UI_ICONS } from '../ui/icons.js';
 
 function createDiscQuad() {
@@ -37,6 +43,10 @@ export class GalleryStudioController {
     onToggleFavorite,
     onRequestUnlockFoil,
     onSublimateFoil,
+    onToggleCopyLock,
+    onSetPrimaryCopy,
+    onDismantleCopy,
+    onJumpToPolish,
     onPlayCardVoice,
     onBackToBinder,
     onBackToPack,
@@ -51,6 +61,10 @@ export class GalleryStudioController {
     this.onToggleFavorite = onToggleFavorite;
     this.onRequestUnlockFoil = onRequestUnlockFoil;
     this.onSublimateFoil = onSublimateFoil;
+    this.onToggleCopyLock = onToggleCopyLock;
+    this.onSetPrimaryCopy = onSetPrimaryCopy;
+    this.onDismantleCopy = onDismantleCopy;
+    this.onJumpToPolish = onJumpToPolish;
     this.onPlayCardVoice = onPlayCardVoice;
     this.onBackToBinder = onBackToBinder;
     this.onBackToPack = onBackToPack;
@@ -87,6 +101,8 @@ export class GalleryStudioController {
     this.titleEl = $('#galleryCardName');
     this.traitEl = $('#galleryCardTrait');
     this.metaEl = $('#galleryCardMeta');
+    this.appraisalBarEl = $('#galleryAppraisalBar');
+    this.copyDrawerEl = $('#galleryCopyDrawer');
     this.backBinderBtn = $('#galleryBackBinderBtn');
     this.backPackBtn = $('#galleryBackPackBtn');
     this.voiceBtn = $('#galleryVoiceBtn');
@@ -101,6 +117,8 @@ export class GalleryStudioController {
     this.prevBtn = $('#galleryPrevBtn');
     this.nextBtn = $('#galleryNextBtn');
     this.stageHitEl = $('#galleryHitLayer');
+    this.activeCopyId = null;
+    this.copyDrawerOpen = false;
 
     // 渲染逆闪 / 棱镜纯矢量图标（未解锁置灰，解锁后高亮可切换）
     this.foilOptionBtns.forEach((btn) => {
@@ -252,6 +270,90 @@ export class GalleryStudioController {
     const stopHudPtr = (e) => e.stopPropagation();
     this.rootEl.querySelector('.gallery-nav-left')?.addEventListener('pointerdown', stopHudPtr);
     this.rootEl.querySelector('.gallery-nav-right')?.addEventListener('pointerdown', stopHudPtr);
+    this.appraisalBarEl?.addEventListener('pointerdown', stopHudPtr);
+    this.copyDrawerEl?.addEventListener('pointerdown', stopHudPtr);
+
+    this.appraisalBarEl?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const def = this.unlockedDefs[this.activeIdx];
+      if (!def) return;
+      if (e.target.closest('[data-gal-toggle-copies]')) {
+        this.sound.call('click');
+        const rec = this.getBinderState()?.owned?.[def.id];
+        if ((rec?.copies?.length || 0) <= 1) {
+          const singleCopy = rec?.copies?.[0];
+          if (singleCopy && this.onToggleCopyLock) {
+            this.onToggleCopyLock(def, singleCopy.i);
+            this._syncActiveCardMeta();
+          }
+          return;
+        }
+        this._setCopyDrawerOpen(!this.copyDrawerOpen);
+        return;
+      }
+      if (e.target.closest('[data-gal-jump-polish]')) {
+        this.sound.call('click');
+        const curId = this.activeCopyId;
+        this.close();
+        this.onJumpToPolish?.(def, curId);
+      }
+    });
+
+    this.copyDrawerEl?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const def = this.unlockedDefs[this.activeIdx];
+      if (!def) return;
+      if (e.target.closest('[data-gal-close-drawer]')) {
+        this.sound.call('click');
+        this._setCopyDrawerOpen(false);
+        return;
+      }
+      const lockBtn = e.target.closest('[data-gal-lock-copy]');
+      if (lockBtn) {
+        this.sound.call('click');
+        this.onToggleCopyLock?.(def, lockBtn.dataset.galLockCopy);
+        this._syncActiveCardMeta();
+        this._renderCopyDrawer();
+        return;
+      }
+      const pinBtn = e.target.closest('[data-gal-pin-copy]');
+      if (pinBtn) {
+        this.sound.call('click');
+        const cid = pinBtn.dataset.galPinCopy;
+        this.onSetPrimaryCopy?.(def, cid);
+        this._selectCopyById(cid);
+        return;
+      }
+      const disBtn = e.target.closest('[data-gal-dismantle-copy]');
+      if (disBtn) {
+        const cid = disBtn.dataset.galDismantleCopy;
+        const ok = this.onDismantleCopy?.(def, cid);
+        if (ok) {
+          const rec = this.getBinderState()?.owned?.[def.id];
+          if (cid === this.activeCopyId) {
+            this.activeCopyId = getBestCopyForRecord(def, rec)?.i || null;
+          }
+          this._buildDock();
+          this._selectCopyById(this.activeCopyId);
+          if ((rec?.copies?.length || 0) <= 1) {
+            this._setCopyDrawerOpen(false);
+          }
+        }
+        return;
+      }
+      if (e.target.closest('[data-gal-drawer-polish]')) {
+        this.sound.call('click');
+        const curId = this.activeCopyId;
+        this.close();
+        this.onJumpToPolish?.(def, curId);
+        return;
+      }
+      const rowBtn = e.target.closest('[data-gal-preview-copy]');
+      if (rowBtn) {
+        this.sound.call('click');
+        this._selectCopyById(rowBtn.dataset.galPreviewCopy);
+      }
+    });
 
     this.voiceBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -545,12 +647,104 @@ export class GalleryStudioController {
     return true;
   }
 
+  _setCopyDrawerOpen(open) {
+    this.copyDrawerOpen = Boolean(open);
+    if (!this.copyDrawerEl) return;
+    if (this.copyDrawerOpen) {
+      this._renderCopyDrawer();
+      this.copyDrawerEl.hidden = false;
+    } else {
+      this.copyDrawerEl.hidden = true;
+    }
+  }
+
+  _selectCopyById(copyId) {
+    const def = this.unlockedDefs[this.activeIdx];
+    if (!def) return;
+    const rec = this.getBinderState()?.owned?.[def.id];
+    const copies = Array.isArray(rec?.copies) ? rec.copies : [];
+    const chosen = copies.find((c) => c.i === copyId) || getBestCopyForRecord(def, rec) || null;
+    this.activeCopyId = chosen?.i || null;
+    if (this.cardView && chosen) {
+      this.cardView.setCardCopy(chosen);
+      const copyFoil = foilCodeToVariant(chosen.f);
+      if (copyFoil) {
+        this.variantKey = copyFoil.key;
+        this.cardView.setFoilVariant(copyFoil);
+      } else if (!rec?.foils?.length) {
+        this.variantKey = 'none';
+        this.cardView.setFoilVariant(null);
+      }
+    }
+    this._syncActiveCardMeta();
+    this._syncControlsUI();
+    if (this.copyDrawerOpen) {
+      this._renderCopyDrawer();
+    }
+  }
+
+  _renderCopyDrawer() {
+    if (!this.copyDrawerEl) return;
+    const def = this.unlockedDefs[this.activeIdx];
+    if (!def) return;
+    const rec = this.getBinderState()?.owned?.[def.id];
+    const copies = sortCopiesByRarityScore(def, rec?.copies || []);
+    const primaryCopy = getBestCopyForRecord(def, rec);
+
+    const rowsHtml = copies
+      .map((cp, idx) => {
+        const app = evaluateCardAppraisal(def, cp);
+        const isActive = cp.i === this.activeCopyId;
+        const isPrimary = cp.i === primaryCopy?.i;
+        const canDismantle = copies.length > 1 && !cp.l;
+        const tags = [
+          app.foilCode === 2 ? '棱镜' : app.foilCode === 1 ? '逆闪' : '',
+          app.isLuckyWear ? '靓号' : '',
+          app.isRelic ? '遗物' : '',
+        ]
+          .filter(Boolean)
+          .join('·');
+
+        return `<div class="gal-copy-row${isActive ? ' is-active' : ''}" data-gal-preview-copy="${cp.i}">
+          <div class="gal-copy-main">
+            <span class="gal-grade-badge grade-${app.conditionGrade.toLowerCase()}">${app.conditionGrade} ${app.conditionScoreStr}</span>
+            <span class="gal-copy-metrics">
+              <strong>磨损 ${app.wearPctStr} · 珍稀 ${app.rarityScore.toLocaleString()}分</strong>
+              <small>${app.scarcityTitle} (超越 ${app.beatPctStr})${tags ? ` · ${tags}` : ''}</small>
+            </span>
+          </div>
+          <div class="gal-copy-actions">
+            <button type="button" class="gal-copy-act${isPrimary ? ' is-pinned' : ''}" data-gal-pin-copy="${cp.i}" title="${isPrimary ? '当前图鉴展示主卡' : '设为图鉴展示主卡'}">${isPrimary ? '主卡✓' : '设主卡'}</button>
+            <button type="button" class="gal-copy-act${cp.l ? ' is-locked' : ''}" data-gal-lock-copy="${cp.i}" title="${cp.l ? '点击解锁' : '点击加锁保护'}">${cp.l ? '🔒' : '🔓'}</button>
+            <button type="button" class="gal-copy-act is-dust" data-gal-dismantle-copy="${cp.i}" ${canDismantle ? '' : 'disabled'} title="${cp.l ? '已上锁不可分解' : copies.length <= 1 ? '孤本保护中' : `分解获得 +${app.dismantleDust} 星尘`}">+${app.dismantleDust}尘</button>
+          </div>
+        </div>`;
+      })
+      .join('');
+
+    this.copyDrawerEl.innerHTML = `
+      <div class="gal-copy-sheet">
+        <div class="gal-copy-head">
+          <strong>实体副本列表 (${copies.length}) · 点选实时对比磨损</strong>
+          <button type="button" class="icon-circle-btn gal-copy-close" data-gal-close-drawer="1" aria-label="关闭副本列表">✕</button>
+        </div>
+        <div class="gal-copy-list">${rowsHtml}</div>
+        ${
+          copies.length >= 2
+            ? `<button type="button" class="dock-btn primary gal-copy-polish-cta" data-gal-drawer-polish="1">✦ 前往 2合1 融合精修（削减磨损%）</button>`
+            : ''
+        }
+      </div>
+    `;
+  }
+
   close() {
     if (!this.active) return;
     this.active = false;
     this.container.visible = false;
     this.rootEl.hidden = true;
     this._setMenuOpen(false);
+    this._setCopyDrawerOpen(false);
     this.dragging = false;
     this.pointerIn = false;
     if (this.cardView) {
@@ -563,6 +757,10 @@ export class GalleryStudioController {
   handleKeyDown(e) {
     if (!this.active) return false;
     if (e.key === 'Escape') {
+      if (this.copyDrawerOpen) {
+        this._setCopyDrawerOpen(false);
+        return true;
+      }
       if (this.menuOpen) {
         this._setMenuOpen(false);
         return true;
@@ -592,10 +790,16 @@ export class GalleryStudioController {
     const def = this.unlockedDefs[this.activeIdx];
     const binderState = this.getBinderState();
     const rec = binderState.owned[def.id];
+    this._setCopyDrawerOpen(false);
 
-    // 默认使用玩家已解锁的第一种异画工艺，同时允许在调参栏自由切换预览
+    const bestCopy = getBestCopyForRecord(def, rec);
+    this.activeCopyId = bestCopy?.i || null;
+
+    // 优先展示当前主卡副本自带异画，否则采用已永久解锁的第一种异画工艺
+    const copyVariant = bestCopy ? foilCodeToVariant(bestCopy.f) : null;
     const firstFoilLabel = rec?.foils?.[0] || null;
-    const matchedVariant = FOIL_VARIANTS.find((f) => f.label === firstFoilLabel) || null;
+    const matchedVariant =
+      copyVariant || FOIL_VARIANTS.find((f) => f.label === firstFoilLabel) || null;
     this.variantKey = matchedVariant ? matchedVariant.key : 'none';
     this.showBack = false;
     this.orbitYaw = 0;
@@ -608,10 +812,13 @@ export class GalleryStudioController {
       this.cardLayer.removeChildren();
     }
 
+    this._syncActiveCardMeta();
+
     const cardW = this._computeCardWidth();
     const activePack = this.getActivePack();
     this.cardView = new Card3DView(def, {
       foilVariant: matchedVariant,
+      copy: bestCopy,
       packBrand: activePack.brand,
       isCoarsePointer: this.isCoarsePointer,
       cardW,
@@ -632,8 +839,6 @@ export class GalleryStudioController {
       if (nextDef.liveMedia) getOrLoadLiveMedia(nextDef).catch(() => {});
       if (prevDef.liveMedia) getOrLoadLiveMedia(prevDef).catch(() => {});
     }
-
-    this._syncActiveCardMeta();
 
     // 设置展台呼吸光晕色调
     const meta = RARITY_META[def.rarity];
@@ -657,6 +862,9 @@ export class GalleryStudioController {
     }
 
     this._syncControlsUI();
+    requestAnimationFrame(() => {
+      if (this.active) this.resize(this.vw, this.vh);
+    });
   }
 
   _syncActiveCardMeta() {
@@ -664,15 +872,62 @@ export class GalleryStudioController {
     if (!def) return;
     const binderState = this.getBinderState();
     const rec = binderState.owned[def.id];
+    const copies = sortCopiesByRarityScore(def, rec?.copies || []);
+    const activeCopy =
+      copies.find((c) => c.i === this.activeCopyId) || getBestCopyForRecord(def, rec) || copies[0];
+    if (activeCopy) this.activeCopyId = activeCopy.i;
+    const curCopyIdx = Math.max(0, copies.findIndex((c) => c.i === activeCopy?.i));
+
     this.titleEl.textContent = def.name;
     this.titleEl.dataset.rarity = def.rarity;
     this.traitEl.textContent = def.trait;
 
-    const countLabel = rec ? `已收录 ×${rec.count}` : '';
+    const gradingOn = Boolean(GAME_CONFIG.features?.gradingAndAlchemy);
+    const holdCount = gradingOn ? copies.length || rec?.count || 1 : rec?.count || copies.length || 1;
+    const countLabel = gradingOn ? `持有 ${holdCount} 张` : `已收录 ×${holdCount}`;
     const foilsLabel = rec?.foils?.length ? ` · ${rec.foils.join('/')}` : '';
     const liveSuffix = def.isLive ? ' · LIVE 实况' : '';
-    this.metaEl.innerHTML = `${getRarityCrestSvg(def.rarity, 15)}<span>NO. ${def.serial} · ${def.rarityLabel}${liveSuffix}${foilsLabel}${countLabel ? ' · ' + countLabel : ''}</span>`;
+    this.metaEl.innerHTML = `${getRarityCrestSvg(def.rarity, 15)}<span>NO. ${def.serial} · ${def.rarityLabel}${liveSuffix}${foilsLabel} · ${countLabel}</span>`;
     this.metaEl.dataset.rarity = def.rarity;
+
+    if (this.appraisalBarEl) {
+      if (!gradingOn || !activeCopy) {
+        this.appraisalBarEl.hidden = true;
+        this.appraisalBarEl.innerHTML = '';
+        if (this.copyDrawerEl) this.copyDrawerEl.hidden = true;
+      } else {
+        this.appraisalBarEl.hidden = false;
+        const app = evaluateCardAppraisal(def, activeCopy);
+        const copyBtnLabel =
+          copies.length > 1
+            ? `副本 ${curCopyIdx + 1}/${copies.length} ▾`
+            : activeCopy.l
+              ? '🔒 已锁'
+              : '🔓 锁定';
+        const specialTags = [
+          app.isLuckyWear ? '<em class="gal-special-tag is-lucky">靓号</em>' : '',
+          app.isRelic ? '<em class="gal-special-tag is-relic">千年遗物</em>' : '',
+        ].join('');
+        const polishJumpHtml =
+          copies.length >= 2
+            ? `<button type="button" class="gal-polish-jump-btn" data-gal-jump-polish="1" title="消耗 1 张同名副卡精修降低磨损度百分比">✦ 精修</button>`
+            : '';
+
+        this.appraisalBarEl.innerHTML = `
+          <div class="gal-app-row1">
+            <span class="gal-grade-badge grade-${app.conditionGrade.toLowerCase()}" title="品相评分 ${app.conditionScoreStr} / 100（${app.conditionTitle}）">${app.conditionGrade} ${app.conditionScoreStr}</span>
+            <span class="gal-wear-chip" title="边角 ${app.cornerPct}% · 边框 ${app.edgePct}% · 表面 ${app.surfacePct}% · 居中 ${app.centeringPct}%">磨损 <b>${app.wearPctStr}</b> · ${app.wearTierLabel}</span>
+            ${specialTags}
+            <button type="button" class="gal-copy-switch-btn" data-gal-toggle-copies="1">${copyBtnLabel}</button>
+            ${polishJumpHtml}
+          </div>
+          <div class="gal-app-row2">
+            <span class="gal-scarcity-pill tier-${app.scarcityTierKey}">珍稀 <b>${app.rarityScore.toLocaleString()}</b>分 · ${app.scarcityTitle} · 超越 <b>${app.beatPctStr}</b> <small>(≈1/${app.oddsOneIn.toLocaleString()})</small></span>
+            <span class="gal-subwear-inline">角${app.cornerPct}% 边${app.edgePct}% 面${app.surfacePct}% 居中${app.centeringPct}%</span>
+          </div>
+        `;
+      }
+    }
   }
 
   resize(vw, vh) {

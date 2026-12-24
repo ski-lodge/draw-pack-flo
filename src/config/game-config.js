@@ -11,6 +11,11 @@ export const GAME_CONFIG = {
   /** 时区：用于判断「今天 / 昨天 / 周一刷新」，保证 0 点准时刷新每日补给 */
   timeZone: 'Asia/Shanghai',
 
+  /** 功能总开关：设为 false 隐藏评分、磨损与分解合成系统（代码保留便于后期优化开启） */
+  features: {
+    gradingAndAlchemy: false,
+  },
+
   /** 是否显示开发调试按钮（默认仅本地开发显示，正式打包上线自动隐藏） */
   debugTools: typeof import.meta.env !== 'undefined' && Boolean(import.meta.env.DEV),
 
@@ -88,6 +93,36 @@ export const GAME_CONFIG = {
     ],
   },
 
+  /* ---------------- 5.2 卡片磨损百分比与炼金工坊（分解 / 5合1升阶 / 2合1精修 / 图鉴定向锻造） ---------------- */
+  alchemy: {
+    maxCopiesPerCard: 8,
+    /** 5合1 汰换升阶所需催化星尘（按投入材料稀有度） */
+    tradeUpDustCost: {
+      common: 5,
+      rare: 12,
+      holo: 30,
+      ultra: 75,
+      secret: 180,
+    },
+    /** 2合1 同名融合精修（削减磨损百分比 40%~55%）所需星尘 */
+    polishDustCost: {
+      common: 10,
+      rare: 20,
+      holo: 38,
+      ultra: 68,
+      secret: 95,
+      live: 120,
+    },
+    /** 纯星尘定向锻造未收录图鉴卡费用（最高至 SECRET，LIVE 仅限拆包与 5秘藏->1LIVE 终极升阶） */
+    targetCraftDustCost: {
+      common: 25,
+      rare: 55,
+      holo: 120,
+      ultra: 260,
+      secret: 520,
+    },
+  },
+
   /* ---------------- 5.5 典藏卡包盒系统（累计签到解锁 · 各 IP 独立容量 2~5 包 · 店家彩蛋） ---------------- */
   packBox: {
     /** 累计签到满 N 天自动解锁抽卡台「典藏卡包盒」 */
@@ -125,6 +160,12 @@ export const GAME_CONFIG = {
   oracle: {
     freeDailyClues: 1,
     weeklyLimit: 2,
+  },
+
+  /* ---------------- 6.5 听声鉴卡 · 声纹试音室（每日 3 次盲听挑战，无粒子提示） ---------------- */
+  soundChallenge: {
+    dailyLimit: 3,
+    maxListensPerRound: 3,
   },
 
   nfc: {
@@ -230,6 +271,13 @@ export const CRAFT_CODEX = [
     title: '双档保底 & 心愿定轨 & 好运分享',
     badge: '5包小保底 · 15包大保底 · 每周好运传递',
     desc: '每系列独立计数（5 包小保底、15 包大保底、心愿卡 60% 同阶 UP）；每周可免费将今日获得的 1 份 Buff 打包分享给好友（不扣自身库存），好友每 48 小时可激活 1 份并附赠 15 星尘。',
+  },
+  {
+    key: 'grading',
+    featureFlag: 'gradingAndAlchemy',
+    title: '磨损度百分比 & 双轨珍稀度评分 & 炼金合成',
+    badge: '0.00%~100.00% 磨损 · 超越百分比稀缺排位 · 5合1升阶 / 2合1精修',
+    desc: '每张卡拥有精确到 0.01% 的磨损度（无瑕 0~1% / 崭新 1~8% / 轻磨 8~22% / 战痕 22~55% / 战损 55~100%），并综合卡阶、闪膜与磨损计算「品相分（SSS~C）」与「珍稀度总分（超越 XX% 卡牌 & 1/N 理论出率）」。多余副本可在工坊分解星尘、5 合 1 继承低磨损升阶，或 2 合 1 同名融合削减磨损百分比！',
   },
 ];
 
@@ -347,7 +395,10 @@ export const ACHIEVEMENTS = [
 
   // ---- 隐藏奇遇与互动彩蛋 (6) ----
   { id: 'fav-1', group: '羁绊', tier: 'bronze', title: '本命缔结', desc: '在 3D 赏卡展台选定 1 张本命守护卡', stat: 'hasFavorite', goal: 1, reward: { stardust: 25 } },
-  { id: 'shake-10', group: '奇遇', tier: 'bronze', title: '玄学摇包手', desc: '在拆包前累计摇包透视验包 10 次', stat: 'shakeCount', goal: 10, reward: { stardust: 20 } },
+  { id: 'shake-10', visible: true, group: '奇遇', tier: 'bronze', title: '玄学摇包手', desc: '在拆包前累计摇包听声验包 10 次，永久解锁摇包粒子光效提示', stat: 'shakeCount', goal: 10, reward: { stardust: 20, unlock: 'shakeParticles' } },
+  { id: 'sound-quiz-1', group: '奇遇', tier: 'bronze', title: '初识声纹', desc: '在「听声鉴卡」声纹试音室完成首次盲听鉴卡', stat: 'soundQuizPlayed', goal: 1, reward: { stardust: 20 } },
+  { id: 'sound-quiz-3', visible: true, group: '奇遇', tier: 'silver', title: '金耳鉴卡师', desc: '在「听声鉴卡」累计精准命中 3 次最高稀有度，永久解锁摇包粒子光效提示', stat: 'soundQuizCorrect', goal: 3, reward: { stardust: 40, unlock: 'shakeParticles' } },
+  { id: 'sound-quiz-10', group: '奇遇', tier: 'gold', title: '绝对音感宗师', desc: '在「听声鉴卡」累计精准命中 10 次最高稀有度', stat: 'soundQuizCorrect', goal: 10, reward: { buff: 'god', amount: 1 } },
   { id: 'gallery-flip-5', group: '奇遇', tier: 'bronze', title: '星盘鉴背师', desc: '在 3D 赏卡展台翻转查看卡背 5 次', stat: 'galleryFlips', goal: 5, reward: { stardust: 20 } },
   { id: 'theme-switch-1', group: '奇遇', tier: 'bronze', title: '光影摄影师', desc: '切换暗房聚光与白昼展台灯光，感受不同折射质感', stat: 'themeSwitches', goal: 1, reward: { stardust: 15 } },
   { id: 'night-owl-1', group: '奇遇', tier: 'silver', title: '午夜拆包人', desc: '在凌晨 00:00 ~ 04:59 的静谧深夜拆开一包卡', stat: 'nightPulls', goal: 1, reward: { buff: 'luck', amount: 1 } },
@@ -362,8 +413,26 @@ export const ACHIEVEMENTS = [
   { id: 'fest-all-3', group: '节日', tier: 'aurora', title: '四季巡礼', desc: '在 3 个不同的节日中都留下过拆包足迹', stat: 'distinctFestivals', goal: 3, reward: { buff: 'god', amount: 1 } },
   { id: 'oracle-3', group: '奇遇', tier: 'bronze', title: '星盘问卜', desc: '通过隐藏成就星盘占卜探寻过 3 条线索', stat: 'oracleUsed', goal: 3, reward: { stardust: 25 } },
   { id: 'box-shopkeeper', group: '奇遇', tier: 'silver', title: '卡店玄学大师', desc: '在卡包盒反复挑包摇包验包，触发老板催促彩蛋', stat: 'shopkeeperNags', goal: 1, reward: { stardust: 35 } },
+  { id: 'shopkeeper-strike-1', group: '奇遇', tier: 'silver', title: '把老板气到打烊', desc: '在卡包盒反复摇包把卡牌店老板气到宣布今日歇业', stat: 'shopkeeperStrikes', goal: 1, reward: { stardust: 30 } },
+  { id: 'shopkeeper-reopen-1', group: '奇遇', tier: 'silver', title: '一杯麦茶泯恩仇', desc: '消耗星尘哄好生气的卡牌店老板重新开张', stat: 'shopkeeperReopens', goal: 1, reward: { buff: 'luck', amount: 1 } },
   { id: 'box-expand-1', group: '收藏', tier: 'gold', title: '藏盒掌柜', desc: '首次使用典藏扩盒令为任意 IP 卡包盒扩容槽位', stat: 'boxExpansions', goal: 1, reward: { tickets: 2 } },
+
+  // ---- 品相鉴定与炼金工坊 (6) ----
+  { id: 'grade-sss-1', featureFlag: 'gradingAndAlchemy', visible: true, group: '鉴定', tier: 'gold', title: '黑金无瑕', desc: '获得首张磨损度 ≤1.00% 的 SSS 黑金无瑕评级卡牌', stat: 'sssCards', goal: 1, reward: { tickets: 2 } },
+  { id: 'wear-relic-1', featureFlag: 'gradingAndAlchemy', group: '鉴定', tier: 'silver', title: '千年旧日遗物', desc: '获得一张磨损度 ≥98.00% 的极限战损「千年遗物」或吉祥靓号磨损卡', stat: 'relicOrLuckyCards', goal: 1, reward: { stardust: 45 } },
+  { id: 'tradeup-1', featureFlag: 'gradingAndAlchemy', visible: true, group: '炼金', tier: 'bronze', title: '升阶契约初成', desc: '在炼金工坊完成首次 5 合 1 汰换升阶合成', stat: 'tradeUps', goal: 1, reward: { stardust: 30 } },
+  { id: 'tradeup-5', featureFlag: 'gradingAndAlchemy', group: '炼金', tier: 'gold', title: '低磨炼金宗师', desc: '累计完成 5 次 5 合 1 汰换升阶合成', stat: 'tradeUps', goal: 5, reward: { buff: 'luck', amount: 2 } },
+  { id: 'polish-1', featureFlag: 'gradingAndAlchemy', visible: true, group: '炼金', tier: 'silver', title: '精修抛光师', desc: '完成首次 2 合 1 同名融合精修，亲手降低心仪卡牌的磨损度百分比', stat: 'cardPolishes', goal: 1, reward: { tickets: 1 } },
+  { id: 'dismantle-15', featureFlag: 'gradingAndAlchemy', group: '炼金', tier: 'bronze', title: '星尘提炼炉', desc: '累计分解 15 张冗余重复卡牌副本', stat: 'cardsDismantled', goal: 15, reward: { stardust: 35 } },
 ];
+
+export function isGradingAlchemyEnabled() {
+  return Boolean(GAME_CONFIG.features?.gradingAndAlchemy);
+}
+
+export function getActiveAchievements() {
+  return ACHIEVEMENTS.filter((a) => !a.featureFlag || Boolean(GAME_CONFIG.features?.[a.featureFlag]));
+}
 
 /** 道具显示元数据（搭配 src/ui/icons.js 矢量图标渲染） */
 export const BUFF_META = {
@@ -409,7 +478,9 @@ const HIDDEN_HINT_BY_ID = {
   'fest-all-3': '跨越三个不同的佳节归来拆包，四季流转将为你加冕。',
   'night-owl-1': '当城市沉入午夜零点至黎明前的寂静，独自点亮展台撕开一包。',
   'early-bird-1': '赶在晨曦微露的清晨时分拆开今日第一包，捕捉破晓之光。',
-  'shake-10': '拆包前别急着撕开，多晃动几次卡包听听里面的金属回响。',
+  'shake-10': '拆包前别急着撕开，多晃动几次卡包听听里面的金属回响，还可解锁粒子光效提示。',
+  'sound-quiz-1': '听完老板的提示后，走进后屋的「声纹试音室」闭眼盲听一次神秘试音包。',
+  'sound-quiz-10': '日复一日在试音室凝神分辨每一道微叩、晶响与天籁，终将炼就绝对音感。',
   'gallery-flip-5': '在 3D 赏卡展台细细端详时，试着把卡片翻到星盘背面多看几次。',
   'theme-switch-1': '试试切换右上角的暗房与白昼展台灯光，看看全息折射的不同面貌。',
   'fav-1': '在 3D 赏卡展台选出一张最让你心动的卡片，将它设为本命守护。',
@@ -433,7 +504,12 @@ const HIDDEN_HINT_BY_ID = {
   'multi-ip-4': '踏遍展台收录的每一个卡包系列，成为真正的全馆巡礼者。',
   'complete-1': '将某一个系列的每一张图鉴尽数点亮，达成完美典藏。',
   'box-shopkeeper': '解锁卡包盒后别急着撕开，试着在盒里反复换包、摇包验包，老板也许会坐不住。',
+  'shopkeeper-strike-1': '据说卡店老板的耐心也是有尽头的——要是你一包都不撕、光顾着疯狂摇个没完……',
+  'shopkeeper-reopen-1': '不小心把卡店老板气到打烊也别慌，带着星尘诚恳赔个礼，说不定还能听见老板心软的新语音。',
   'box-expand-1': '获得稀世「典藏扩盒令」后，挑选你最偏爱的 IP 卡盒进行首次扩容。',
+  'wear-relic-1': '完美并非唯一奇珍——留意那些磨损逼近 100% 的沧桑遗物，或是恰好定格在吉祥百分比的靓号卡。',
+  'tradeup-5': '攒下低磨损百分比的白蓝紫卡好胚，在工坊反复施展 5 合 1 汰换升阶炼金术。',
+  'dismantle-15': '在炼金工坊将多余的高磨损重复副本投入提炼炉，凝结成纯净星尘。',
 };
 
 const HIDDEN_HINT_BY_GROUP = {
@@ -445,6 +521,8 @@ const HIDDEN_HINT_BY_GROUP = {
   '异画': '探索逆闪与棱镜异画闪膜，发现不同镀膜工艺的魅力。',
   '收藏': '不断扩充你的典藏图鉴，让馆藏规模迈向全新高度。',
   '工坊': '在星尘工坊多多凝结与兑换，炼金术士总会收获意外奖赏。',
+  '鉴定': '细看每张卡的磨损度百分比与稀缺排位，极致的无瑕与极致的沧桑皆有奇遇。',
+  '炼金': '善用炼金工坊的 5 合 1 升阶、2 合 1 精修与批量提炼，点石成金。',
   '保底': '即便运气偶有起伏，保底机制也会在关键时刻为你托底。',
   '分享': '和好友互相传递每周的好运 Buff，共同解锁羁绊奖励。',
   '节日': '在特别的佳节之日回到展台拆包，会触发限定节日彩蛋。',

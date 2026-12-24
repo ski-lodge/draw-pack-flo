@@ -8,6 +8,7 @@
 
 import { Container, Mesh, MeshGeometry } from 'pixi.js';
 import { RARITY_META } from '../cards-config.js';
+import { isGradingAlchemyEnabled } from '../config/game-config.js';
 import {
   clamp,
   isFaceFrontFacing,
@@ -41,6 +42,7 @@ import {
   getRarityCrestBadgeTexture,
 } from '../textures.js';
 import { getCachedLiveMedia, getOrLoadLiveMedia } from './live-media.js';
+import { deriveCopySubMetrics } from '../game/card-grading.js';
 
 export const CARD_ASPECT = 9 / 16;
 
@@ -127,6 +129,7 @@ export class Card3DView {
     def,
     {
       foilVariant = null,
+      copy = null,
       packBrand = null,
       isCoarsePointer = false,
       cardW = 210,
@@ -140,6 +143,7 @@ export class Card3DView {
   ) {
     this.def = def;
     this.foilVariant = foilVariant;
+    this.cardCopy = copy;
     this.packBrand = packBrand;
     this.meta = RARITY_META[def.rarity];
     this.isCoarsePointer = isCoarsePointer;
@@ -318,11 +322,52 @@ export class Card3DView {
     this._newMat = m4Identity();
 
     this.resize(vw, vh, cardW);
+    this.setCardCopy(copy);
 
     if (!this.textureReady) {
       this.ensureTextureLoaded();
     } else if (def.liveMedia && !this.liveMedia) {
       this._ensureLiveMediaLoaded();
+    }
+  }
+
+  setCardCopy(copy) {
+    this.cardCopy = copy || null;
+    const gradingOn = isGradingAlchemyEnabled();
+    const sub = deriveCopySubMetrics(copy || { w: 450, s: 2048 });
+    const hu = this.frontShader.resources.holoUniforms.uniforms;
+    hu.uWear = gradingOn ? sub.wearNorm : 0;
+    hu.uWearSeed = gradingOn ? sub.shaderSeed : 0;
+
+    const baseRgb = this._edgeBaseRgb || [0.5, 0.5, 0.5];
+    const isSss = gradingOn && sub.wearBps <= 100;
+    const isScarred = gradingOn && sub.wearBps > 5500;
+    for (const edge of this.edges) {
+      const su = edge.shader.resources.solidUniforms.uniforms;
+      if (isSss && !edge.isCore) {
+        const gMix = 0.52;
+        su.uColorVec.set([
+          (baseRgb[0] * (1 - gMix) + 1.0 * gMix) * edge.shade,
+          (baseRgb[1] * (1 - gMix) + 0.86 * gMix) * edge.shade,
+          (baseRgb[2] * (1 - gMix) + 0.42 * gMix) * edge.shade,
+          1,
+        ]);
+      } else if (isScarred) {
+        const dim = edge.isCore ? 0.92 : 0.78;
+        su.uColorVec.set([
+          baseRgb[0] * edge.shade * dim,
+          baseRgb[1] * edge.shade * dim * 0.97,
+          baseRgb[2] * edge.shade * dim * 0.93,
+          1,
+        ]);
+      } else {
+        su.uColorVec.set([
+          baseRgb[0] * edge.shade,
+          baseRgb[1] * edge.shade,
+          baseRgb[2] * edge.shade,
+          1,
+        ]);
+      }
     }
   }
 
@@ -542,6 +587,7 @@ export class Card3DView {
     stageShakeY = 0,
     chargeState = null,
     pressProgress = 0,
+    compactShadow = false,
   }) {
     const totalRy = ry + flipDeg;
 
@@ -558,11 +604,15 @@ export class Card3DView {
     const frontFacing = isFaceFrontFacing(M, this.vw, this.vh, 0.6);
 
     const S = m4Identity(this._shadowMat);
-    m4Translate(S, x + stageShakeX, y + 18 * scale + stageShakeY, z - 8);
+    const shOffY = compactShadow ? 7 * scale : 18 * scale;
+    const shScaleX = compactShadow ? scale * 0.92 : scale;
+    const shScaleY = compactShadow ? scale * 0.86 : scale;
+    m4Translate(S, x + stageShakeX, y + shOffY + stageShakeY, z - 8);
     m4RotateZ(S, rz);
     m4RotateX(S, rx);
     m4RotateY(S, totalRy);
-    m4Scale(S, scale, scale, 1);
+    m4Scale(S, shScaleX, shScaleY, 1);
+    this.shadowShader.resources.solidUniforms.uniforms.uColorVec[3] = compactShadow ? 0.32 : 0.48;
     this._writePose(this.shadowShader, S, -5.5);
 
     const perspAA = 1400 / Math.max(200, 1400 - z);

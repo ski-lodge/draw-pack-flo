@@ -12,6 +12,7 @@
 
 import { Container } from 'pixi.js';
 import { RARITY_META } from '../cards-config.js';
+import { isGradingAlchemyEnabled } from '../config/game-config.js';
 import { getCardVoiceEntry } from '../config/voice-lines.js';
 import {
   clamp,
@@ -601,6 +602,7 @@ export function createMultiStageController({
 
     const view = new Card3DView(cardRec.def, {
       foilVariant: cardRec.foilVariant,
+      copy: cardRec.copy || null,
       packBrand: packDef.brand,
       isCoarsePointer,
       cardW: baseCardWidth,
@@ -809,12 +811,25 @@ export function createMultiStageController({
     const { def, foilVariant, rec } = cardObj;
     const rank = RARITY_META[def.rarity]?.rank || 3;
 
+    const gradingOn = isGradingAlchemyEnabled();
+    const app = gradingOn ? rec.appraisal || null : null;
     if (rec.wishFulfilled) {
       cardObj.view.setStatusBadge('wish', '★ 心愿达成');
+    } else if (app?.conditionGrade === 'SSS') {
+      cardObj.view.setStatusBadge('sss', `SSS ${app.wearPctStr}`);
+      sound.call('gradeSssChime');
+    } else if (app?.isRelic) {
+      cardObj.view.setStatusBadge('relic', `遗物 ${app.wearPctStr}`);
+    } else if (app?.isLuckyWear) {
+      cardObj.view.setStatusBadge('sss', `靓号 ${app.wearPctStr}`);
     } else if (rec.isNew) {
       cardObj.view.setStatusBadge('new', 'NEW');
     } else if (rec.stardustGain > 0) {
       cardObj.view.setStatusBadge('dust', `+${rec.stardustGain} 星尘`);
+    } else if (rec.collectionScoreGain > 0 && app) {
+      cardObj.view.setStatusBadge('sss', `${app.conditionGrade} ▲+${rec.collectionScoreGain}`);
+    } else if (app) {
+      cardObj.view.setStatusBadge('dust', `${app.conditionGrade} · ${app.wearPctStr}`);
     }
     cardObj.view.ensureTextureLoaded();
 

@@ -4,6 +4,8 @@
  */
 
 export const PACK_BRAND = {
+  ipId: 'frieren',
+  bagStyle: 'atelier',
   logo: 'PRISM',
   seriesCode: 'FRIEREN · S01',
   ipBadge: '芙莉莲 · S01',

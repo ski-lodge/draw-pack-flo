@@ -2,11 +2,20 @@
  * 玩家存档（Profile）数据模型 + 本地存储 + 旧档无损升级 + 多设备智能合并
  */
 
-import { GAME_CONFIG } from '../config/game-config.js';
+import { FOIL_VARIANTS } from '../cards-config.js';
+import { ACHIEVEMENTS, GAME_CONFIG } from '../config/game-config.js';
 import { getFortuneTierMeta } from '../config/fortunes.js';
 import { DEFAULT_PACK_ID, getAllPacks, getPackById } from '../packs-registry.js';
+import {
+  createCardCopy,
+  evaluateCardAppraisal,
+  MAX_COPIES_PER_CARD,
+  normalizeCardCopy,
+  sortCopiesByRarityScore,
+} from './card-grading.js';
+import { todayKey } from './date-utils.js';
 
-export const PROFILE_VERSION = 5;
+export const PROFILE_VERSION = 6;
 const LOCAL_PREFIX = 'prism-profile-v3:'; // 保持同一本地存储前缀以无缝继承旧版存档
 const LEGACY_V2_KEY = 'prism-archive-v2';
 const LEGACY_V1_KEY = 'prism-frieren-binder-v1';
@@ -27,6 +36,11 @@ export function createEmptyProfile() {
     buffs: { luck: 0, regret: 0, selector: 0, god: 0, boxExpand: 0 },
     packBoxUnlocked: false,
     packBoxes: {}, // { [ipId]: { slots: 2..5 } } 各 IP 独立卡盒槽位容量
+    unlocks: {
+      shake: false, // 老板提示后解锁：摇包听声验包 + 听声鉴卡玩法
+      shakeParticles: false, // 达成成就奖励后解锁：摇包粒子光效提示
+      guidedFeatures: [], // 已展示过新功能聚焦引导动画的模块 key
+    },
     daily: {
       lastLoginDate: null,
       loginStreak: 0,
@@ -37,6 +51,8 @@ export function createEmptyProfile() {
       lastOracleDate: null,
       oracleWeek: null, // ISO week key 'YYYY-Www'
       oracleWeekCount: 0, // 本周已占卜次数（上限 2）
+      soundChallengeDate: null, // 听声鉴卡当日日期
+      soundChallengeCount: 0, // 今日已挑战次数（上限 3）
       todayBuffs: [], // [{ buff, amount, source, date, obtainedAt }]
     },
     share: {
@@ -82,6 +98,10 @@ export function createEmptyProfile() {
       luckRedeemed: 0,
       luckHighRedeemed: 0,
       shakeCount: 0,
+      soundQuizPlayed: 0,
+      soundQuizCorrect: 0,
+      soundQuizStreak: 0,
+      soundQuizMaxStreak: 0,
       galleryVisits: 0,
       galleryFlips: 0,
       themeSwitches: 0,
@@ -95,11 +115,36 @@ export function createEmptyProfile() {
       distinctFestivals: 0,
       oracleUsed: 0,
       shopkeeperNags: 0,
+      shopkeeperStrikes: 0,
+      shopkeeperReopens: 0,
       boxExpansions: 0,
+      sssCards: 0,
+      relicOrLuckyCards: 0,
+      tradeUps: 0,
+      cardPolishes: 0,
+      cardsDismantled: 0,
+      targetedCrafts: 0,
+    },
+    shopkeeper: {
+      day3GiftClaimed: false,
+      lastGreetDate: null,
+      lastMoodGiftDate: null,
+      lastSecretDate: null,
+      closedDate: null,
+      reopenedDate: null,
+      reopenCount: 0,
+      strikeCount: 0,
+      affinity: 0,
+      dryStreak: 0,
+      lastPull: null,
+      todayFriendRef: null,
+      recentLineIds: [],
     },
     festivalKeys: [],
     revealedHints: [],
+    consumedCopyIds: [], // 已分解或合成消耗的副本短 ID 滚动墓碑（防多设备同步复活）
     achievements: {},
+    claimedAchievements: {},
     packs: {},
   };
 }
@@ -163,9 +208,17 @@ export function normalizeProfile(raw) {
     ...base,
     ...raw,
     buffs: { ...base.buffs, ...(raw.buffs || {}) },
+    unlocks: {
+      shake: Boolean(raw.unlocks?.shake),
+      shakeParticles: Boolean(raw.unlocks?.shakeParticles),
+      guidedFeatures: Array.isArray(raw.unlocks?.guidedFeatures)
+        ? [...new Set(raw.unlocks.guidedFeatures.filter(Boolean))]
+        : [],
+    },
     daily: {
       ...base.daily,
       ...(raw.daily || {}),
+      soundChallengeCount: Math.max(0, Number(raw.daily?.soundChallengeCount) || 0),
       todayBuffs: Array.isArray(raw.daily?.todayBuffs)
         ? raw.daily.todayBuffs.filter((x) => x && x.buff && x.date).slice(0, 12)
         : [],
@@ -182,9 +235,28 @@ export function normalizeProfile(raw) {
       sentHistory: Array.isArray(rawShare.sentHistory) ? rawShare.sentHistory.filter((x) => x?.tokenId).slice(0, 20) : [],
     },
     stats: { ...base.stats, ...(raw.stats || {}) },
+    shopkeeper: {
+      ...base.shopkeeper,
+      ...(raw.shopkeeper && typeof raw.shopkeeper === 'object' ? raw.shopkeeper : {}),
+      day3GiftClaimed: Boolean(raw.shopkeeper?.day3GiftClaimed),
+      reopenCount: Math.max(0, Number(raw.shopkeeper?.reopenCount) || 0),
+      strikeCount: Math.max(0, Number(raw.shopkeeper?.strikeCount) || 0),
+      affinity: Math.max(0, Number(raw.shopkeeper?.affinity) || 0),
+      dryStreak: Math.max(0, Number(raw.shopkeeper?.dryStreak) || 0),
+      recentLineIds: Array.isArray(raw.shopkeeper?.recentLineIds)
+        ? raw.shopkeeper.recentLineIds.filter(Boolean).slice(0, 18)
+        : [],
+    },
     festivalKeys: Array.isArray(raw.festivalKeys) ? [...new Set(raw.festivalKeys.filter(Boolean))] : [],
     revealedHints: Array.isArray(raw.revealedHints) ? [...new Set(raw.revealedHints.filter(Boolean))] : [],
+    consumedCopyIds: Array.isArray(raw.consumedCopyIds)
+      ? [...new Set(raw.consumedCopyIds.filter((x) => typeof x === 'string' && x.length > 0))].slice(0, 160)
+      : [],
     achievements: { ...(raw.achievements || {}) },
+    claimedAchievements:
+      raw.claimedAchievements && typeof raw.claimedAchievements === 'object'
+        ? { ...raw.claimedAchievements }
+        : { ...(raw.achievements || {}) },
     wishes: raw.wishes && typeof raw.wishes === 'object' ? { ...raw.wishes } : {},
     favoriteCard:
       raw.favoriteCard && raw.favoriteCard.packId && raw.favoriteCard.cardId
@@ -213,8 +285,19 @@ export function normalizeProfile(raw) {
   p.stardust = Math.max(0, Number(raw.stardust) || 0);
   p.giftLetterSeen = Boolean(raw.giftLetterSeen);
 
+  // 旧档首次升级：先在副本归一化前按旧重复卡计数补发初始星尘，防止重复发放
+  if (!raw._dustMigrated) {
+    const retro = computeRetroactiveStardust(raw.packs);
+    if (retro > 0 && p.stardust === 0) {
+      p.stardust += retro;
+      p.stats.stardustEarned = Math.max(p.stats.stardustEarned || 0, retro);
+    }
+    p._dustMigrated = true;
+  }
+
+  const consumedSet = new Set(p.consumedCopyIds);
   for (const [id, st] of Object.entries(raw.packs || {})) {
-    p.packs[id] = normalizePackState(st);
+    p.packs[id] = normalizePackState(st, id, p.favoriteCard, consumedSet);
   }
 
   if (p.daily.lastFortune) {
@@ -227,24 +310,125 @@ export function normalizeProfile(raw) {
     }
   }
 
-  // 旧档首次升级：把之前抽到的重复卡温柔折算成初始星尘
-  if (!raw._dustMigrated) {
-    const retro = computeRetroactiveStardust(p.packs);
-    if (retro > 0 && p.stardust === 0) {
-      p.stardust += retro;
-      p.stats.stardustEarned = Math.max(p.stats.stardustEarned || 0, retro);
-    }
-    p._dustMigrated = true;
-  }
-
   return p;
 }
 
-function normalizePackState(st) {
+function hashCardKey(str) {
+  let h = 2166136261 >>> 0;
+  const s = String(str || '');
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h >>> 0;
+}
+
+function normalizeFoilLabels(rawFoils, copies = []) {
+  const validLabels = new Set();
+  for (const item of Array.isArray(rawFoils) ? rawFoils : []) {
+    if (!item || item === 'standard') continue;
+    if (item === 'prism' || String(item).includes('棱镜')) {
+      const v = FOIL_VARIANTS.find((f) => f.key === 'prism');
+      if (v) validLabels.add(v.label);
+    } else if (item === 'reverse' || String(item).includes('逆闪')) {
+      const v = FOIL_VARIANTS.find((f) => f.key === 'reverse');
+      if (v) validLabels.add(v.label);
+    }
+  }
+  for (const c of copies) {
+    if (c?.f === 2) {
+      const v = FOIL_VARIANTS.find((f) => f.key === 'prism');
+      if (v) validLabels.add(v.label);
+    } else if (c?.f === 1) {
+      const v = FOIL_VARIANTS.find((f) => f.key === 'reverse');
+      if (v) validLabels.add(v.label);
+    }
+  }
+  return [...validLabels];
+}
+
+export function normalizeOwnedCardRecord(
+  cardId,
+  rawRec,
+  def,
+  { isFavorite = false, consumedSet = null } = {}
+) {
+  const recObj = rawRec && typeof rawRec === 'object' ? rawRec : { count: 1, foils: [] };
+  const preFoils = normalizeFoilLabels(recObj.foils, []);
+  let copies = [];
+
+  if (Array.isArray(recObj.copies) && recObj.copies.length > 0) {
+    const byId = new Map();
+    for (const rawCopy of recObj.copies) {
+      if (!rawCopy || typeof rawCopy !== 'object') continue;
+      const norm = normalizeCardCopy(rawCopy);
+      byId.set(norm.i, norm);
+    }
+    const allValid = [...byId.values()];
+    const unconsumed = consumedSet
+      ? allValid.filter((c) => !consumedSet.has(c.i))
+      : allValid;
+    // 孤本保护：即便同步墓碑过滤后为空，已点亮图鉴卡也至少保留最优 1 张副本
+    copies =
+      unconsumed.length > 0
+        ? unconsumed
+        : allValid.length > 0
+          ? [sortCopiesByRarityScore(def || 'common', allValid)[0]]
+          : [];
+  }
+
+  // 旧档无损温柔迁移：若尚无实体副本，确定性生成 1 张崭新出厂（2.20%~7.39%）纪念主卡，本命守护卡保底 1.60%~2.79% SS 金标
+  if (copies.length === 0) {
+    const h = hashCardKey(cardId);
+    const legacyWear = isFavorite ? 160 + (h % 120) : 220 + (h % 520);
+    const legacyFoilCode = preFoils.some((x) => x.includes('棱镜'))
+      ? 2
+      : preFoils.some((x) => x.includes('逆闪'))
+        ? 1
+        : 0;
+    // 选取居中度较高的确定性种子，确保老玩家藏品初始品相温润体面
+    const legacySeed = ((h >>> 8) & 0x3fff) | 0x0100;
+    copies = [
+      createCardCopy({
+        id: `lg_${(h % 1679616).toString(36)}`,
+        wearBps: legacyWear,
+        seed: legacySeed,
+        foilCode: legacyFoilCode,
+        locked: isFavorite ? true : null,
+      }),
+    ];
+  }
+
+  const maxCap = GAME_CONFIG.alchemy?.maxCopiesPerCard || MAX_COPIES_PER_CARD;
+  const sorted = sortCopiesByRarityScore(def || 'common', copies).slice(0, maxCap);
+  const foils = normalizeFoilLabels(recObj.foils, sorted);
+  const out = {
+    count: Math.max(sorted.length, Number(recObj.count) || 1),
+    foils,
+    copies: sorted,
+  };
+  if (recObj.primaryId && sorted.some((c) => c.i === recObj.primaryId)) {
+    out.primaryId = recObj.primaryId;
+  }
+  return out;
+}
+
+function normalizePackState(st, packId = DEFAULT_PACK_ID, favoriteCard = null, consumedSet = null) {
   const s = createEmptyPackState();
   if (!st || typeof st !== 'object') return s;
   s.packsOpened = Number(st.packsOpened) || 0;
-  s.owned = st.owned && typeof st.owned === 'object' ? st.owned : {};
+  const packDef = getPackById(packId);
+  const cardById = new Map((packDef?.cards || []).map((c) => [c.id, c]));
+  const rawOwned = st.owned && typeof st.owned === 'object' ? st.owned : {};
+  s.owned = {};
+  for (const [cardId, rawRec] of Object.entries(rawOwned)) {
+    if (!rawRec) continue;
+    const isFav = Boolean(favoriteCard && favoriteCard.packId === packId && favoriteCard.cardId === cardId);
+    s.owned[cardId] = normalizeOwnedCardRecord(cardId, rawRec, cardById.get(cardId), {
+      isFavorite: isFav,
+      consumedSet,
+    });
+  }
   s.pity = {
     soft: Number(st.pity?.soft ?? st.pitySinceUltra) || 0,
     hard: Number(st.pity?.hard) || 0,
@@ -304,6 +488,9 @@ export function mergeProfiles(a, b) {
   }
   for (const [k, v] of Object.entries(older.achievements)) {
     if (!out.achievements[k]) out.achievements[k] = v;
+  }
+  for (const [k, v] of Object.entries(older.claimedAchievements || {})) {
+    if (!out.claimedAchievements[k]) out.claimedAchievements[k] = v;
   }
   out.revealedHints = [...new Set([...(newer.revealedHints || []), ...(older.revealedHints || [])])];
   out.festivalKeys = [...new Set([...(newer.festivalKeys || []), ...(older.festivalKeys || [])])];
@@ -379,6 +566,23 @@ export function mergeProfiles(a, b) {
     .slice(0, 366);
 
   out.packBoxUnlocked = Boolean(older.packBoxUnlocked || newer.packBoxUnlocked);
+  out.unlocks = {
+    shake: Boolean(older.unlocks?.shake || newer.unlocks?.shake),
+    shakeParticles: Boolean(older.unlocks?.shakeParticles || newer.unlocks?.shakeParticles),
+    guidedFeatures: [
+      ...new Set([...(older.unlocks?.guidedFeatures || []), ...(newer.unlocks?.guidedFeatures || [])]),
+    ],
+  };
+  if (newer.daily?.soundChallengeDate && newer.daily.soundChallengeDate === older.daily?.soundChallengeDate) {
+    out.daily.soundChallengeDate = newer.daily.soundChallengeDate;
+    out.daily.soundChallengeCount = Math.max(
+      Number(newer.daily.soundChallengeCount) || 0,
+      Number(older.daily?.soundChallengeCount) || 0
+    );
+  } else if ((older.daily?.soundChallengeDate || '') > (newer.daily?.soundChallengeDate || '')) {
+    out.daily.soundChallengeDate = older.daily.soundChallengeDate;
+    out.daily.soundChallengeCount = Math.max(0, Number(older.daily?.soundChallengeCount) || 0);
+  }
   const allBoxIps = new Set([
     ...Object.keys(older.packBoxes || {}),
     ...Object.keys(newer.packBoxes || {}),
@@ -389,16 +593,72 @@ export function mergeProfiles(a, b) {
     out.packBoxes[ipId] = { slots: Math.max(sA, sB) };
   }
 
+  // 合并卡牌店老板互动状态（避免重复领第 3 天见面礼或丢好感度/打烊记录）
+  const skNew = newer.shopkeeper || {};
+  const skOld = older.shopkeeper || {};
+  out.shopkeeper = {
+    ...out.shopkeeper,
+    day3GiftClaimed: Boolean(skNew.day3GiftClaimed || skOld.day3GiftClaimed),
+    lastGreetDate: [skNew.lastGreetDate, skOld.lastGreetDate].filter(Boolean).sort().pop() || null,
+    lastMoodGiftDate: [skNew.lastMoodGiftDate, skOld.lastMoodGiftDate].filter(Boolean).sort().pop() || null,
+    lastSecretDate: [skNew.lastSecretDate, skOld.lastSecretDate].filter(Boolean).sort().pop() || null,
+    closedDate: skNew.closedDate || (skNew.reopenedDate === skOld.closedDate ? null : skOld.closedDate) || null,
+    reopenedDate: [skNew.reopenedDate, skOld.reopenedDate].filter(Boolean).sort().pop() || null,
+    reopenCount: Math.max(Number(skNew.reopenCount) || 0, Number(skOld.reopenCount) || 0),
+    strikeCount: Math.max(Number(skNew.strikeCount) || 0, Number(skOld.strikeCount) || 0),
+    affinity: Math.max(Number(skNew.affinity) || 0, Number(skOld.affinity) || 0),
+    dryStreak: Number(skNew.dryStreak) || 0,
+    lastPull: skNew.lastPull || skOld.lastPull || null,
+    todayFriendRef: skNew.todayFriendRef || skOld.todayFriendRef || null,
+    recentLineIds: [...new Set([...(skNew.recentLineIds || []), ...(skOld.recentLineIds || [])])].slice(0, 18),
+  };
+
+  out.consumedCopyIds = [
+    ...new Set([...(newer.consumedCopyIds || []), ...(older.consumedCopyIds || [])]),
+  ].slice(0, 160);
+  const consumedSet = new Set(out.consumedCopyIds);
+  const maxCap = GAME_CONFIG.alchemy?.maxCopiesPerCard || MAX_COPIES_PER_CARD;
+
   for (const [packId, st] of Object.entries(older.packs)) {
     const target = getPackState(out, packId);
+    const packDef = getPackById(packId);
+    const cardById = new Map((packDef?.cards || []).map((c) => [c.id, c]));
     target.packsOpened = Math.max(target.packsOpened, st.packsOpened);
     for (const [cardId, rec] of Object.entries(st.owned)) {
+      const def = cardById.get(cardId);
       const cur = target.owned[cardId];
       if (!cur) {
-        target.owned[cardId] = { count: rec.count, foils: [...(rec.foils || [])] };
+        target.owned[cardId] = normalizeOwnedCardRecord(cardId, rec, def, {
+          isFavorite: Boolean(out.favoriteCard?.packId === packId && out.favoriteCard?.cardId === cardId),
+          consumedSet,
+        });
       } else {
-        cur.count = Math.max(cur.count, rec.count);
-        cur.foils = [...new Set([...(cur.foils || []), ...(rec.foils || [])])];
+        const mergedById = new Map();
+        for (const c of [...(cur.copies || []), ...(rec.copies || [])]) {
+          if (!c?.i) continue;
+          const prev = mergedById.get(c.i);
+          if (!prev) {
+            mergedById.set(c.i, { ...c });
+          } else {
+            mergedById.set(c.i, {
+              ...prev,
+              f: Math.max(prev.f || 0, c.f || 0),
+              ...(prev.l || c.l ? { l: 1 } : {}),
+            });
+          }
+        }
+        const allMerged = [...mergedById.values()];
+        const unconsumed = allMerged.filter((c) => !consumedSet.has(c.i));
+        const finalCopies = sortCopiesByRarityScore(
+          def || 'common',
+          unconsumed.length > 0 ? unconsumed : allMerged.slice(0, 1)
+        ).slice(0, maxCap);
+        cur.copies = finalCopies;
+        cur.foils = normalizeFoilLabels([...(cur.foils || []), ...(rec.foils || [])], finalCopies);
+        cur.count = Math.max(cur.count, rec.count, finalCopies.length);
+        if (!cur.primaryId && rec.primaryId && finalCopies.some((c) => c.i === rec.primaryId)) {
+          cur.primaryId = rec.primaryId;
+        }
       }
     }
   }
@@ -411,4 +671,204 @@ export function isProfileEmpty(profile) {
   if (!profile) return true;
   if ((profile.stats?.packsOpened || 0) > 0) return false;
   return !Object.values(profile.packs || {}).some((st) => Object.keys(st.owned || {}).length > 0);
+}
+
+/**
+ * 构建默认测试账号（admin / 112233）的全功能解锁测试档案
+ * - 全部卡盒、摇包听声、摇包粒子光效、听声鉴卡、全系列图鉴精选卡与异画闪膜一步就绪
+ * - 预置 0.05% SSS 神迹孤品、99.20% SP 千年遗物、8.88% 靓号磨损及各阶级充足多余副本，方便立即测试 5合1升阶 / 2合1精修 / 一键分解 / 定向锻造
+ */
+export function createAdminFullUnlockProfile() {
+  const today = todayKey();
+  const p = createEmptyProfile();
+  const now = Date.now();
+  p.updatedAt = now;
+  p.welcomeGranted = true;
+  p.giftLetterSeen = true;
+  p.tickets = 30;
+  p.stardust = 1280;
+  p.buffs = { luck: 5, regret: 5, selector: 3, god: 3, boxExpand: 3 };
+  p.packBoxUnlocked = true;
+  p.packBoxes = {
+    frieren: { slots: 5 },
+    jjk: { slots: 4 },
+    kny: { slots: 4 },
+  };
+  p.unlocks = {
+    shake: true,
+    shakeParticles: true,
+    guidedFeatures: ['packBox', 'shake', 'soundChallenge', 'shakeParticles'],
+  };
+  p.daily = {
+    ...p.daily,
+    lastLoginDate: today,
+    loginStreak: 15,
+    lastSupplyDate: today,
+    soundChallengeDate: today,
+    soundChallengeCount: 0,
+    todayBuffs: [
+      { buff: 'luck', amount: 1, source: '管理员每日开运祝福', date: today, obtainedAt: now - 30000 },
+      { buff: 'regret', amount: 1, source: '测试库存就绪', date: today, obtainedAt: now - 15000 },
+    ],
+  };
+  p.stats = {
+    ...p.stats,
+    loginDays: 15,
+    maxLoginStreak: 15,
+    nfcDays: 5,
+    packsOpened: 28,
+    cardsFlipped: 140,
+    holoHits: 14,
+    ultraHits: 8,
+    highHits: 12,
+    secretHits: 4,
+    liveHits: 3,
+    foilHits: 12,
+    prismHits: 6,
+    godPacks: 1,
+    stardustEarned: 1600,
+    shakeCount: 18,
+    soundQuizPlayed: 3,
+    soundQuizCorrect: 3,
+    soundQuizStreak: 3,
+    soundQuizMaxStreak: 3,
+    shopkeeperNags: 2,
+    boxExpansions: 2,
+    sssCards: 3,
+    relicOrLuckyCards: 3,
+  };
+
+  let favCard = null;
+  let showcaseTopCardCn = '';
+  let specialIdx = 0;
+
+  for (const pack of getAllPacks()) {
+    const st = getPackState(p, pack.id);
+    st.packsOpened = 9;
+    st.pity = { soft: 3, hard: 11 };
+    for (const c of pack.cards) {
+      const h = hashCardKey(`${pack.id}:${c.id}`);
+      const hTag = h.toString(36);
+      if (c.rarity === 'live' || c.rarity === 'secret' || c.rarity === 'ultra' || c.rarity === 'holo') {
+        let copies;
+        if (!favCard && (c.rarity === 'live' || c.rarity === 'secret')) {
+          favCard = { packId: pack.id, cardId: c.id };
+          showcaseTopCardCn = c.cnName || c.name || '';
+          // 镇馆本命卡：0.05% 极品零磨 SSS 神迹孤品 + 1 张 6.40% 副卡（供测试 2合1 融合精修）
+          copies = [
+            createCardCopy({ id: `ad_${hTag}_1`, wearBps: 5, seed: 2, foilCode: 2, locked: true }),
+            createCardCopy({ id: `ad_${hTag}_2`, wearBps: 640, seed: 1024, foilCode: 1, locked: false }),
+          ];
+        } else if (specialIdx === 0 && c.rarity === 'secret') {
+          specialIdx++;
+          // 8.88% 吉祥靓号磨损秘藏卡 + 2 张升阶测试副卡
+          copies = [
+            createCardCopy({ id: `ad_${hTag}_1`, wearBps: 888, seed: 18, foilCode: 2, locked: true }),
+            createCardCopy({ id: `ad_${hTag}_2`, wearBps: 310, seed: 412, foilCode: 1, locked: false }),
+            createCardCopy({ id: `ad_${hTag}_3`, wearBps: 1580, seed: 920, foilCode: 0, locked: false }),
+          ];
+        } else if (specialIdx === 1 && c.rarity === 'ultra') {
+          specialIdx++;
+          // 99.20% SP 千年遗物极限战损金卡 + 1 张普通副卡
+          copies = [
+            createCardCopy({ id: `ad_${hTag}_1`, wearBps: 9920, seed: 333, foilCode: 1, locked: true }),
+            createCardCopy({ id: `ad_${hTag}_2`, wearBps: 1420, seed: 880, foilCode: 0, locked: false }),
+          ];
+        } else {
+          // 其余高罕卡各配 2 张副本（1 张崭新主卡 + 1 张多余副本供测试 5合1升阶 / 2合1精修 / 分解）
+          const w1 = 140 + (h % 480);
+          const w2 = 960 + ((h >>> 5) % 2100);
+          copies = [
+            createCardCopy({ id: `ad_${hTag}_1`, wearBps: w1, seed: h & 0x1fff, foilCode: (h % 2) + 1, locked: false }),
+            createCardCopy({ id: `ad_${hTag}_2`, wearBps: w2, seed: (h >>> 4) & 0xffff, foilCode: h % 2, locked: false }),
+          ];
+        }
+        st.owned[c.id] = normalizeOwnedCardRecord(c.id, {
+          count: copies.length,
+          foils: ['逆闪异画', '棱镜星尘'],
+          copies,
+        }, c);
+      } else if (Object.keys(st.owned).length < Math.min(18, pack.cards.length - 4)) {
+        // 已拥有的常驻/稀有卡也配备 2~3 张不同磨损副本（含 <3% 低磨升阶好胚与 >20% 冗余分解卡），并留出部分未解锁卡供测试「定向锻造」
+        const wBest = 120 + (h % 360);
+        const wSpare1 = 1100 + ((h >>> 3) % 1800);
+        const wSpare2 = 2600 + ((h >>> 7) % 2400);
+        const copies = [
+          createCardCopy({ id: `ad_${hTag}_1`, wearBps: wBest, seed: h & 0x2fff, foilCode: h % 3 === 0 ? 1 : 0, locked: false }),
+          createCardCopy({ id: `ad_${hTag}_2`, wearBps: wSpare1, seed: (h >>> 5) & 0xffff, foilCode: 0, locked: false }),
+          ...(h % 2 === 0
+            ? [createCardCopy({ id: `ad_${hTag}_3`, wearBps: wSpare2, seed: (h >>> 9) & 0xffff, foilCode: 0, locked: false })]
+            : []),
+        ];
+        st.owned[c.id] = normalizeOwnedCardRecord(c.id, {
+          count: copies.length,
+          foils: [],
+          copies,
+        }, c);
+      }
+    }
+  }
+  p.favoriteCard = favCard;
+  let totalUnique = 0;
+  let explored = 0;
+  let completed = 0;
+  let sssCount = 0;
+  let relicOrLuckyCount = 0;
+  for (const pack of getAllPacks()) {
+    const ownedMap = p.packs[pack.id]?.owned || {};
+    const ownedIds = Object.keys(ownedMap);
+    totalUnique += ownedIds.length;
+    if (ownedIds.length > 0) explored += 1;
+    if (pack.cards.length > 0 && pack.cards.every((c) => ownedIds.includes(c.id))) {
+      completed += 1;
+    }
+    for (const c of pack.cards) {
+      const rec = ownedMap[c.id];
+      if (!rec?.copies) continue;
+      for (const cp of rec.copies) {
+        const app = evaluateCardAppraisal(c, cp);
+        if (app.conditionGrade === 'SSS') sssCount += 1;
+        if (app.isRelic || app.isLuckyWear) relicOrLuckyCount += 1;
+      }
+    }
+  }
+  p.stats.totalUniqueCards = totalUnique;
+  p.stats.packsExplored = explored;
+  p.stats.completedSets = completed;
+  p.stats.hasFavorite = favCard ? 1 : 0;
+  p.stats.sssCards = Math.max(p.stats.sssCards || 0, sssCount);
+  p.stats.relicOrLuckyCards = Math.max(p.stats.relicOrLuckyCards || 0, relicOrLuckyCount);
+
+  p.shopkeeper = {
+    ...p.shopkeeper,
+    day3GiftClaimed: true,
+    lastGreetDate: today,
+    affinity: 56,
+    dryStreak: 0,
+    lastPull: {
+      date: today,
+      packId: p.activePackId,
+      packName: '芙莉莲 · 旅途典藏',
+      topRarity: 'live',
+      topRank: 6,
+      topCardCn: showcaseTopCardCn || '葬送的芙莉莲',
+      isGod: false,
+      isDoubleHigh: true,
+    },
+  };
+  for (const ach of ACHIEVEMENTS) {
+    const val = Number(p.stats[ach.stat]) || 0;
+    if (val >= ach.goal) {
+      p.achievements[ach.id] = now - 86400000;
+      p.claimedAchievements[ach.id] = now - 86400000;
+    }
+  }
+  p.achievements['shake-10'] = now - 86400000;
+  p.claimedAchievements['shake-10'] = now - 86400000;
+  p.achievements['sound-quiz-3'] = now - 43200000;
+  p.claimedAchievements['sound-quiz-3'] = now - 43200000;
+  // 预留 2 项已达成成就为「待手动领取」，方便测试红点提醒与手动领奖流程
+  delete p.claimedAchievements['packs-10'];
+  delete p.claimedAchievements['live-1'];
+  return normalizeProfile(p);
 }

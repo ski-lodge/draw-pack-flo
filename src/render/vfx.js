@@ -63,6 +63,24 @@ export const PEEK_PIXEL_PALETTE = {
   },
 };
 
+export const IP_BURST_PALETTES = {
+  frieren: {
+    rings: ['#4fd9a0', '#ffd34d', '#6cc8ff'],
+    sparks: ['#ffffff', '#4fd9a0', '#ffd34d', '#6cc8ff', '#ff8ad4'],
+    confetti: ['#4fd9a0', '#63f0cf', '#ffd34d', '#6cc8ff', '#a288ff', '#ff8ad4', '#ffffff'],
+  },
+  jjk: {
+    rings: ['#a855f7', '#f43f5e', '#38bdf8'],
+    sparks: ['#f8fafc', '#c084fc', '#f43f5e', '#38bdf8', '#818cf8'],
+    confetti: ['#a855f7', '#f43f5e', '#38bdf8', '#c084fc', '#ef4444', '#6366f1', '#f8fafc'],
+  },
+  kny: {
+    rings: ['#ef4444', '#f59e0b', '#06b6d4'],
+    sparks: ['#fffbeb', '#f97316', '#facc15', '#06b6d4', '#ef4444', '#fb7185'],
+    confetti: ['#ef4444', '#f97316', '#facc15', '#06b6d4', '#38bdf8', '#fb7185', '#fff7ed'],
+  },
+};
+
 export class VfxRenderer {
   constructor(isCoarsePointer = false, prefersReducedMotion = false) {
     this.isCoarsePointer = isCoarsePointer;
@@ -94,14 +112,17 @@ export class VfxRenderer {
     this._polyScratch = new Array(16);
   }
 
-  preloadConfettiPool(isGodPack = false) {
+  preloadConfettiPool(isGodPack = false, ipId = 'frieren') {
     this.confettiBits = [];
-    const count = this.isCoarsePointer ? 120 : isGodPack ? 260 : 210;
+    this.confettiIpId = ipId || 'frieren';
+    const count = this.isCoarsePointer ? 96 : isGodPack ? 210 : 168;
+    const ipPal = IP_BURST_PALETTES[ipId]?.confetti || [...RAINBOW_PALETTE, '#ffffff'];
     const palette = isGodPack
-      ? ['#ffd454', '#fff4b8', '#ff66dc', '#5ce6ff', '#a288ff', '#ffffff']
-      : [...RAINBOW_PALETTE, '#ffffff'];
+      ? ['#ffd454', '#fff4b8', ipPal[0], ipPal[1], ipPal[3], '#ffffff']
+      : ipPal;
     for (let i = 0; i < count; i++) {
       this.confettiBits.push({
+        ipMode: this.confettiIpId,
         shapeIdx: i % 3,
         color: hexStrToInt(palette[i % palette.length]),
       });
@@ -873,8 +894,9 @@ export class VfxRenderer {
           b.vz = rand(0, 160);
         }
 
+        const grav = b.ipMode === 'frieren' ? 1650 : b.ipMode === 'kny' && b.shapeIdx === 0 ? 1150 : 2450;
         b.z += b.vz * dt;
-        b.vy += 2600 * dt;
+        b.vy += grav * dt;
         b.vx += (Math.sin(b.phase) * b.flutterAmp + b.driftX) * dt;
 
         const speed = Math.hypot(b.vx, b.vy);
@@ -898,22 +920,70 @@ export class VfxRenderer {
         const sr = Math.sin(b.rot * DEG2RAD);
         const foreshorten = Math.cos((b.rot - b.rot0) * 0.7 * DEG2RAD);
 
-        if (b.shapeIdx === 0) {
-          const rx = Math.max(0.8, 4.4 * k);
-          const ry = Math.max(0.6, Math.abs(4.4 * k * foreshorten));
-          this.solidGfx.ellipse(sx, sy, rx, ry).fill({ color: b.color, alpha: 0.96 });
-        } else if (b.shapeIdx === 1) {
-          const hw = 3.4 * k;
-          const hh = 6.0 * k * foreshorten;
-          const c0x = -hw * cr - -hh * sr, c0y = -hw * sr + -hh * cr;
-          const c1x = hw * cr - -hh * sr,  c1y = hw * sr + -hh * cr;
-          const c2x = hw * cr - hh * sr,   c2y = hw * sr + hh * cr;
-          const c3x = -hw * cr - hh * sr,  c3y = -hw * sr + hh * cr;
-          this.solidGfx
-            .poly([sx + c0x, sy + c0y, sx + c1x, sy + c1y, sx + c2x, sy + c2y, sx + c3x, sy + c3y], true)
-            .fill({ color: b.color, alpha: 0.96 });
+        if (b.ipMode === 'jjk') {
+          if (b.shapeIdx === 0) {
+            // 咒术回战 · 飘飞封印咒符纸条（米白符纸 + 中央绯红咒纹竖道）
+            const hw = 2.6 * k;
+            const hh = 8.4 * k * Math.max(0.32, Math.abs(foreshorten));
+            const c0x = -hw * cr - -hh * sr, c0y = -hw * sr + -hh * cr;
+            const c1x = hw * cr - -hh * sr,  c1y = hw * sr + -hh * cr;
+            const c2x = hw * cr - hh * sr,   c2y = hw * sr + hh * cr;
+            const c3x = -hw * cr - hh * sr,  c3y = -hw * sr + hh * cr;
+            this.solidGfx
+              .poly([sx + c0x, sy + c0y, sx + c1x, sy + c1y, sx + c2x, sy + c2y, sx + c3x, sy + c3y], true)
+              .fill({ color: 0xf4ead5, alpha: 0.94 });
+            this.solidGfx
+              .moveTo(sx - sr * hh * 0.65, sy + cr * hh * 0.65)
+              .lineTo(sx + sr * hh * 0.65, sy - cr * hh * 0.65)
+              .stroke({ color: 0xe11d48, alpha: 0.9, width: Math.max(1, 1.3 * k) });
+          } else {
+            // 咒力尖锐暗紫/绯红菱形晶体碎片 + 辉光边
+            const hw = 3.2 * k;
+            const hh = 7.4 * k * Math.max(0.3, Math.abs(foreshorten));
+            const pts = [
+              sx - sr * hh, sy + cr * hh,
+              sx + cr * hw, sy + sr * hw,
+              sx + sr * hh, sy - cr * hh,
+              sx - cr * hw, sy - sr * hw,
+            ];
+            this.solidGfx.poly(pts, true).fill({ color: b.shapeIdx === 1 ? 0x160a26 : b.color, alpha: 0.94 });
+            this.glowGfx.poly(pts, true).stroke({ color: b.color, alpha: 0.72, width: 1.4 });
+          }
+        } else if (b.ipMode === 'kny') {
+          if (b.shapeIdx === 0) {
+            // 鬼灭之刃 · 炽热火星余烬（发光火芯）
+            const r = Math.max(1.4, 3.1 * k);
+            this.glowGfx.circle(sx, sy, r * 2.2).fill({ color: 0xf97316, alpha: 0.38 });
+            this.glowGfx.circle(sx, sy, r).fill({ color: 0xfef08a, alpha: 0.95 });
+          } else if (b.shapeIdx === 1) {
+            // 浮世绘水滴浪沫（晶莹冰蓝水珠）
+            const r = Math.max(1.5, 3.5 * k);
+            this.solidGfx.ellipse(sx, sy, r * 0.75, r * 1.25).fill({ color: 0x38bdf8, alpha: 0.88 });
+            this.glowGfx.circle(sx, sy - r * 0.25, r * 0.45).fill({ color: 0xf0f9ff, alpha: 0.9 });
+          } else {
+            // 紫藤/樱色落瓣（微弯花瓣）
+            const rx = Math.max(1.2, 4.8 * k);
+            const ry = Math.max(0.9, Math.abs(3.0 * k * foreshorten));
+            this.solidGfx.ellipse(sx, sy, rx, ry).fill({ color: 0xfb7185, alpha: 0.92 });
+            this.glowGfx.ellipse(sx, sy, rx * 0.65, ry * 0.65).fill({ color: 0xffedd5, alpha: 0.4 });
+          }
         } else {
-          this._drawTransformedStar(this.solidGfx, CONF_STAR, sx, sy, k, k * foreshorten, cr, sr, b.color, 0.96);
+          // 葬送的芙莉莲 · 苍月草发光花瓣 + 四芒星辉微尘
+          if (b.shapeIdx === 0 || b.shapeIdx === 1) {
+            const hw = 4.6 * k;
+            const hh = 2.8 * k * Math.max(0.32, Math.abs(foreshorten));
+            const pts = [
+              sx - cr * hw, sy - sr * hw,
+              sx - sr * hh, sy + cr * hh,
+              sx + cr * hw * 1.2, sy + sr * hw * 1.2,
+              sx + sr * hh, sy - cr * hh,
+            ];
+            const petalCol = b.shapeIdx === 0 ? 0x67d8ff : 0xa5f3fc;
+            this.solidGfx.poly(pts, true).fill({ color: petalCol, alpha: 0.92 });
+            this.glowGfx.circle(sx, sy, Math.max(1.8, 3.8 * k)).fill({ color: b.color, alpha: 0.28 });
+          } else {
+            this._drawTransformedStar(this.glowGfx, CONF_STAR, sx, sy, k * 1.05, k * foreshorten * 1.05, cr, sr, 0xffe8a3, 0.95);
+          }
         }
         this.confettiBits[writeIdx++] = b;
       }

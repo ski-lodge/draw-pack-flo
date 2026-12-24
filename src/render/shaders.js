@@ -1111,6 +1111,8 @@ uniform float uGlareScale;    // 0..1.6 反光清漆系数（默认 1.0）
 uniform float uTime;
 uniform float uEdgeAA;        // 像素级抗锯齿过渡宽（由 Card3DView 动态注入，零扩展全平台兼容）
 uniform float uPostSweep;     // 徽章点亮后斜切高光扫掠进度（-1.0 关闭，-0.35 -> 1.45 掠过全卡）
+uniform float uWear;          // 0.00..1.00 卡片磨损度百分比（0.0 = 0.00% 无瑕，1.0 = 100.00% 极限战损）
+uniform float uWearSeed;      // 0.00..1.00 单卡副本确定性磨损纹理种子
 
 const float CARD_ASPECT = 0.5625; // 9 / 16
 const float CORNER_R = 0.02925;   // 0.052 * 0.5625
@@ -1583,6 +1585,54 @@ void main() {
     col = mix(col, fHi, cornerDiamond * (uRarityRank >= 3.5 ? 0.94 : 0.78));
   }
 
+  // 4.5 卡片磨损度百分比实时光学表现（0 KB 贴图增量 · 严格画心净空保护，绝不涂脏角色立绘）
+  float wearClamped = clamp(uWear, 0.0, 1.0);
+  if (wearClamped <= 0.0105) {
+    // SSS 无瑕典藏（0.00% ~ 1.00%）：清漆镜面增亮 + 边框黑金流光加持
+    float pristineRim = outerBand * (0.45 + 0.55 * specGlint);
+    col += mix(vec3(1.0, 0.90, 0.58), activeTextFlop, 0.35) * pristineRim * (0.10 + uHyp * 0.14);
+  } else {
+    // (a) 边框与四角磨损掉漆露银白纸芯（随磨损度百分比自然递增，集中于圆角与极外缘）
+    float wearAmt = smoothstep(0.05, 0.88, wearClamped);
+    vec2 seedOff = vec2(uWearSeed * 37.3, fract(uWearSeed * 7.91) * 53.7);
+    float nCoarse = hash21(floor(vUV * vec2(64.0, 112.0) + seedOff));
+    float nFine = hash21(floor(vUV * vec2(176.0, 308.0) - seedOff * 1.7));
+    float chipNoise = nCoarse * 0.62 + nFine * 0.38;
+
+    float rimZone = 1.0 - smoothstep(0.0, frameW * (0.55 + wearAmt * 0.95), dEdge);
+    float cornerFocus = mix(0.42, 1.28, nearCorner);
+    float chipThresh = clamp(1.03 - wearAmt * 0.58 * cornerFocus, 0.24, 0.995);
+    float chipMask = smoothstep(chipThresh, min(1.0, chipThresh + 0.08), chipNoise) * rimZone;
+
+    // 战损高磨阶段（>22%）：金属框光泽轻度旧化包浆 + 切口银白露芯
+    float patinaMix = smoothstep(0.22, 0.92, wearClamped) * outerBand * 0.42;
+    vec3 patinaTone = mix(vec3(0.46, 0.45, 0.43), vec3(0.38, 0.33, 0.29), smoothstep(0.55, 1.0, wearClamped));
+    col = mix(col, mix(col, patinaTone, 0.55), patinaMix);
+    vec3 paperCore = mix(vec3(0.86, 0.87, 0.89), vec3(0.76, 0.73, 0.68), smoothstep(0.55, 1.0, wearClamped));
+    col = mix(col, paperCore, clamp(chipMask * (0.35 + wearAmt * 0.58), 0.0, 0.88));
+
+    // (b) 随角浮现的清漆层发丝微划痕（仅在转动卡片、反光掠过时散射显形，且画心大幅衰减不挡人脸）
+    if (wearClamped > 0.08) {
+      float scratchAmt = smoothstep(0.08, 0.85, wearClamped);
+      float lightCatch = clamp((band1 + band2) * 2.6 + glareVal * (0.25 + uHyp * 0.85), 0.0, 1.0);
+      float safeMask = mix(0.18, 1.0, isBorderZone);
+      float angA = 0.58 + uWearSeed * 0.55;
+      float angB = -0.82 + fract(uWearSeed * 3.7) * 0.48;
+      float coordA = (vUV.x * cos(angA) + vUV.y * sin(angA)) * 210.0 + seedOff.x;
+      float coordB = (vUV.x * cos(angB) + vUV.y * sin(angB)) * 260.0 + seedOff.y;
+      float lineA = smoothstep(0.965 - scratchAmt * 0.045, 0.998, hash21(vec2(floor(coordA), floor(vUV.y * 9.0 + seedOff.y))));
+      float lineB = smoothstep(0.972 - scratchAmt * 0.040, 0.998, hash21(vec2(floor(coordB), floor(vUV.x * 8.0 + seedOff.x))));
+      float hairLine = (lineA * (1.0 - abs(fract(coordA) - 0.5) * 2.0) + lineB * 0.8 * (1.0 - abs(fract(coordB) - 0.5) * 2.0));
+      col += vec3(0.96, 0.95, 0.93) * clamp(hairLine, 0.0, 1.0) * lightCatch * safeMask * scratchAmt * 0.28;
+    }
+
+    // (c) 沧桑战损（>35%）温和复古胶片微褪色（上限仅 8%，完整保留立绘清晰度）
+    if (wearClamped > 0.35) {
+      float vintage = smoothstep(0.35, 1.0, wearClamped) * 0.085;
+      col = mix(col, vec3(luma(col)) * vec3(1.03, 0.99, 0.93), vintage);
+    }
+  }
+
   // 5. 高阶卡徽章点亮后的斜切镜面高光扫掠（穿过全卡与边框，利落干脆）
   if (uPostSweep > -0.45 && uPostSweep < 1.55) {
     float sweepFade = smoothstep(-0.40, -0.15, uPostSweep) * (1.0 - smoothstep(1.22, 1.50, uPostSweep));
@@ -1640,6 +1690,8 @@ export function createCardFrontShader(texture) {
         uTime: { value: 0, type: 'f32' },
         uEdgeAA: { value: 0.0042, type: 'f32' },
         uPostSweep: { value: -1, type: 'f32' },
+        uWear: { value: 0.05, type: 'f32' },
+        uWearSeed: { value: 0.37, type: 'f32' },
       },
     },
   });
