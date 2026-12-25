@@ -347,22 +347,26 @@ function rollLevelScaledGiftSpecs(level = 1, dailyGiftCount = 1) {
   }
   if (lv === 3) {
     const out = [{ type: 'stardust', amount: 22 }];
-    if (Math.random() < 0.36) out.push({ type: 'buff', buff: 'luck', amount: 1 });
+    const r = Math.random();
+    if (r < 0.22) out.push({ type: 'buff', buff: 'luck', amount: 1 });
+    else if (r < 0.38) out.push({ type: 'buff', buff: 'wish', amount: 1 });
     return out;
   }
   if (lv === 4) {
     const out = [{ type: 'stardust', amount: 30 }];
     const r = Math.random();
-    if (r < 0.22) out.push({ type: 'buff', buff: 'regret', amount: 1 });
-    else if (r < 0.42) out.push({ type: 'ticket', amount: 1 });
+    if (r < 0.18) out.push({ type: 'buff', buff: 'regret', amount: 1 });
+    else if (r < 0.32) out.push({ type: 'buff', buff: 'wish', amount: 1 });
+    else if (r < 0.48) out.push({ type: 'ticket', amount: 1 });
     return out;
   }
   if (lv === 5) {
     const out = [{ type: 'stardust', amount: 40 }];
     const r = Math.random();
-    if (r < 0.24) out.push({ type: 'ticket', amount: 1 });
-    else if (r < 0.42) out.push({ type: 'buff', buff: 'regret', amount: 1 });
-    else if (r < 0.58) out.push({ type: 'buff', buff: 'luck', amount: 1 });
+    if (r < 0.22) out.push({ type: 'ticket', amount: 1 });
+    else if (r < 0.36) out.push({ type: 'buff', buff: 'regret', amount: 1 });
+    else if (r < 0.50) out.push({ type: 'buff', buff: 'wish', amount: 1 });
+    else if (r < 0.62) out.push({ type: 'buff', buff: 'luck', amount: 1 });
     return out;
   }
   // Lv.6 镇店贵宾：每日 55 星尘 + 每 3 次保底送补充包（20% 惊喜升级欧皇全闪包）
@@ -372,8 +376,9 @@ function rollLevelScaledGiftSpecs(level = 1, dailyGiftCount = 1) {
     else out.push({ type: 'ticket', amount: 1 });
   } else {
     const r = Math.random();
-    if (r < 0.26) out.push({ type: 'buff', buff: 'regret', amount: 1 });
-    else if (r < 0.5) out.push({ type: 'buff', buff: 'luck', amount: 1 });
+    if (r < 0.20) out.push({ type: 'buff', buff: 'regret', amount: 1 });
+    else if (r < 0.38) out.push({ type: 'buff', buff: 'wish', amount: 1 });
+    else if (r < 0.56) out.push({ type: 'buff', buff: 'luck', amount: 1 });
   }
   return out;
 }

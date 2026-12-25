@@ -8,6 +8,7 @@
  *   3. 必须进入「好友好运收件箱」粘贴口令领取；每 48 小时可激活 1 份，并额外附赠 +15 星尘，同时触发卡牌店老板熟人引荐八卦彩蛋！
  */
 
+import { getCardCnName } from '../cards-config.js';
 import { BUFF_META } from '../config/game-config.js';
 import { getAllPacks } from '../packs-registry.js';
 import { formatDurationCn, msUntilNextMonday, todayKey, weekKey } from './date-utils.js';
@@ -25,6 +26,7 @@ export const LUCKY_CODE_PREFIX = LUCKY_CIPHER_PREFIX;
 export const BUFF_DESC_MAP = {
   luck: '下一包高罕与异画出现概率大幅提升',
   regret: '对某一包结果不满意时，可一键回退整包重抽',
+  wish: '在典藏册锁定 1 张未拥有卡，抽中同阶时 60% 优先命中',
   selector: '在典藏册里任选 1 张未拥有卡直接收录',
   god: '不消耗普通库存，直接开启一包五张全高罕欧皇包',
   boxExpand: '为指定 IP 卡包盒永久扩容 +1 可选卡包槽位（上限 5 包）',
@@ -54,7 +56,7 @@ function resolveSenderLuckSnapshot(profile) {
         const rk = RARITY_RANK_SHARE[c.rarity] || 1;
         if (rk >= 4 && rk > bestRank) {
           bestRank = rk;
-          friendCard = String(c.cnName || c.name || '').slice(0, 20);
+          friendCard = getCardCnName(c).slice(0, 20);
         }
       }
     }
@@ -206,7 +208,7 @@ function decryptBytesWithSalt(fullBytes) {
   return plain;
 }
 
-const COMPACT_BUFF_LIST = ['luck', 'regret', 'selector', 'god', 'boxExpand'];
+const COMPACT_BUFF_LIST = ['luck', 'regret', 'selector', 'god', 'boxExpand', 'wish'];
 const COMPACT_MOOD_LIST = ['steady', 'white', 'black'];
 const COMPACT_ALIAS_LIST = [
   '星旅藏家',
@@ -231,7 +233,7 @@ function getFlatCardCatalog() {
 function findCardCatalogIndex(cardName) {
   if (!cardName) return 0;
   const flat = getFlatCardCatalog();
-  const idx = flat.findIndex((c) => c.cnName === cardName || c.name === cardName);
+  const idx = flat.findIndex((c) => getCardCnName(c) === cardName || c.name === cardName);
   return idx >= 0 && idx < 255 ? idx + 1 : 0;
 }
 
@@ -361,7 +363,7 @@ function decodeCompact5Bytes(plain5) {
   const cardIdx = plain5[1];
   const flatCards = getFlatCardCatalog();
   const cardObj = cardIdx > 0 && cardIdx <= flatCards.length ? flatCards[cardIdx - 1] : null;
-  const friendCard = cardObj ? String(cardObj.cnName || cardObj.name || '').slice(0, 20) : '';
+  const friendCard = cardObj ? getCardCnName(cardObj).slice(0, 20) : '';
   const nonce = ((plain5[2] << 8) | plain5[3]) & 0xffff;
   const tokenId = `C${nonce.toString(36).toUpperCase().padStart(4, '0')}`;
   const senderByte = plain5[4];

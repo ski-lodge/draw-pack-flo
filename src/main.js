@@ -15,7 +15,7 @@ import '@fontsource/jetbrains-mono/600.css';
 import '@fontsource/jetbrains-mono/700.css';
 
 import { Application, Container } from 'pixi.js';
-import { FOIL_VARIANTS, PEEK_RARITY_NAMES, RARITY_META, RARITY_ORDER } from './cards-config.js';
+import { FOIL_VARIANTS, getCardCnName, PEEK_RARITY_NAMES, RARITY_META, RARITY_ORDER } from './cards-config.js';
 import {
   ACHIEVEMENTS,
   ACHIEVEMENT_TIERS,
@@ -86,8 +86,11 @@ import {
   sortCopiesByRarityScore,
 } from './game/card-grading.js';
 import {
+  activateWishCard,
   claimAchievementReward,
   claimAllAchievementRewards,
+  clearPackCollectionProgress,
+  clearWishCard,
   consumeRegretAndRollback,
   dismantleSingleCopy,
   divineHiddenAchievementClue,
@@ -121,7 +124,6 @@ import {
   sublimateCardFoil,
   toggleCardCopyLock,
   toggleFavoriteCard,
-  toggleWishCard,
   unlockCardInProfile,
 } from './game/engine.js';
 import {
@@ -255,6 +257,8 @@ const adminResetSoundBtn = $('#adminResetSoundBtn');
 const adminDay3GiftBtn = $('#adminDay3GiftBtn');
 const adminFriendGossipBtn = $('#adminFriendGossipBtn');
 const adminBossStrikeBtn = $('#adminBossStrikeBtn');
+const adminClearPackBtn = $('#adminClearPackBtn');
+const adminClearAllPacksBtn = $('#adminClearAllPacksBtn');
 const singleStageHud = $('#singleStageHud');
 const singleExitBtn = $('#singleExitBtn');
 const singleHudDots = $('#singleHudDots');
@@ -1272,13 +1276,14 @@ document.addEventListener('click', (e) => {
 });
 
 /* ---------- 「我的」道具背包渲染与交互 ---------- */
-const BACKPACK_ORDER = ['luck', 'regret', 'selector', 'god', 'boxExpand'];
+const BACKPACK_ORDER = ['luck', 'wish', 'regret', 'selector', 'god', 'boxExpand'];
 
 function renderProfileBackpack() {
   if (!mpBackpackGrid || !profile) return;
   let totalCount = 0;
   const html = BACKPACK_ORDER.map((key) => {
     const meta = BUFF_META[key];
+    if (!meta) return '';
     const qty = profile.buffs?.[key] || 0;
     totalCount += qty;
     const isArmed = (key === 'luck' && armedLuckBuff) || (key === 'god' && armedGodBuff);
@@ -1310,6 +1315,7 @@ mpBackpackGrid?.addEventListener('click', (e) => {
   const qty = profile.buffs?.[key] || 0;
   const isArmed = (key === 'luck' && armedLuckBuff) || (key === 'god' && armedGodBuff);
   let actionLabel = '';
+  let cancelLabel = '';
   let actionTone = 'primary';
   let onAction = null;
 
@@ -1322,26 +1328,37 @@ mpBackpackGrid?.addEventListener('click', (e) => {
     };
   } else if (key === 'luck') {
     actionLabel = isArmed ? '取消启用' : '为下一包启用';
+    cancelLabel = '取消';
     onAction = () => {
       if (mobileProfileModal) mobileProfileModal.hidden = true;
       syncMobileBottomNav();
-      handleBuffItemClick('luck');
+      handleBuffItemClick('luck', { skipConfirm: true });
+    };
+  } else if (key === 'wish') {
+    actionLabel = '前往典藏册定轨';
+    cancelLabel = '取消';
+    onAction = () => {
+      if (mobileProfileModal) mobileProfileModal.hidden = true;
+      openBinder();
     };
   } else if (key === 'god') {
-    actionLabel = isArmed ? '取消装填' : '装填欧皇包';
+    actionLabel = isArmed ? '取消装填' : '确认装填欧皇包';
+    cancelLabel = '取消';
     onAction = () => {
       if (mobileProfileModal) mobileProfileModal.hidden = true;
       syncMobileBottomNav();
-      handleBuffItemClick('god');
+      handleBuffItemClick('god', { skipConfirm: true });
     };
   } else if (key === 'selector') {
     actionLabel = '前往典藏册选卡';
+    cancelLabel = '取消';
     onAction = () => {
       if (mobileProfileModal) mobileProfileModal.hidden = true;
       openBinder();
     };
   } else if (key === 'boxExpand') {
     actionLabel = '选择 IP 卡盒扩容';
+    cancelLabel = '取消';
     onAction = () => {
       openBoxExpandModal();
     };
@@ -1352,6 +1369,7 @@ mpBackpackGrid?.addEventListener('click', (e) => {
     badge: isArmed ? `持有 ×${qty} · 已启用` : `持有 ×${qty}`,
     body: meta.desc,
     iconHtml: getBuffIconSvg(meta.iconKey, 20),
+    cancelLabel,
     actionLabel,
     actionTone,
     onAction,
@@ -1647,9 +1665,10 @@ function syncCompanionWhisper() {
   }
   companionWhisperShownKey = key;
   companionWhisperDismissed = false;
+  const favCnName = getCardCnName(greet.card);
   companionAvatar.src = greet.card.thumb;
-  companionAvatar.alt = greet.card.name;
-  companionKicker.textContent = `本命守护 · ${greet.card.name} · ${greet.periodLabel}`;
+  companionAvatar.alt = favCnName;
+  companionKicker.textContent = `本命守护 · ${favCnName} · ${greet.periodLabel}`;
   companionLine.textContent = greet.line;
   companionWhisper.classList.remove('is-leaving');
   companionWhisper.hidden = false;
@@ -1702,7 +1721,10 @@ const BANNER_KICKER_MAP = {
   'COPIED · 好运口令已复制': '口令已复制',
   'COPY TIP': '复制提示',
   'SELECTOR NOTICE': '自选契约',
+  'ARCHIVE CONTRACT FULFILLED': '自选收录',
   'COMPANION BOUND · 本命缔结': '本命守护',
+  'WISH LOCKED': '心愿定轨',
+  'WISH LOCKED · 心愿定轨已开启': '心愿定轨',
   'WISH FULFILLED · 心愿定轨达成': '心愿达成',
   'NFC TOY RESONANCE': 'NFC 感应',
   'ACOUSTIC ATELIER': '听声鉴卡',
@@ -1727,8 +1749,15 @@ const BANNER_KICKER_MAP = {
   'WORKSHOP REDEEMED': '工坊兑换',
   'WISH TRACKING': '心愿定轨',
   'DISMANTLE PROTECTED': '分解保护',
+  'ALCHEMY FORGE': '定向锻造',
+  'ALCHEMY FURNACE': '炼金熔炉',
+  'ALCHEMY TRADE-UP': '汰换升阶',
+  'CARD POLISH': '精修抛光',
+  'TARGETED FORGE': '定向锻造',
   'DEV MODE': '测试模式',
   'DEV RESET': '测试重置',
+  'DEV REWARD': '测试发放',
+  'DEV FORTUNES SEEDED': '测试签语',
 };
 
 function normalizeBannerKicker(raw) {
@@ -1887,6 +1916,7 @@ function renderItemsPopover() {
   if (!itemsPopoverList) return;
   const rows = [];
   const luckQty = profile.buffs.luck || 0;
+  const wishQty = profile.buffs.wish || 0;
   const godQty = profile.buffs.god || 0;
   const selectorQty = profile.buffs.selector || 0;
   const boxExpandQty = profile.buffs.boxExpand || 0;
@@ -1900,6 +1930,16 @@ function renderItemsPopover() {
           <strong>${BUFF_META.luck.name} <em>×${luckQty}</em></strong>
         </span>
         <span class="items-row-state">${armedLuckBuff ? '已启用' : '启用'}</span>
+      </button>`);
+  }
+  if (wishQty > 0) {
+    rows.push(`
+      <button type="button" class="items-popover-row" data-buff="wish" data-item-type="wish">
+        <span class="items-row-orb" aria-hidden="true">${getBuffIconSvg(BUFF_META.wish.iconKey, 22)}</span>
+        <span class="items-row-copy">
+          <strong>${BUFF_META.wish.name} <em>×${wishQty}</em></strong>
+        </span>
+        <span class="items-row-state">去定轨</span>
       </button>`);
   }
   if (godQty > 0) {
@@ -1977,6 +2017,7 @@ function renderBuffQuickBar() {
 
   const totalCount =
     (profile.buffs.luck || 0) +
+    (profile.buffs.wish || 0) +
     (profile.buffs.god || 0) +
     (profile.buffs.selector || 0) +
     (profile.buffs.boxExpand || 0) +
@@ -1997,13 +2038,25 @@ function renderBuffQuickBar() {
   renderProfileBackpack();
 }
 
-function handleBuffItemClick(key) {
+function applyGodBuffToggle() {
+  armedGodBuff = !armedGodBuff;
+  rerollUnopenedStagePack();
+  closeItemsPopover();
+  if (armedGodBuff) {
+    playGodArmEffect();
+  } else {
+    bgm.setGodMode(Boolean(currentPackRoll?.isGodPack));
+  }
+  updateHud();
+}
+
+function handleBuffItemClick(key, { anchorEl = null, skipConfirm = false } = {}) {
   if (key === 'openWorkshop') {
     closeItemsPopover();
     openAchModal('workshop');
     return;
   }
-  if (key === 'selector') {
+  if (key === 'wish' || key === 'selector') {
     closeItemsPopover();
     openBinder();
     return;
@@ -2027,24 +2080,34 @@ function handleBuffItemClick(key) {
     if (armedLuckBuff) {
       showPullBanner('LUCK BOOST ARMED', '幸运加持已启用 · 下一包高罕概率大幅提升', { durationMs: 2200, tier: 'ultra' });
     }
+    updateHud();
   } else if (key === 'god' && (profile.buffs.god || 0) > 0) {
-    armedGodBuff = !armedGodBuff;
-    rerollUnopenedStagePack();
-    closeItemsPopover();
-    if (armedGodBuff) {
-      playGodArmEffect();
-    } else {
-      bgm.setGodMode(Boolean(currentPackRoll?.isGodPack));
+    if (!armedGodBuff && !skipConfirm) {
+      const godQty = profile.buffs.god || 0;
+      openInfoBubble(anchorEl || stageItemsBtn, {
+        title: '确认装填欧皇全闪包',
+        badge: `持有 ×${godQty} · 拆封时消耗 ×1`,
+        body: '确认将当前补充包升级为五张全高罕的「欧皇全闪包」？装填后撕开本包即消耗 1 份欧皇全闪包（拆前可随时取消）。',
+        iconHtml: getBuffIconSvg('god', 20),
+        cancelLabel: '取消',
+        actionLabel: '确认装填',
+        actionTone: 'primary',
+        onAction: () => {
+          if ((profile.buffs.god || 0) <= 0 || armedGodBuff) return;
+          applyGodBuffToggle();
+        },
+      });
+      return;
     }
+    applyGodBuffToggle();
   }
-  updateHud();
 }
 
 buffBar.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-buff]');
   if (!btn) return;
   sound.call('click');
-  handleBuffItemClick(btn.dataset.buff);
+  handleBuffItemClick(btn.dataset.buff, { anchorEl: btn });
 });
 
 stageItemsBtn?.addEventListener('click', (e) => {
@@ -2065,7 +2128,7 @@ itemsPopoverList?.addEventListener('click', (e) => {
   if (!btn) return;
   e.stopPropagation();
   sound.call('click');
-  handleBuffItemClick(btn.dataset.buff);
+  handleBuffItemClick(btn.dataset.buff, { anchorEl: btn });
 });
 
 function playGodArmEffect() {
@@ -2803,12 +2866,32 @@ function finalizePendingMultiPull({ silent = false } = {}) {
     anyCommitted = true;
   }
 
-  if (anyCommitted) {
+  const multiPullAffinityRes = recordPullForShopkeeper(profile, {
+    packId: activePack.id,
+    packName: activePack.name,
+    topRarity: meta.topRarity || 'common',
+    topRank: meta.maxRank || 1,
+    topCardCn: meta.topCardCn || '',
+    isGod: meta.godCount > 0,
+    isDoubleHigh: (meta.highCount || 0) >= 2,
+  });
+
+  if (anyCommitted || multiPullAffinityRes) {
     persistProfile({ immediate: true });
     updateHud();
   }
 
   if (silent) return;
+
+  if (multiPullAffinityRes?.milestoneHit) {
+    const m = multiPullAffinityRes.milestoneHit;
+    showShopkeeperDialog({
+      mood: 'gift',
+      badge: `抽卡满 ${m.days} 天`,
+      text: `不知不觉你已经来小店拆卡满 ${m.days} 天啦！老板记在心里了，额外送你 +${m.bonus} 好感度【${m.label}】！`,
+      durationMs: 6200,
+    });
+  }
 
   if (godBonusBoxExpand) {
     showPullBanner(
@@ -2826,10 +2909,13 @@ function finalizePendingMultiPull({ silent = false } = {}) {
   }
   if (meta.wasNagged) {
     lastPullShopkeeperNagged = true;
+  }
+  if (isPackBoxUnlocked(profile) && (meta.wasNagged || meta.godCount > 0 || meta.maxRank >= 5)) {
     setTimeout(() => {
       triggerShopkeeperPullReaction({
         isGodPack: meta.godCount > 0,
         maxRank: meta.maxRank,
+        topCardCn: meta.topCardCn || '',
       });
     }, 640);
   }
@@ -3052,11 +3138,15 @@ function executeMultiPackBurst(plan) {
     announceNewAchievements(immediateAchs);
   }
 
+  const highCount = stackCards.filter((c) => (c.rank || 1) >= 4).length;
   pendingMultiPullMeta = {
     firstPullFortune,
     wasNagged,
     godCount,
     maxRank,
+    topRarity,
+    topCardCn: topCard?.def ? getCardCnName(topCard.def) : '',
+    highCount,
     stackCards,
     packSettlements,
     finalized: false,
@@ -3336,30 +3426,45 @@ shopClosedReopenBtn?.addEventListener('click', (e) => {
 boxExpandBody?.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-expand-ip]');
   if (!btn || btn.disabled) return;
+  sound.call('click');
   const ipId = btn.dataset.expandIp;
-  const res = expandIpPackBox(profile, ipId);
-  if (!res.ok) {
-    sound.call('boing');
-    showPullBanner('PACK BOX EXPAND', res.reason, { durationMs: 2400 });
-    return;
-  }
-  sound.call('cardFlip', 'secret', 2);
-  persistProfile({ immediate: true });
-  if (ipId === activeIp.id) {
-    ensureActiveBoxSession();
-  }
-  updateHud();
-  renderPackBoxTray();
-  renderBoxExpandModal();
   const targetIp = getAllIps().find((x) => x.id === ipId);
-  showPullBanner(
-    'PACK BOX EXPANDED · 卡盒扩容成功',
-    `【${targetIp?.name || ipId}】卡包盒已永久扩容至 ${res.slots} / ${res.maxSlots} 个可选卡包槽位！`,
-    { durationMs: 3200, tier: 'secret' }
-  );
-  if (res.unlockedAchievements?.length > 0) {
-    setTimeout(() => announceNewAchievements(res.unlockedAchievements), 900);
-  }
+  const curSlots = getIpBoxSlots(profile, ipId);
+  const maxSlots = GAME_CONFIG.packBox?.maxSlots ?? 5;
+  const holdCount = profile.buffs?.boxExpand || 0;
+  openInfoBubble(btn, {
+    title: '确认使用典藏扩盒令',
+    badge: `消耗 ×1 · 当前持有 ×${holdCount}`,
+    body: `确认消耗 1 枚稀世道具「典藏扩盒令」，将【${targetIp?.name || ipId}】卡包盒永久扩容至 ${Math.min(maxSlots, curSlots + 1)} / ${maxSlots} 个可选卡包槽位？`,
+    iconHtml: getBuffIconSvg('boxExpand', 20),
+    cancelLabel: '取消',
+    actionLabel: '确认扩容',
+    actionTone: 'primary',
+    onAction: () => {
+      const res = expandIpPackBox(profile, ipId);
+      if (!res.ok) {
+        sound.call('boing');
+        showPullBanner('PACK BOX EXPAND', res.reason, { durationMs: 2400 });
+        return;
+      }
+      sound.call('cardFlip', 'secret', 2);
+      persistProfile({ immediate: true });
+      if (ipId === activeIp.id) {
+        ensureActiveBoxSession();
+      }
+      updateHud();
+      renderPackBoxTray();
+      renderBoxExpandModal();
+      showPullBanner(
+        'PACK BOX EXPANDED · 卡盒扩容成功',
+        `【${targetIp?.name || ipId}】卡包盒已永久扩容至 ${res.slots} / ${res.maxSlots} 个可选卡包槽位！`,
+        { durationMs: 3200, tier: 'secret' }
+      );
+      if (res.unlockedAchievements?.length > 0) {
+        setTimeout(() => announceNewAchievements(res.unlockedAchievements), 900);
+      }
+    },
+  });
 });
 
 closeBoxExpandBtn?.addEventListener('click', () => {
@@ -3936,16 +4041,20 @@ function finalizePendingSinglePack({ silent = false } = {}) {
 
   // 本包全部揭晓完毕后，再记录本包战绩供店老板点评与连黑安慰，防止翻卡前剧透
   const rollEntries = currentPackRoll?.entries || [];
-  const topPullEntry = rollEntries.reduce(
-    (best, cur) => (!best || (cur?.rank || 0) > (best?.rank || 0) ? cur : best),
-    null
-  );
-  const highCountInPack = rollEntries.filter((e) => (e?.rank || 0) >= 4).length;
+  const getEntryRank = (e) => e?.rank || RARITY_META[e?.def?.rarity]?.rank || 1;
+  const topPullEntry = rollEntries.reduce((best, cur) => {
+    if (!best) return cur;
+    const bestRk = getEntryRank(best);
+    const curRk = getEntryRank(cur);
+    if (curRk !== bestRk) return curRk > bestRk ? cur : best;
+    return cur?.foilVariant && !best?.foilVariant ? cur : best;
+  }, null);
+  const highCountInPack = rollEntries.filter((e) => getEntryRank(e) >= 4).length;
   const pullAffinityRes = recordPullForShopkeeper(profile, {
     packId: activePack.id,
     packName: activePack.name,
-    topRarity: currentPackRoll?.topRarity || 'common',
-    topRank: currentPackRoll?.maxRank || 1,
+    topRarity: topPullEntry?.def?.rarity || currentPackRoll?.topRarity || 'common',
+    topRank: topPullEntry ? getEntryRank(topPullEntry) : currentPackRoll?.maxRank || 1,
     topCardCn: topPullEntry?.def ? getCardCnName(topPullEntry.def) : '',
     isGod: Boolean(currentPackRoll?.isGodPack),
     isDoubleHigh: highCountInPack >= 2,
@@ -5110,7 +5219,7 @@ shopkeeperModalBody?.addEventListener('click', (e) => {
   }
 });
 
-/* ---------- 典藏册弹窗（稀有度筛选 + 心愿单 60% 定轨 + 自选契约收录） ---------- */
+/* ---------- 典藏册弹窗（稀有度筛选 + 心愿定轨符 60% 定轨 + 自选契约二次确认收录） ---------- */
 const RARITY_FILTER_LABELS = {
   live: 'LIVE 实况',
   secret: 'SECRET 秘藏',
@@ -5119,12 +5228,14 @@ const RARITY_FILTER_LABELS = {
   rare: 'RARE 星轨',
   common: 'COMMON 常驻',
 };
-
-function getCardCnName(def) {
-  if (!def) return '';
-  const cn = (def.trait || '').split(/\s*[·•]\s*/)[0].trim();
-  return cn || def.name || '';
-}
+const RARITY_CN_SHORT = {
+  live: '极光动态',
+  secret: '秘藏',
+  ultra: '鎏金',
+  holo: '全息',
+  rare: '稀有',
+  common: '常驻',
+};
 
 function renderBinderGrid() {
   const packState = getActivePackState();
@@ -5132,6 +5243,7 @@ function renderBinderGrid() {
   const unlockedCount = Object.keys(packState.owned).length;
   const totalCards = Object.values(packState.owned).reduce((sum, rec) => sum + rec.count, 0);
   const selectorCount = profile.buffs.selector || 0;
+  const wishCount = profile.buffs.wish || 0;
   const activeWishId = profile.wishes?.[activePack.id] || null;
   const wishedDef = activeWishId ? cardPool.find((c) => c.id === activeWishId) : null;
 
@@ -5169,9 +5281,24 @@ function renderBinderGrid() {
     binderWishHint.innerHTML = '';
   }
 
-  if (selectorCount > 0) {
+  if (selectorCount > 0 || wishCount > 0) {
+    const parts = [];
+    if (selectorCount > 0) {
+      parts.push(
+        wishCount > 0
+          ? `${UI_ICONS.selector} 自选契约 ×${selectorCount}`
+          : `${UI_ICONS.selector} 自选契约 ×${selectorCount} · 点击未收录卡确认收录`
+      );
+    }
+    if (wishCount > 0) {
+      parts.push(
+        selectorCount > 0
+          ? `${UI_ICONS.wish} 定轨符 ×${wishCount}`
+          : `${UI_ICONS.wish} 心愿定轨符 ×${wishCount} · 点击「心愿」锁定目标`
+      );
+    }
     selectorBanner.hidden = false;
-    selectorBanner.innerHTML = `${UI_ICONS.selector} 当前拥有【自选典藏契约 ×${selectorCount}】：直接点击下方任意未解锁卡牌（最高至 SECRET 秘藏）即可立即收录！`;
+    selectorBanner.innerHTML = parts.join(' &nbsp;·&nbsp; ');
   } else {
     selectorBanner.hidden = true;
   }
@@ -5256,7 +5383,7 @@ function renderBinderGrid() {
         ? `<span class="binder-craft-badge" title="${firstFoilLabel}">${getFoilCraftSvg(firstFoilKey, 16)}</span>`
         : '';
       const rarityCorner = unlocked
-        ? `<span class="binder-rarity-corner" title="${def.rarityLabel}">${getRarityCrestSvg(def.rarity, 16)}</span>`
+        ? `<span class="binder-rarity-corner" title="${RARITY_CN_SHORT[def.rarity] || def.rarityLabel}">${getRarityCrestSvg(def.rarity, 16)}</span>`
         : '';
       const copyCount = unlocked
         ? gradingOn
@@ -5269,8 +5396,13 @@ function renderBinderGrid() {
           ? `<span class="binder-grade-pill grade-${bestApp.conditionGrade.toLowerCase()}" title="磨损度 ${bestApp.wearPctStr} · 珍稀评分 ${bestApp.rarityScore.toLocaleString()}（${bestApp.scarcityTitle} · 超越 ${bestApp.beatPctStr}）">${bestApp.conditionGrade} ${bestApp.wearPctStr}</span>`
           : '';
       const favTag = isFav ? `<span class="binder-fav-pill" title="当前本命陪伴卡">${UI_ICONS.heartSolid}</span>` : '';
+      const wishBtnTitle = isWished
+        ? '当前正定轨中（点击查看或取消）'
+        : wishCount > 0
+          ? `消耗 1 张心愿定轨符锁定目标（持有 ×${wishCount}）`
+          : '需消耗心愿定轨符 ×1（点击前往兑换）';
       const wishBtn = !unlocked
-        ? `<button type="button" class="binder-wish-btn${isWished ? ' is-wished' : ''}" data-wish-id="${def.id}" title="${isWished ? '点击取消心愿定轨' : '设为心愿定轨（同阶 60% 优先命中）'}">${UI_ICONS.wish}<span>${isWished ? '定轨中' : '心愿'}</span></button>`
+        ? `<button type="button" class="binder-wish-btn${isWished ? ' is-wished' : wishCount <= 0 ? ' no-stock' : ''}" data-wish-id="${def.id}" title="${wishBtnTitle}">${UI_ICONS.wish}<span>${isWished ? '定轨中' : '心愿'}</span></button>`
         : '';
       const selectTag = canSelect
         ? '<span class="binder-select-pill">✦ 自选收录</span>'
@@ -5305,7 +5437,7 @@ function renderBinderGrid() {
             <span class="binder-meta-name">${cnTitle}</span>
             <div class="binder-meta-sub">
               ${subTextHtml}
-              <span class="binder-crest-inline" title="${def.rarityLabel}">${getRarityCrestSvg(def.rarity, 16)}</span>
+              <span class="binder-crest-inline" title="${RARITY_CN_SHORT[def.rarity] || def.rarityLabel}">${getRarityCrestSvg(def.rarity, 16)}</span>
             </div>
           </div>
         </div>
@@ -5359,20 +5491,86 @@ binderGrid.addEventListener('click', (e) => {
     sound.call('click');
     const cardId = wishBtn.dataset.wishId;
     const def = activePack.cards.find((c) => c.id === cardId);
-    const { activeWishId } = toggleWishCard(profile, activePack.id, cardId);
-    persistProfile();
-    if ((stageState === 'enter' || stageState === 'idle') && tearState.p.to === 0) {
-      rerollUnopenedStagePack();
+    if (!def) return;
+    const cnName = getCardCnName(def);
+    const rarityCn = RARITY_CN_SHORT[def.rarity] || def.rarityLabel;
+    const curWishId = profile.wishes?.[activePack.id] || null;
+    const isAlreadyWished = curWishId === cardId;
+    const wishCount = profile.buffs?.wish || 0;
+
+    if (isAlreadyWished) {
+      openInfoBubble(wishBtn, {
+        title: `定轨中 · ${cnName}`,
+        badge: `${rarityCn} · 60% 同阶优先`,
+        body: `当前已锁定「${cnName}」，抽中同稀有度时有 60% 概率优先获得（抽中后自动完成消耗）。若手动取消定轨，已消耗的心愿定轨符不会返还。`,
+        iconHtml: getBuffIconSvg('wish', 20),
+        cancelLabel: '保持定轨',
+        actionLabel: '取消定轨',
+        actionTone: 'secondary',
+        onAction: () => {
+          clearWishCard(profile, activePack.id);
+          persistProfile({ immediate: true });
+          if ((stageState === 'enter' || stageState === 'idle') && tearState.p.to === 0) {
+            rerollUnopenedStagePack();
+          }
+          updateHud();
+          renderBinderGrid();
+          showPullBanner('心愿定轨', `已取消【${cnName}】的心愿定轨`, { durationMs: 2200, tier: 'wish' });
+        },
+      });
+      return;
     }
-    updateHud();
-    renderBinderGrid();
-    if (activeWishId && def) {
-      showPullBanner(
-        'WISH LOCKED · 心愿定轨已开启',
-        `已定轨【${def.name}】· 抽中 ${def.rarityLabel} 时享 60% 定向优先率`,
-        { durationMs: 2600, tier: 'wish' }
-      );
+
+    if (wishCount <= 0) {
+      openInfoBubble(wishBtn, {
+        title: '缺少心愿定轨符',
+        badge: '持有 ×0 · 45 星尘兑换',
+        body: `为「${cnName}」开启 60% 同阶定向优先需要消耗 1 张「心愿定轨符」。可前往星尘工坊兑换，或通过 NFC 共鸣 / 店老板照拂获取。`,
+        iconHtml: getBuffIconSvg('wish', 20),
+        cancelLabel: '取消',
+        actionLabel: '前往星尘工坊',
+        actionTone: 'primary',
+        onAction: () => {
+          binderModal.hidden = true;
+          openAchModal('workshop');
+        },
+      });
+      return;
     }
+
+    const prevWishDef = curWishId ? activePack.cards.find((c) => c.id === curWishId) : null;
+    const prevHint = prevWishDef
+      ? `（将替换当前定轨目标「${getCardCnName(prevWishDef)}」，原定轨符不返还）`
+      : '';
+    openInfoBubble(wishBtn, {
+      title: `确认使用心愿定轨符`,
+      badge: `消耗 ×1 · 当前持有 ×${wishCount}`,
+      body: `确认消耗 1 张「心愿定轨符」锁定「${cnName}」（${rarityCn}）？抽中同稀有度时享 60% 优先命中，抽中后自动完成消耗。${prevHint}`,
+      iconHtml: getBuffIconSvg('wish', 20),
+      cancelLabel: '取消',
+      actionLabel: '确认定轨',
+      actionTone: 'primary',
+      onAction: () => {
+        const res = activateWishCard(profile, activePack.id, cardId);
+        if (!res.ok) {
+          sound.call('boing');
+          showPullBanner('心愿定轨', res.reason, { durationMs: 2400 });
+          return;
+        }
+        sound.call('cardFlip', 'holo', 2);
+        persistProfile({ immediate: true });
+        if ((stageState === 'enter' || stageState === 'idle') && tearState.p.to === 0) {
+          rerollUnopenedStagePack();
+        }
+        updateHud();
+        renderBinderGrid();
+        showPullBanner(
+          '心愿定轨',
+          `已定轨【${cnName}】· 抽中${rarityCn}阶时享 60% 优先命中（余定轨符 ×${res.remainingWish}）`,
+          { durationMs: 2800, tier: 'wish' }
+        );
+      },
+    });
     return;
   }
 
@@ -5388,27 +5586,47 @@ binderGrid.addEventListener('click', (e) => {
 
   const selectableBtn = e.target.closest('.binder-slot.selectable-locked');
   if (selectableBtn) {
-    const res = redeemSelectorForCard(profile, activePack.id, selectableBtn.dataset.cardId);
-    if (!res.ok) {
-      showPullBanner('SELECTOR NOTICE', res.reason, { durationMs: 2400 });
-      return;
-    }
-    persistProfile({ immediate: true });
-    sound.call('cardFlip', res.def.rarity, 2);
-    updateHud();
-    announceNewAchievements(res.unlockedAchievements);
-    galleryReturnContext = 'binder';
-    setAppView('gallery', res.def.id);
-    showPullBanner(
-      'ARCHIVE CONTRACT FULFILLED',
-      isGradingAlchemyEnabled() && res.appraisal
-        ? `已自选收录 · ${getCardCnName(res.def)}（磨损 ${res.appraisal.wearPctStr} · 珍稀 ${res.appraisal.rarityScore.toLocaleString()}分）`
-        : `已自选收录 · ${getCardCnName(res.def)}`,
-      {
-        durationMs: 3200,
-        tier: res.def.rarity === 'secret' ? 'secret' : 'ultra',
-      }
-    );
+    const cardId = selectableBtn.dataset.cardId;
+    const def = activePack.cards.find((c) => c.id === cardId);
+    if (!def) return;
+    sound.call('click');
+    const cnName = getCardCnName(def);
+    const rarityCn = RARITY_CN_SHORT[def.rarity] || def.rarityLabel;
+    const selectorQty = profile.buffs?.selector || 0;
+    openInfoBubble(selectableBtn, {
+      title: '确认使用自选典藏契约',
+      badge: `消耗 ×1 · 当前持有 ×${selectorQty}`,
+      body: `确认消耗 1 张稀世道具「自选典藏契约」，直接收录未拥有卡牌「${cnName}」（${rarityCn}）？收录后立即点亮图鉴并进入 3D 展台。`,
+      iconHtml: getBuffIconSvg('selector', 20),
+      cancelLabel: '取消',
+      actionLabel: '确认收录',
+      actionTone: 'primary',
+      onAction: () => {
+        const res = redeemSelectorForCard(profile, activePack.id, cardId);
+        if (!res.ok) {
+          sound.call('boing');
+          showPullBanner('自选契约', res.reason, { durationMs: 2400 });
+          return;
+        }
+        persistProfile({ immediate: true });
+        sound.call('cardFlip', res.def.rarity, 2);
+        updateHud();
+        announceNewAchievements(res.unlockedAchievements);
+        galleryReturnContext = 'binder';
+        setAppView('gallery', res.def.id);
+        const unlockedCn = getCardCnName(res.def);
+        showPullBanner(
+          '自选收录',
+          isGradingAlchemyEnabled() && res.appraisal
+            ? `已自选收录【${unlockedCn}】（磨损 ${res.appraisal.wearPctStr} · 珍稀 ${res.appraisal.rarityScore.toLocaleString()}分）`
+            : `已自选收录【${unlockedCn}】`,
+          {
+            durationMs: 3200,
+            tier: res.def.rarity === 'secret' ? 'secret' : 'ultra',
+          }
+        );
+      },
+    });
     return;
   }
 
@@ -6133,6 +6351,7 @@ function renderAchModal() {
   const shopTagMap = {
     pack: '常备补给',
     luck: '欧气增益',
+    wish: '心愿定轨',
     regret: '时空回溯',
     selector: '定向典藏',
     god: '至尊传说',
@@ -6629,29 +6848,48 @@ paneWorkshop.addEventListener('click', (e) => {
   }
   const buyBtn = e.target.closest('[data-shop-id]');
   if (!buyBtn) return;
-  const res = exchangeStardustItem(profile, buyBtn.dataset.shopId);
-  if (!res.ok) {
-    sound.call('boing');
-    showPullBanner('STARDUST WORKSHOP', res.reason, { durationMs: 2400 });
+  const shopId = buyBtn.dataset.shopId;
+  const shopItem = GAME_CONFIG.stardust.shopItems.find((x) => x.id === shopId);
+  const executeBuy = () => {
+    const res = exchangeStardustItem(profile, shopId);
+    if (!res.ok) {
+      sound.call('boing');
+      showPullBanner('STARDUST WORKSHOP', res.reason, { durationMs: 2400 });
+      return;
+    }
+    sound.call('cardFlip', 'ultra', 2);
+    persistProfile({ immediate: true });
+    updateHud();
+    renderAchModal();
+    const flashedCard = paneWorkshop.querySelector(`[data-shop-id="${res.item.id}"]`)?.closest('.workshop-card');
+    if (flashedCard) {
+      flashedCard.classList.add('craft-flash');
+      setTimeout(() => flashedCard.classList.remove('craft-flash'), 680);
+    }
+    showPullBanner(
+      'STARDUST CRAFTED · 工坊兑换成功',
+      `已消耗 ${res.item.cost} 星尘兑换【${res.item.title}】`,
+      { durationMs: 2800, tier: 'ultra' }
+    );
+    if (res.unlockedAchievements?.length > 0) {
+      setTimeout(() => announceNewAchievements(res.unlockedAchievements), 900);
+    }
+  };
+  if (shopItem && shopItem.cost >= 100 && (profile.stardust || 0) >= shopItem.cost) {
+    sound.call('click');
+    openInfoBubble(buyBtn, {
+      title: `确认兑换 · ${shopItem.title}`,
+      badge: `消耗 ${shopItem.cost} 星尘 · 余额 ${profile.stardust || 0}`,
+      body: `确认花费 ${shopItem.cost} 星尘兑换高阶道具【${shopItem.title}】？${shopItem.desc || ''}`,
+      iconHtml: getBuffIconSvg(shopItem.iconKey || 'stardust', 20),
+      cancelLabel: '取消',
+      actionLabel: '确认兑换',
+      actionTone: 'primary',
+      onAction: executeBuy,
+    });
     return;
   }
-  sound.call('cardFlip', 'ultra', 2);
-  persistProfile({ immediate: true });
-  updateHud();
-  renderAchModal();
-  const flashedCard = paneWorkshop.querySelector(`[data-shop-id="${res.item.id}"]`)?.closest('.workshop-card');
-  if (flashedCard) {
-    flashedCard.classList.add('craft-flash');
-    setTimeout(() => flashedCard.classList.remove('craft-flash'), 680);
-  }
-  showPullBanner(
-    'STARDUST CRAFTED · 工坊兑换成功',
-    `已消耗 ${res.item.cost} 星尘兑换【${res.item.title}】`,
-    { durationMs: 2800, tier: 'ultra' }
-  );
-  if (res.unlockedAchievements?.length > 0) {
-    setTimeout(() => announceNewAchievements(res.unlockedAchievements), 900);
-  }
+  executeBuy();
 });
 
 paneAlchemy?.addEventListener('click', async (e) => {
@@ -7474,44 +7712,58 @@ if (GAME_CONFIG.debugTools) {
   });
 }
 
-/* ---------- 后悔卡一键回退重抽 ---------- */
+/* ---------- 后悔卡一键回退重抽（含二次确认） ---------- */
 regretBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   if (!canRegretCurrentSpread || !lastPrePullSnapshot) return;
-  const res = consumeRegretAndRollback(profile, lastPrePullSnapshot);
-  if (!res?.ok) {
-    sound.call('boing');
-    showPullBanner('TIME REWIND', res?.reason || '当前不可使用后悔卡', { durationMs: 2400 });
-    return;
-  }
-
-  canRegretCurrentSpread = false;
-  lastPrePullSnapshot = null;
-  activePackContext = null;
-  pendingFortune = null;
-  lastPullShopkeeperNagged = false;
-  if (res.restoredLuck && (profile.buffs.luck || 0) > 0) {
-    armedLuckBuff = true;
-  }
-  persistProfile({ immediate: true });
-
   sound.call('click');
-  clearStageCards();
-  flipAllBtn.hidden = true;
-  regretBtn.hidden = true;
-  againBtn.hidden = true;
-  if (spreadResultFooter) spreadResultFooter.hidden = true;
-  enterFreshPack();
-  showPullBanner(
-    'TIME REWIND · 后悔重抽',
-    res.restoredLuck
-      ? '已撤销本包并无损返还卡包与「幸运加持」· 免费换上全新卡包！'
-      : '已使用后悔卡撤销本包 · 免费换上全新卡包！',
-    { durationMs: 2800, tier: 'secret' }
-  );
-  if (res.unlockedAchievements?.length > 0) {
-    setTimeout(() => announceNewAchievements(res.unlockedAchievements), 900);
-  }
+  const regretQty = profile.buffs?.regret || 0;
+  openInfoBubble(regretBtn, {
+    title: '确认使用后悔卡',
+    badge: `消耗 ×1 · 当前持有 ×${regretQty}`,
+    body: '确认消耗 1 张「后悔卡」撤销本包全部卡牌与星尘收益，并免费换上一包全新补充包？',
+    iconHtml: getBuffIconSvg('regret', 20),
+    cancelLabel: '取消',
+    actionLabel: '确认重抽',
+    actionTone: 'primary',
+    onAction: () => {
+      if (!canRegretCurrentSpread || !lastPrePullSnapshot) return;
+      const res = consumeRegretAndRollback(profile, lastPrePullSnapshot);
+      if (!res?.ok) {
+        sound.call('boing');
+        showPullBanner('TIME REWIND', res?.reason || '当前不可使用后悔卡', { durationMs: 2400 });
+        return;
+      }
+
+      canRegretCurrentSpread = false;
+      lastPrePullSnapshot = null;
+      activePackContext = null;
+      pendingFortune = null;
+      lastPullShopkeeperNagged = false;
+      if (res.restoredLuck && (profile.buffs.luck || 0) > 0) {
+        armedLuckBuff = true;
+      }
+      persistProfile({ immediate: true });
+
+      sound.call('click');
+      clearStageCards();
+      flipAllBtn.hidden = true;
+      regretBtn.hidden = true;
+      againBtn.hidden = true;
+      if (spreadResultFooter) spreadResultFooter.hidden = true;
+      enterFreshPack();
+      showPullBanner(
+        'TIME REWIND · 后悔重抽',
+        res.restoredLuck
+          ? '已撤销本包并无损返还卡包与「幸运加持」· 免费换上全新卡包！'
+          : '已使用后悔卡撤销本包 · 免费换上全新卡包！',
+        { durationMs: 2800, tier: 'secret' }
+      );
+      if (res.unlockedAchievements?.length > 0) {
+        setTimeout(() => announceNewAchievements(res.unlockedAchievements), 900);
+      }
+    },
+  });
 });
 
 function syncPackGodVisual() {
@@ -8332,6 +8584,73 @@ adminBossStrikeBtn?.addEventListener('click', () => {
   const sess = ensureActiveBoxSession();
   sess.fussCount = 16;
   setTimeout(() => maybeTriggerShopkeeperNag(sess), 180);
+});
+
+function runAdminClearPackCollection(scope = 'current') {
+  const isAll = scope === 'all';
+  const targetPackId = isAll ? 'all' : activePack.id;
+  const res = clearPackCollectionProgress(profile, targetPackId);
+  if (!res?.ok) return;
+  if (isAll) {
+    ipBoxSessions.clear();
+  } else {
+    ipBoxSessions.delete(activePack.id);
+  }
+  resetCompanionWhisperGreeting();
+  if (appView === 'gallery') {
+    setAppView('pack');
+  }
+  if ((stageState === 'enter' || stageState === 'idle') && tearState.p.to === 0) {
+    rerollUnopenedStagePack();
+  }
+  persistProfile({ immediate: true });
+  updateHud();
+  renderBinderGrid();
+  renderPackBoxTray();
+  syncMobileMenuState();
+  showPullBanner(
+    '测试工具',
+    isAll
+      ? `已清空全部 ${res.clearedPacks} 个卡包系列收集度（清除 ${res.clearedCards} 张图鉴记录，保底与定轨已归零）`
+      : `已清空【${activePack.name}】收集度（清除 ${res.clearedCards} 张图鉴记录，保底与定轨已归零）`,
+    { durationMs: 3000, tier: 'ultra' }
+  );
+}
+
+adminClearPackBtn?.addEventListener('click', (e) => {
+  if (!cloudSync.isAdminAccount()) return;
+  e.stopPropagation();
+  sound.call('click');
+  const st = getActivePackState();
+  const ownedCnt = Object.keys(st?.owned || {}).length;
+  openInfoBubble(adminClearPackBtn, {
+    title: '清空当前卡包收集度',
+    badge: `${activePack.name} · ${ownedCnt}/${activePack.cards.length}`,
+    body: `确认清空【${activePack.name}】的已收录卡牌、保底计数与心愿定轨？道具、星尘与卡包库存将完整保留。`,
+    cancelLabel: '取消',
+    actionLabel: '确认清空',
+    actionTone: 'primary',
+    onAction: () => runAdminClearPackCollection('current'),
+  });
+});
+
+adminClearAllPacksBtn?.addEventListener('click', (e) => {
+  if (!cloudSync.isAdminAccount()) return;
+  e.stopPropagation();
+  sound.call('click');
+  const totalOwned = getAllPacks().reduce(
+    (sum, p) => sum + Object.keys(profile?.packs?.[p.id]?.owned || {}).length,
+    0
+  );
+  openInfoBubble(adminClearAllPacksBtn, {
+    title: '清空全部系列收集度',
+    badge: `全馆当前收录 ${totalOwned} 张`,
+    body: '确认清空所有卡包系列的已收录卡牌、保底计数与心愿定轨？道具、星尘、好感度与卡包库存将完整保留。',
+    cancelLabel: '取消',
+    actionLabel: '确认清空全部',
+    actionTone: 'primary',
+    onAction: () => runAdminClearPackCollection('all'),
+  });
 });
 
 packA11yBtn.addEventListener('click', (e) => {
@@ -9273,7 +9592,7 @@ async function bootstrap() {
       persistProfile();
       updateHud();
       if (res.isFavorite) {
-        showPullBanner('COMPANION BOUND · 本命缔结', `已将【${def.name}】设为你的本命守护卡`, {
+        showPullBanner('COMPANION BOUND · 本命缔结', `已将【${getCardCnName(def)}】设为你的本命守护卡`, {
           durationMs: 2600,
           tier: 'wish',
         });
@@ -9288,12 +9607,13 @@ async function bootstrap() {
       const cost = GAME_CONFIG.stardust.foilUpgradeCost;
       const dust = profile.stardust || 0;
       const canAfford = dust >= cost;
+      const cnName = getCardCnName(def);
       openInfoBubble(anchorBtn, {
         title: `解锁【${vObj.label}】`,
         badge: `消耗 ${cost} 星尘 · 余额 ${dust}`,
         body: canAfford
-          ? `是否花费 ${cost} 星尘，为「${def.name}」永久解锁【${vObj.label}】？`
-          : `解锁「${def.name}」的【${vObj.label}】需 ${cost} 星尘，当前星尘不足（差 ${cost - dust}）。`,
+          ? `是否花费 ${cost} 星尘，为「${cnName}」永久解锁【${vObj.label}】？`
+          : `解锁「${cnName}」的【${vObj.label}】需 ${cost} 星尘，当前星尘不足（差 ${cost - dust}）。`,
         iconHtml: getFoilCraftSvg(variantKey, 20),
         cancelLabel: '取消',
         actionLabel: canAfford ? `花费 ${cost} 星尘解锁` : '星尘不足',
@@ -9312,7 +9632,7 @@ async function bootstrap() {
           onUnlocked?.();
           showPullBanner(
             'FOIL SUBLIMATED · 异画升华',
-            `已为【${def.name}】永久解锁【${res.variant.label}】！`,
+            `已为【${cnName}】永久解锁【${res.variant.label}】！`,
             { durationMs: 3000, tier: 'secret' }
           );
           if (res.unlockedAchievements?.length > 0) {
@@ -9333,7 +9653,7 @@ async function bootstrap() {
       updateHud();
       showPullBanner(
         'FOIL SUBLIMATED · 异画升华',
-        `已为【${def.name}】永久点亮【${res.variant.label}】光学闪膜！`,
+        `已为【${getCardCnName(def)}】永久点亮【${res.variant.label}】光学闪膜！`,
         { durationMs: 3200, tier: 'secret' }
       );
       if (res.unlockedAchievements?.length > 0) {

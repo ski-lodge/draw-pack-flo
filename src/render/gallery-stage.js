@@ -7,7 +7,7 @@
  */
 
 import { Container, Graphics, Mesh, MeshGeometry } from 'pixi.js';
-import { FOIL_VARIANTS, RARITY_META } from '../cards-config.js';
+import { FOIL_VARIANTS, getCardCnName, RARITY_META } from '../cards-config.js';
 import { clamp, rand, SpringValue } from '../physics.js';
 import { CARD_ASPECT, Card3DView } from './card-renderer.js';
 import { createGlowDiscShader, hexToRgbNorm } from './shaders.js';
@@ -594,14 +594,15 @@ export class GalleryStudioController {
           prof?.favoriteCard?.cardId === def.id;
         const isCur = idx === this.activeIdx;
         const cropPct = `${Math.round((def.cropY ?? 0.35) * 100)}%`;
+        const cnName = getCardCnName(def);
         return `<button
           type="button"
           class="gallery-dock-card rarity-${def.rarity}${isCur ? ' active' : ''}"
           data-idx="${idx}"
-          title="NO. ${def.serial} · ${def.name}"
+          title="NO. ${def.serial} · ${cnName}"
           style="--crop-y:${cropPct}"
         >
-          <img src="${def.thumb}" alt="${def.name}" loading="lazy" decoding="async">
+          <img src="${def.thumb}" alt="${cnName}" loading="lazy" decoding="async">
           ${def.isLive ? `<span class="gallery-dock-crest">${getRarityCrestSvg('live', 14)}</span>` : ''}
           ${isFav ? '<span class="gallery-dock-fav">♥</span>' : ''}
           <span class="gallery-dock-mark">${def.rarityMark}</span>

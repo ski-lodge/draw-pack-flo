@@ -63,6 +63,13 @@ export const PRISM_PLAQUE = ['rgba(248, 250, 255, 0.94)', 'rgba(232, 238, 252, 0
 export const SECRET_PLAQUE = ['rgba(24, 21, 36, 0.94)', 'rgba(14, 12, 23, 0.97)'];
 export const LIVE_PLAQUE = ['rgba(10, 28, 34, 0.94)', 'rgba(6, 16, 24, 0.97)'];
 
+export function getCardCnName(def) {
+  if (!def) return '';
+  if (def.cnName) return String(def.cnName).trim();
+  const cn = String(def.trait || '').split(/\s*[·•]\s*/)[0].trim();
+  return cn || def.name || '';
+}
+
 export function makeCard({
   serial,
   id,
@@ -88,9 +95,11 @@ export function makeCard({
   const dirPrefix = assetSubdir ? `${assetSubdir}/` : '';
   const frameBg = `linear-gradient(155deg, ${frameColors[0]} 0%, ${frameColors[1]} 48%, ${frameColors[2]} 100%)`;
   const plaqueBg = `linear-gradient(180deg, ${plaqueColors[0]}, ${plaqueColors[1]})`;
+  const cnName = String(trait || '').split(/\s*[·•]\s*/)[0].trim() || name;
   return {
     id,
     name,
+    cnName,
     tag,
     trait,
     serial,

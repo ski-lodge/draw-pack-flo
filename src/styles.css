@@ -3503,6 +3503,11 @@ html[data-studio-light="day"] .companion-copy small {
   box-shadow: 0 0 12px rgba(255, 212, 84, 0.56);
 }
 
+.binder-wish-btn.no-stock {
+  opacity: 0.72;
+  border-style: dashed;
+}
+
 .binder-slot.locked.is-wished-slot {
   border-color: rgba(255, 212, 84, 0.58);
   box-shadow: 0 0 18px -6px rgba(255, 212, 84, 0.36);
@@ -4581,6 +4586,12 @@ html[data-studio-light="day"] .companion-copy small {
   --item-b: #6366f1;
   --item-glow: rgba(192, 132, 252, 0.46);
   --item-tint: rgba(192, 132, 252, 0.14);
+}
+[data-item-type="wish"] {
+  --item-a: #ffd454;
+  --item-b: #f472b6;
+  --item-glow: rgba(255, 198, 92, 0.48);
+  --item-tint: rgba(255, 198, 92, 0.15);
 }
 [data-item-type="selector"] {
   --item-a: #38bdf8;
@@ -12013,8 +12024,8 @@ html[data-studio-light="day"] .mp-backpack-total {
 
 .mp-backpack-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
 }
 
 .mp-bp-slot {
@@ -13873,9 +13884,9 @@ body.shop-closed-today .dev-shake-inspector {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  width: min(520px, calc(100vw - 24px));
-  padding: 7px 10px 7px 12px;
+  gap: 6px;
+  width: min(520px, calc(100vw - 20px));
+  padding: 6px 8px 6px 10px;
   border-radius: 16px;
   background: rgba(11, 18, 16, 0.86);
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -13890,25 +13901,28 @@ body.shop-closed-today .dev-shake-inspector {
 .spread-pity-summary {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 3px 4px;
-  font-size: 11.5px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  gap: 2px 3px;
+  font-size: clamp(10.5px, 2.75vw, 11.5px);
   font-weight: 600;
   color: rgba(236, 244, 240, 0.9);
   min-width: 0;
   flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .spread-stock-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
+  gap: 4px;
+  padding: 5px 9px;
   border-radius: 999px;
   border: 1px solid rgba(255, 212, 84, 0.48);
   background: linear-gradient(135deg, rgba(255, 212, 84, 0.18), rgba(16, 185, 129, 0.12));
   color: #fff6dc;
-  font-size: 11.5px;
+  font-size: clamp(10.5px, 2.8vw, 11.5px);
   font-weight: 700;
   white-space: nowrap;
   flex-shrink: 0;
@@ -14718,6 +14732,11 @@ html[data-studio-light="day"] .acoustic-ref-btn small {
 .admin-test-btn:active {
   transform: scale(0.96);
 }
+.admin-test-btn.is-danger {
+  border-color: rgba(248, 113, 113, 0.42);
+  background: rgba(239, 68, 68, 0.14);
+  color: #fecaca;
+}
 html[data-studio-light="day"] .admin-test-panel {
   background: rgba(255, 212, 84, 0.14);
   border-color: rgba(180, 120, 18, 0.45);
@@ -14729,6 +14748,11 @@ html[data-studio-light="day"] .admin-test-btn {
   background: rgba(255, 255, 255, 0.84);
   border-color: rgba(20, 48, 36, 0.14);
   color: #1f3329;
+}
+html[data-studio-light="day"] .admin-test-btn.is-danger {
+  background: rgba(239, 68, 68, 0.1);
+  border-color: rgba(220, 38, 38, 0.34);
+  color: #b91c1c;
 }
 
 /* 17.7 结算总览底栏与后悔卡垂直居中叠放（绝不挤压或裁剪左右边缘） */

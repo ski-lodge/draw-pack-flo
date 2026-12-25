@@ -162,7 +162,8 @@ export function generatePackRoll(
       isGodPack,
       luckBoost,
     });
-    return { def, foilVariant, copy };
+    const rank = RARITY_META[def.rarity]?.rank || 1;
+    return { def, foilVariant, copy, rank };
   });
 
   let maxRank = 1;

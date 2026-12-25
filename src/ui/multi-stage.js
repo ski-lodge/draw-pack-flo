@@ -11,7 +11,7 @@
  */
 
 import { Container } from 'pixi.js';
-import { RARITY_META } from '../cards-config.js';
+import { getCardCnName, RARITY_META } from '../cards-config.js';
 import { isGradingAlchemyEnabled } from '../config/game-config.js';
 import { getCardVoiceEntry } from '../config/voice-lines.js';
 import {
@@ -35,10 +35,6 @@ import {
 } from '../game/reveal-choreography.js';
 import { FoilPackRenderer, PACK_ASPECT } from '../render/stage-pack.js';
 import { getRarityCrestSvg, getFoilCraftSvg } from './icons.js';
-
-function getCardCnName(def) {
-  return (def?.trait || '').split('·')[0].trim() || def?.name || '';
-}
 
 function isMobileViewport(vw = window.innerWidth) {
   return vw <= 860;
@@ -1056,7 +1052,7 @@ export function createMultiStageController({
       style="--scp-rar:${rMeta.shockColor || '#cbd5e1'}"
       title="点击进入 3D 赏卡展台鉴赏【${cnName}】"
     >
-      <img class="scp-card-art" src="${cardRec.def.thumb}" alt="${cardRec.def.name}" loading="lazy" decoding="async" draggable="false">
+      <img class="scp-card-art" src="${cardRec.def.thumb}" alt="${cnName}" loading="lazy" decoding="async" draggable="false">
       <span class="scp-card-crest">${getRarityCrestSvg(r, 15)}</span>
       ${cardRec.foilVariant ? `<span class="scp-card-foil">${getFoilCraftSvg(cardRec.foilVariant.key, 12)}</span>` : ''}
       <span class="scp-card-tag ${cardRec.isNew ? 'is-new' : 'is-dust'}">${cardRec.isNew ? 'NEW' : `+${cardRec.stardustGain}`}</span>
@@ -1204,18 +1200,18 @@ export function createMultiStageController({
 
     arenaEl.innerHTML = `
       <div class="ms-complete-card rarity-${topRar}" style="--comp-rar:${topMeta.shockColor || '#ffd454'}">
-        <div class="ms-complete-kicker">${session.mode === 'box' ? `CARD BOX · ${session.packCount} PACKS COMPLETE` : `5-PACK BURST COMPLETE`}</div>
+        <div class="ms-complete-kicker">${session.mode === 'box' ? `卡盒连拆 · ${session.packCount} 包` : `五连拆包总览`}</div>
         <h2 class="ms-complete-title art-foil-heading">本次连抽全部收纳入池</h2>
 
         ${
           topCard
             ? `<button type="button" class="ms-complete-hero" data-pool-inspect="${topCard.def.id}" title="点击进入 3D 赏卡展台鉴赏最高稀有度卡牌">
-                <img src="${topCard.def.image}" alt="${topCard.def.name}" draggable="false">
+                <img src="${topCard.def.image}" alt="${topCn}" draggable="false">
                 <span class="ms-hero-crest">${getRarityCrestSvg(topRar, 22)}</span>
                 <div class="ms-hero-info">
                   <small>最高出货 · ${topMeta.label}</small>
                   <strong>${topCn}</strong>
-                  <span>${topCard.def.name}</span>
+                  <span>NO. ${topCard.def.serial}</span>
                 </div>
               </button>`
             : ''
@@ -1372,12 +1368,12 @@ export function createMultiStageController({
     el.style.setProperty('--flt-rar', rMeta.shockColor || '#ffd454');
     el.style.transform = `translate3d(${startRect.left.toFixed(1)}px, ${startRect.top.toFixed(1)}px, 0)`;
     el.innerHTML = `
-      <img src="${def.thumb}" alt="${def.name}" draggable="false">
+      <img src="${def.thumb}" alt="${cnName}" draggable="false">
       <span class="flt-crest">${getRarityCrestSvg(r, 24)}</span>
       ${foilVariant ? `<span class="flt-foil">${getFoilCraftSvg(foilVariant.key, 16)}</span>` : ''}
       <div class="flt-caption">
         <strong>${cnName}</strong>
-        <span>${def.name}</span>
+        <span>NO. ${def.serial}</span>
       </div>
     `;
     flightEl.appendChild(el);

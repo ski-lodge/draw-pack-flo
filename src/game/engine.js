@@ -7,7 +7,7 @@
  * - 24 支鎏金命运签票手札 & 5 阶藏家头衔晋升 & 60 项隐藏探索式惊喜成就
  */
 
-import { FOIL_VARIANTS, RARITY_META } from '../cards-config.js';
+import { FOIL_VARIANTS, getCardCnName, RARITY_META } from '../cards-config.js';
 import {
   ACHIEVEMENTS,
   BUFF_META,
@@ -875,17 +875,96 @@ export function unlockCardInProfile(
   };
 }
 
-/** 典藏册：设置或取消当前卡包的心愿定轨卡 */
-export function toggleWishCard(profile, packId, cardId) {
-  if (!profile.wishes) profile.wishes = {};
-  if (profile.wishes[packId] === cardId) {
-    delete profile.wishes[packId];
-    profile.updatedAt = Date.now();
-    return { activeWishId: null };
+/** 典藏册：消耗 1 张「心愿定轨符」激活指定未拥有卡牌的心愿定轨（60% 同阶优先） */
+export function activateWishCard(profile, packId, cardId) {
+  if ((profile.buffs?.wish || 0) <= 0) {
+    return { ok: false, reason: '当前没有可用的心愿定轨符，可前往星尘工坊兑换' };
   }
-  profile.wishes[packId] = cardId;
+  const pack = getPackById(packId);
+  const def = pack?.cards?.find((c) => c.id === cardId);
+  if (!pack || !def) return { ok: false, reason: '未找到该卡牌' };
+
+  const state = getPackState(profile, pack.id);
+  if (state.owned?.[cardId]) {
+    return { ok: false, reason: '这张卡已经收录在册啦' };
+  }
+  if (!profile.wishes) profile.wishes = {};
+  if (profile.wishes[pack.id] === cardId) {
+    return { ok: false, reason: '该卡牌已处于心愿定轨中' };
+  }
+
+  profile.buffs.wish = Math.max(0, (profile.buffs.wish || 0) - 1);
+  profile.wishes[pack.id] = cardId;
+  profile.stats.wishesActivated = (profile.stats.wishesActivated || 0) + 1;
   profile.updatedAt = Date.now();
-  return { activeWishId: cardId };
+  return {
+    ok: true,
+    def,
+    activeWishId: cardId,
+    remainingWish: profile.buffs.wish,
+  };
+}
+
+/** 典藏册：手动取消当前卡包的心愿定轨（已消耗道具不返还） */
+export function clearWishCard(profile, packId) {
+  if (!profile.wishes) profile.wishes = {};
+  const prevCardId = profile.wishes[packId] || null;
+  delete profile.wishes[packId];
+  profile.updatedAt = Date.now();
+  return { ok: true, prevCardId, activeWishId: null };
+}
+
+/** 兼容旧调用：仅保留无消耗清除行为 */
+export function toggleWishCard(profile, packId, cardId) {
+  if (profile?.wishes?.[packId] === cardId) {
+    return clearWishCard(profile, packId);
+  }
+  return activateWishCard(profile, packId, cardId);
+}
+
+/** ADMIN 测试工具：清除单个卡包或全部卡包的图鉴收集度与保底进度 */
+export function clearPackCollectionProgress(profile, packId = null) {
+  if (!profile) return { ok: false, clearedPacks: 0, clearedCards: 0 };
+  const targets =
+    packId && packId !== 'all'
+      ? [getPackById(packId)].filter(Boolean)
+      : getAllPacks();
+  let clearedPacks = 0;
+  let clearedCards = 0;
+
+  for (const pack of targets) {
+    const st = getPackState(profile, pack.id);
+    const ownedCount = Object.keys(st.owned || {}).length;
+    clearedCards += ownedCount;
+    st.owned = {};
+    st.packsOpened = 0;
+    st.pity = { soft: 0, hard: 0 };
+    if (profile.wishes && profile.wishes[pack.id]) {
+      delete profile.wishes[pack.id];
+    }
+    if (profile.favoriteCard?.packId === pack.id) {
+      profile.favoriteCard = null;
+    }
+    clearedPacks += 1;
+  }
+
+  // 同步重算图鉴派生统计（总收录数 / 已探索系列 / 集齐系列 / 本命守护）
+  let totalUnique = 0;
+  let packsExplored = 0;
+  let completedSets = 0;
+  for (const pack of getAllPacks()) {
+    const st = profile.packs?.[pack.id];
+    const cnt = Object.keys(st?.owned || {}).length;
+    totalUnique += cnt;
+    if (cnt > 0) packsExplored += 1;
+    if (cnt >= pack.cards.length && pack.cards.length > 0) completedSets += 1;
+  }
+  profile.stats.totalUniqueCards = totalUnique;
+  profile.stats.packsExplored = packsExplored;
+  profile.stats.completedSets = completedSets;
+  profile.stats.hasFavorite = profile.favoriteCard ? 1 : 0;
+  profile.updatedAt = Date.now();
+  return { ok: true, clearedPacks, clearedCards };
 }
 
 /** 3D 赏卡展台：设置或取消本命守护卡（设为本命时自动为当前主卡加上收藏锁） */
@@ -1366,13 +1445,13 @@ export function executeTradeUpSynthesis(profile, materialRefs) {
       return { ok: false, reason: '部分材料副本已不存在，请重新选择' };
     }
     if (copy.l) {
-      return { ok: false, reason: `【${def.name}】副本已加锁保护，请先解锁或更换材料` };
+      return { ok: false, reason: `【${getCardCnName(def)}】副本已加锁保护，请先解锁或更换材料` };
     }
 
     const cardKey = `${pack.id}::${def.id}`;
     const nextUsed = (countByCardKey.get(cardKey) || 0) + 1;
     if (rec.copies.length - nextUsed < 1) {
-      return { ok: false, reason: `孤本保护：【${def.name}】至少需保留 1 张底卡在图鉴中` };
+      return { ok: false, reason: `孤本保护：【${getCardCnName(def)}】至少需保留 1 张底卡在图鉴中` };
     }
     countByCardKey.set(cardKey, nextUsed);
     resolved.push({ pack, ipId: pack.ipId, def, rec, copy });

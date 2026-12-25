@@ -199,6 +199,26 @@ export function getBuffIconSvg(buffKey, size = 24) {
         <circle cx="18.5" cy="18.5" r="2.1" fill="#fff7dc"/>
       </svg>`;
 
+    case 'wish':
+      return `<svg class="v-icon relic-svg relic-wish" viewBox="0 0 36 36" width="${size}" height="${size}" aria-hidden="true">
+        <defs>
+          <linearGradient id="${uid}-ring" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#fde68a"/>
+            <stop offset="50%" stop-color="#f59e0b"/>
+            <stop offset="100%" stop-color="#f472b6"/>
+          </linearGradient>
+          <linearGradient id="${uid}-star" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#fffbeb"/>
+            <stop offset="55%" stop-color="#ffd454"/>
+            <stop offset="100%" stop-color="#fb7185"/>
+          </linearGradient>
+        </defs>
+        <circle cx="18" cy="18" r="14.2" fill="url(#${uid}-ring)" fill-opacity="0.16" stroke="url(#${uid}-ring)" stroke-width="1.5"/>
+        <circle cx="18" cy="18" r="9.6" fill="none" stroke="#fde68a" stroke-opacity="0.52" stroke-width="1.05" stroke-dasharray="2.4 2.4"/>
+        <path d="M18 6.2 21.1 13.7 29.2 14.5 23 19.8 24.9 27.8 18 23.6 11.1 27.8 13 19.8 6.8 14.5 14.9 13.7Z" fill="url(#${uid}-star)" stroke="#fff7d6" stroke-width="1.1" stroke-linejoin="round"/>
+        <circle cx="18" cy="17.8" r="2.2" fill="#ffffff" fill-opacity="0.92"/>
+      </svg>`;
+
     case 'selector':
       return `<svg class="v-icon relic-svg relic-selector" viewBox="0 0 36 36" width="${size}" height="${size}" aria-hidden="true">
         <defs>

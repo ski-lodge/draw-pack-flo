@@ -127,8 +127,15 @@ export function createCloudSyncController({ onStateChange } = {}) {
     const existing = loadLocalProfile(ADMIN_TEST_ACCOUNT.id);
     if (!existing?.unlocks?.shake || !existing?.packBoxUnlocked || isProfileEmpty(existing)) {
       const preset = createAdminFullUnlockProfile();
+      preset._adminWishSeeded = true;
       saveLocalProfile(ADMIN_TEST_ACCOUNT.id, preset);
       return preset;
+    }
+    if (!existing._adminWishSeeded) {
+      existing._adminWishSeeded = true;
+      if (!existing.buffs) existing.buffs = {};
+      existing.buffs.wish = Math.max(Number(existing.buffs.wish) || 0, 5);
+      saveLocalProfile(ADMIN_TEST_ACCOUNT.id, existing);
     }
     return existing;
   }

@@ -86,6 +86,7 @@ export const GAME_CONFIG = {
     shopItems: [
       { id: 'shop-ticket', cost: 25, type: 'ticket', amount: 1, iconKey: 'pack', title: '补充包 +1', desc: '凝结星尘，兑换 1 个未拆封补充包' },
       { id: 'shop-luck', cost: 40, type: 'buff', buff: 'luck', amount: 1, iconKey: 'luck', title: '幸运加持', desc: '下一包高罕出货权重提升至约 2.8 倍' },
+      { id: 'shop-wish', cost: 45, type: 'buff', buff: 'wish', amount: 1, iconKey: 'wish', title: '心愿定轨符', desc: '在典藏册锁定 1 张未拥有卡，抽中同阶时 60% 优先命中' },
       { id: 'shop-regret', cost: 55, type: 'buff', buff: 'regret', amount: 1, iconKey: 'regret', title: '后悔卡', desc: '对当包结果不满意时，可撤销并免费重拆' },
       { id: 'shop-selector', cost: 110, type: 'buff', buff: 'selector', amount: 1, iconKey: 'selector', title: '自选典藏契约', desc: '在典藏册任选 1 张未拥有卡（至高 SECRET）直接收录' },
       { id: 'shop-god', cost: 200, type: 'buff', buff: 'god', amount: 1, iconKey: 'god', title: '欧皇全闪包', desc: '独立装填 1 包五张全高罕的至尊欧皇包' },
@@ -171,12 +172,13 @@ export const GAME_CONFIG = {
   nfc: {
     tagKeys: [],
     rewards: [
-      { id: 'ticket1', weight: 32, type: 'ticket', amount: 1, iconKey: 'pack', title: '卡包补给 +1', desc: '实体玩具共鸣，额外获得 1 个补充包' },
-      { id: 'ticket2', weight: 10, type: 'ticket', amount: 2, iconKey: 'pack', title: '双倍补给 +2', desc: '强力共鸣！额外获得 2 个补充包' },
-      { id: 'luck', weight: 22, type: 'buff', buff: 'luck', amount: 1, iconKey: 'luck', title: '幸运加持', desc: '下一包高罕与异画出现概率大幅提升' },
-      { id: 'stardust35', weight: 12, type: 'stardust', amount: 35, iconKey: 'stardust', title: '璀璨星尘 +35', desc: '可在星尘工坊兑换自选卡、卡包或异画升华' },
-      { id: 'regret', weight: 12, type: 'buff', buff: 'regret', amount: 1, iconKey: 'regret', title: '时光后悔卡', desc: '对某一包结果不满意时，可一键回退整包重抽' },
-      { id: 'selector', weight: 8, type: 'buff', buff: 'selector', amount: 1, iconKey: 'selector', title: '自选典藏契约', desc: '在典藏册里任选 1 张心仪角色直接收录' },
+      { id: 'ticket1', weight: 30, type: 'ticket', amount: 1, iconKey: 'pack', title: '卡包补给 +1', desc: '实体玩具共鸣，额外获得 1 个补充包' },
+      { id: 'ticket2', weight: 9, type: 'ticket', amount: 2, iconKey: 'pack', title: '双倍补给 +2', desc: '强力共鸣！额外获得 2 个补充包' },
+      { id: 'luck', weight: 20, type: 'buff', buff: 'luck', amount: 1, iconKey: 'luck', title: '幸运加持', desc: '下一包高罕与异画出现概率大幅提升' },
+      { id: 'wish', weight: 10, type: 'buff', buff: 'wish', amount: 1, iconKey: 'wish', title: '心愿定轨符', desc: '在典藏册锁定 1 张心仪未拥有卡，抽中同阶时 60% 优先命中' },
+      { id: 'stardust35', weight: 11, type: 'stardust', amount: 35, iconKey: 'stardust', title: '璀璨星尘 +35', desc: '可在星尘工坊兑换自选卡、卡包或异画升华' },
+      { id: 'regret', weight: 11, type: 'buff', buff: 'regret', amount: 1, iconKey: 'regret', title: '时光后悔卡', desc: '对某一包结果不满意时，可一键回退整包重抽' },
+      { id: 'selector', weight: 7, type: 'buff', buff: 'selector', amount: 1, iconKey: 'selector', title: '自选典藏契约', desc: '在典藏册里任选 1 张心仪角色直接收录' },
       { id: 'god', weight: 4, type: 'buff', buff: 'god', amount: 1, iconKey: 'god', title: '至尊欧皇包', desc: '不消耗普通库存，直接开启一包全闪高罕包' },
       { id: 'boxExpand', weight: 1, type: 'buff', buff: 'boxExpand', amount: 1, iconKey: 'boxExpand', title: '奇迹 · 典藏扩盒令', desc: '百里挑一的共鸣奇迹！可为任一 IP 卡包盒永久扩容 +1 槽位（上限 5 包）' },
     ],
@@ -265,7 +267,7 @@ export const CRAFT_CODEX = [
     title: '双档保底与心愿定轨',
     rules: [
       { label: '保底规则', text: '各系列独立计数：每 5 包小保底必出鎏金及以上，每 15 包大保底必出极光动态卡（无极光系列为秘藏）。' },
-      { label: '心愿定轨', text: '在图鉴为未收录卡点亮心愿后，抽中同稀有度时有 60% 概率优先获得该目标卡。' },
+      { label: '心愿定轨', text: '消耗 1 张心愿定轨符在图鉴锁定未收录卡后，抽中同稀有度时有 60% 概率优先获得该目标卡（抽中后自动完成消耗）。' },
       { label: '好运分享', text: '每周可免费将今日获得的 1 份 Buff 分享给好友（不扣库存），好友每 48 小时可激活 1 份并附赠 15 星尘。' },
     ],
   },
@@ -439,6 +441,12 @@ export const BUFF_META = {
     name: '幸运加持',
     short: '幸运',
     desc: '启用后下一包高阶稀有与鎏金/秘藏概率大幅提升',
+  },
+  wish: {
+    iconKey: 'wish',
+    name: '心愿定轨符',
+    short: '心愿',
+    desc: '消耗 1 张在典藏册锁定未收录卡牌，抽中同阶时 60% 优先命中（抽中后完成消耗）',
   },
   regret: {
     iconKey: 'regret',

@@ -2,7 +2,7 @@
  * 玩家存档（Profile）数据模型 + 本地存储 + 旧档无损升级 + 多设备智能合并
  */
 
-import { FOIL_VARIANTS } from '../cards-config.js';
+import { FOIL_VARIANTS, getCardCnName } from '../cards-config.js';
 import { ACHIEVEMENTS, GAME_CONFIG } from '../config/game-config.js';
 import { getFortuneTierMeta } from '../config/fortunes.js';
 import { DEFAULT_PACK_ID, getAllPacks, getPackById } from '../packs-registry.js';
@@ -33,7 +33,7 @@ export function createEmptyProfile() {
     favoriteCard: null, // { packId, cardId } | null
     wishes: {}, // { [packId]: cardId }
     fortuneHistory: [], // [{ date, tier, seal, text, todo }]
-    buffs: { luck: 0, regret: 0, selector: 0, god: 0, boxExpand: 0 },
+    buffs: { luck: 0, regret: 0, wish: 0, selector: 0, god: 0, boxExpand: 0 },
     packBoxUnlocked: false,
     packBoxes: {}, // { [ipId]: { slots: 2..5 } } 各 IP 独立卡盒槽位容量
     unlocks: {
@@ -741,7 +741,7 @@ export function createAdminFullUnlockProfile() {
   p.giftLetterSeen = true;
   p.tickets = 30;
   p.stardust = 1280;
-  p.buffs = { luck: 5, regret: 5, selector: 3, god: 3, boxExpand: 3 };
+  p.buffs = { luck: 5, regret: 5, wish: 5, selector: 3, god: 3, boxExpand: 3 };
   p.packBoxUnlocked = true;
   p.packBoxes = {
     frieren: { slots: 5 },
@@ -807,7 +807,7 @@ export function createAdminFullUnlockProfile() {
         let copies;
         if (!favCard && (c.rarity === 'live' || c.rarity === 'secret')) {
           favCard = { packId: pack.id, cardId: c.id };
-          showcaseTopCardCn = c.cnName || c.name || '';
+          showcaseTopCardCn = getCardCnName(c);
           // 镇馆本命卡：0.05% 极品零磨 SSS 神迹孤品 + 1 张 6.40% 副卡（供测试 2合1 融合精修）
           copies = [
             createCardCopy({ id: `ad_${hTag}_1`, wearBps: 5, seed: 2, foilCode: 2, locked: true }),
