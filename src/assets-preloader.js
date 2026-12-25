@@ -1,8 +1,8 @@
 /**
  * 按当前 IP 卡包分包预加载 + Cache API 本地持久化 + Service Worker 注册管理
- * - 首次启动仅加载当前默认卡包素材，切换其他 IP 时二次按需加载目标卡包素材
+ * - 首次启动全量加载当前默认 IP 卡包素材，切换其他 IP 时二次按需全量加载目标 IP 卡包素材
  * - 所有已拉取素材写入 `prism-media-v2` Cache Storage，并申请 `navigator.storage.persist()` 持久化保护
- * - 下次启动或切回已缓存卡包时自动命中本地缓存，跳过加载进度条直接秒进
+ * - 下次启动或切回已缓存卡包时自动命中本地缓存，跳过加载进度条直接秒进，弱网环境翻卡零卡顿
  */
 
 import { getCardVoiceEntry, PACK_BGM_CONFIG } from './config/voice-lines.js';
@@ -34,6 +34,21 @@ function toAbsoluteUrl(relPath) {
 }
 
 export function initPersistentMediaCache() {
+  try {
+    if (typeof window !== 'undefined' && 'caches' in window) {
+      caches
+        .keys()
+        .then((keys) =>
+          Promise.all(
+            keys
+              .filter((k) => k.startsWith('prism-media-') && k !== MEDIA_CACHE_NAME)
+              .map((k) => caches.delete(k))
+          )
+        )
+        .catch(() => {});
+    }
+  } catch {}
+
   try {
     if (
       !import.meta.env.PROD &&

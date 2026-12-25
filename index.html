@@ -296,13 +296,16 @@
     </span>
   </button>
 
-  <!-- 高罕出货 & 心愿达成横幅 -->
+  <!-- 统一手机顶部推送信标通知叠层（含高罕出货 / 系统提醒 / 店老板消息 / 今日首签，叠加排队向下弹出） -->
+  <div class="mobile-notify-stack" id="notifyStackRoot" aria-live="polite" aria-relevant="additions"></div>
+
+  <!-- 兼容占位节点（统一由 #notifyStackRoot 手机通知中心托管） -->
   <div class="pull-banner" id="pullBanner" data-tier="ultra" aria-live="polite" hidden>
     <span class="banner-kicker" id="bannerKicker">PRISM ARCHIVE</span>
     <strong class="banner-title" id="bannerTitle">欧皇全闪包降临</strong>
   </div>
 
-  <!-- 原神风格精简成就达成浮标（仅展示成就名称，详情在工坊隐藏成就池查看） -->
+  <!-- 原神风格精简成就达成浮标（无其他通知时按原顶部位置出现；有通知时紧贴通知叠层下方） -->
   <aside class="ach-genshin-toast" id="achToast" data-tier="gold" role="status" aria-live="polite" hidden>
     <span class="ach-g-sheen" aria-hidden="true"></span>
     <span class="ach-g-sparks" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
@@ -655,32 +658,38 @@
         </section>
 
         <div class="mp-tile-grid">
-          <button class="mp-tile" id="mpGalleryBtn" type="button">
+          <button class="mp-tile mp-tile-compact" id="mpGalleryBtn" type="button">
             <svg class="v-icon icon-emerald" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
               <rect x="4.5" y="2.8" width="11" height="14.4" rx="2" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5"/>
               <path d="M10 6.5 11.4 9.2 14 10 11.4 10.8 10 13.5 8.6 10.8 6 10 8.6 9.2Z" fill="currentColor"/>
             </svg>
-            <span class="mp-tile-text"><strong>3D 展台</strong><small>360° 赏卡</small></span>
+            <span class="mp-tile-text"><strong>3D 展台</strong></span>
           </button>
 
-          <button class="mp-tile" id="mpCodexBtn" type="button">
+          <button class="mp-tile mp-tile-compact" id="mpCodexBtn" type="button">
             <svg class="v-icon icon-emerald" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
               <path d="M3.5 4.2c2.2-.6 4.5-.2 6.5 1.1 2-1.3 4.3-1.7 6.5-1.1v11.4c-2.2-.5-4.5-.1-6.5 1.1-2-1.2-4.3-1.6-6.5-1.1V4.2Z" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
               <path d="M10 5.3v11.4" stroke="currentColor" stroke-width="1.3"/>
             </svg>
-            <span class="mp-tile-text"><strong>概率图鉴</strong><small>闪膜与保底</small></span>
+            <span class="mp-tile-text"><strong>概率图鉴</strong></span>
           </button>
 
-          <button class="mp-tile mp-tile-wide" id="mpShareBtn" type="button">
+          <button class="mp-tile mp-tile-compact" id="mpShareBtn" type="button">
             <svg class="v-icon icon-gold" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
               <circle cx="14.6" cy="4.6" r="2.2" fill="currentColor" fill-opacity="0.26" stroke="currentColor" stroke-width="1.4"/>
               <circle cx="5.2" cy="10" r="2.2" fill="currentColor" fill-opacity="0.26" stroke="currentColor" stroke-width="1.4"/>
               <circle cx="14.6" cy="15.4" r="2.2" fill="currentColor" fill-opacity="0.26" stroke="currentColor" stroke-width="1.4"/>
               <path d="m7.2 8.9 5.3-3.1M7.2 11.1l5.3 3.1" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
             </svg>
-            <span class="mp-tile-text"><strong>好运分享</strong><small id="mpShareSub">好友收件箱 · 赠礼手札</small></span>
+            <span class="mp-tile-text"><strong>好运分享</strong></span>
             <i class="lucky-share-dot" id="mpShareDot" hidden aria-hidden="true"></i>
-            <span class="mp-tile-arrow" aria-hidden="true">→</span>
+          </button>
+
+          <button class="mp-tile mp-tile-compact mp-tile-shopkeeper" id="mpShopkeeperBtn" type="button">
+            <span class="mp-boss-badge" aria-hidden="true">店</span>
+            <span class="mp-tile-text"><strong>店老板</strong></span>
+            <span class="mp-boss-lv" id="mpShopkeeperLv">Lv.1</span>
+            <i class="lucky-share-dot" id="mpShopkeeperDot" hidden aria-hidden="true"></i>
           </button>
         </div>
 
@@ -830,22 +839,39 @@
     </section>
   </div>
 
-  <!-- 6 阶稀有度、闪膜光学工艺与双保底说明图鉴弹窗 -->
+  <!-- 概率图鉴弹窗 -->
   <div class="binder-modal codex-modal" id="codexModal" role="dialog" aria-modal="true" aria-labelledby="codexModalTitle" hidden>
     <div class="binder-backdrop" id="codexModalBackdrop"></div>
     <section class="binder-sheet codex-sheet">
       <header class="binder-head">
         <div>
-          <p class="binder-sub">六阶光学稀有度纹章 · 异画闪膜工艺 · 概率与双保底透明公示</p>
-          <h2 class="binder-title art-foil-heading" id="codexModalTitle">RARITY & CRAFT CODEX · 等级与工艺图鉴</h2>
+          <h2 class="binder-title art-foil-heading" id="codexModalTitle">概率图鉴</h2>
         </div>
         <div class="binder-actions">
-          <button class="binder-close icon-circle-btn" id="closeCodexModalBtn" type="button" aria-label="关闭等级说明" title="关闭">
+          <button class="binder-close icon-circle-btn" id="closeCodexModalBtn" type="button" aria-label="关闭概率图鉴" title="关闭">
             <svg class="v-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
           </button>
         </div>
       </header>
       <div class="codex-scroll" id="codexBody"></div>
+    </section>
+  </div>
+
+  <!-- 卡牌店老板好感度系统弹窗 -->
+  <div class="binder-modal shopkeeper-modal" id="shopkeeperModal" role="dialog" aria-modal="true" aria-labelledby="shopkeeperModalTitle" hidden>
+    <div class="binder-backdrop" id="shopkeeperModalBackdrop"></div>
+    <section class="binder-sheet shopkeeper-sheet">
+      <header class="binder-head">
+        <div>
+          <h2 class="binder-title art-foil-heading" id="shopkeeperModalTitle">店老板好感度</h2>
+        </div>
+        <div class="binder-actions">
+          <button class="binder-close icon-circle-btn" id="closeShopkeeperModalBtn" type="button" aria-label="关闭店老板好感度" title="关闭">
+            <svg class="v-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+      </header>
+      <div class="shopkeeper-scroll" id="shopkeeperModalBody"></div>
     </section>
   </div>
 
@@ -1081,9 +1107,9 @@
         <span class="pack-preload-badge">PRISM ARCHIVE</span>
         <strong class="pack-preload-pct" id="packPreloadPct">0%</strong>
       </div>
-      <h2 class="pack-preload-title" id="packPreloadTitle">正在准备卡包典藏素材</h2>
+      <h2 class="pack-preload-title" id="packPreloadTitle">正在进入典藏拆包台</h2>
       <div class="pack-preload-track" aria-hidden="true"><i class="pack-preload-fill" id="packPreloadFill"></i></div>
-      <p class="pack-preload-status" id="packPreloadStatus">首次缓存后本地持久化，下次打开免加载秒进</p>
+      <p class="pack-preload-status" id="packPreloadStatus">仅首次进入需要加载，完成后再次打开即可秒进</p>
     </div>
   </div>
 

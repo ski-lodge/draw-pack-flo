@@ -1,36 +1,36 @@
-# PRISM · 全息典藏拆包台 项目交接与架构总览
+# PRISM · 全息典藏拆包台 项目交接与开发规范总览
 
-> **文档用途**：供新开对话窗口快速恢复完整项目上下文（技术架构、代码地图、已定型的产品/美术决策、功能开关、测试账号、构建与验收规范、后续待办）。  
-> **更新日期**：2026-12-24 | **当前分支**：`feat/prism-v2-upgrade`  
-> **线上静态预览（Google Cloud Run）**：`https://prism-pack-preview-16223970576.asia-southeast1.run.app`（项目 `feisty-oasis-34flp`，区域 `asia-southeast1`，最新部署版本 `prism-pack-preview-00012-c2k`）  
-> **全解锁内置测试账号**：账号 `admin`，密码 `112233`（兼容云端 PocketBase 与纯静态预览模式）
+> **文档用途**：供新开对话窗口快速恢复完整项目上下文（技术架构、代码地图、已定型的产品/文案/整体 UI 视觉与交互规范、功能开关、测试账号、构建与发布流程、后续待办）。  
+> **更新日期**：2026-12-25 | **当前分支**：`feat/prism-v2-upgrade`  
+> **线上静态预览（Google Cloud Run）**：`https://prism-pack-preview-16223970576.asia-southeast1.run.app`（项目 `feisty-oasis-34flp`，区域 `asia-southeast1`）  
+> **全解锁内置测试账号**：账号 `admin`，密码 `112233`（兼容云端 PocketBase 与纯静态预览模式，内置 `Lv.4 知交` 店老板好感度及完整卡盒/图鉴测试态）
 
 ---
 
-## 1. 产品定位与最终目标
+## 1. 产品定位与核心闭环
 
-- **产品形态**：面向朋友间娱乐赠送的 **NFC 实体玩具联名全息抽卡 H5 / PWA Web 应用**（非商业化，零微信包体/审核限制，**以现代手机端如 iPhone 17 `402×740` 为核心体验基准**，同时完整适配 `360×640` 短屏与桌面端 `1280×800` 及以上全分辨率）。
-- **核心使用链路**：朋友用手机 NFC 碰一碰实体玩具（携带 `?nfc=1` 或 `?src=nfc` 参数跳转）或直接访问网址 → 首次进入按当前默认 IP 短暂加载并持久化缓存素材（后续打开直接秒进免加载，切换新 IP 时按需加载对应 IP 素材）→ 自主注册/登录极简账号（支持任意中文/英文昵称，无需短信/邮箱验证）→ 每日领取无上限累积免费补给、签语日历与首次 NFC 碰一碰随机好礼 → 单包撕开、第 3 天解锁卡包盒与店老板动态互动（含随机赏赐/情报/打烊惩戒）、渐进解锁摇包听声与「听声鉴卡」独立玩法 → 沉浸式居中逐张大卡叠翻（含三 IP 定制压边与开包动效、连续丝滑多阶跃迁爆光演出、6 阶全息/视频 LIVE 卡、IP 专属纯音乐与 III~VI 阶 54 条角色台词语音）→ 原生底部 4 格导航切换典藏册、星尘工坊（含 20 字内防屏蔽好运口令分享与手动领奖成就池）与「我的」中心 → 3D 赏卡展台鉴赏与跨设备云端自动合并存档。
-- **技术路线**：前端 **PixiJS v8 (`^8.9.2`) WebGL2 自定义 3D 透视着色器 + Vite 6 + VitePWA Workbox (`dist/sw.js`) & 开发期 `public/sw.js`**；后端 **PocketBase (`^0.29.0`)** 单文件云存档与账号/好运分享数据库服务（断网/纯静态预览自动静默降级为本地 `localStorage` 模式，内置 `admin/112233` 全解锁演示档案）；云端静态预览由零依赖 Node HTTP 静态服务 `server/static-server.mjs`（支持 MP4/MP3 HTTP 206 Range）托管于 Google Cloud Run。
+- **产品形态**：面向朋友间娱乐赠送的 **NFC 实体玩具联名全息抽卡 H5 / PWA Web 应用**（非商业化，零微信包体/审核限制，**以现代手机端 `402×740` 为核心体验基准**，同时完整适配 `360×640` 短屏与桌面端 `1280×800` 及以上全分辨率）。
+- **核心使用链路**：朋友用手机 NFC 碰一碰实体玩具（携带 `?nfc=1` 或 `?src=nfc` 参数跳转）或直接访问网址 → 首次进入按当前 IP 全量预加载并持久化缓存至 `prism-media-v2`（仅展示百分比进度条与首进提示，完成后再次打开秒进，弱网抽卡零卡顿）→ 自主注册/登录极简账号（支持中英文昵称，无需短信/邮箱验证）→ 每日领取免费补给、签语日历与 NFC 碰一碰随机好礼 → 单包撕开后延迟至**翻开卡牌瞬间**入库并弹出对应提醒（杜绝翻前剧透）→ 连续丝滑无嗡鸣多阶光效跃迁演出、6 阶全息/视频 LIVE 卡、IP 专属纯音乐与 54 条角色语音 → 第 3 天解锁卡包盒与摇包听声/「听声鉴卡」独立玩法，并可随时通过「我的」或卡包盒顶部徽章进入**店老板 6 阶长线好感度系统**（每日 24 点上限，打听分阶情报与领取每日照拂）→ 底部 4 格导航切换典藏册、星尘工坊（含 20 字内好运口令分享与手动领奖成就池）与「我的」中心 → 3D 赏卡展台鉴赏与跨设备云端自动合并存档。
+- **技术路线**：前端 **PixiJS v8 (`^8.9.2`) WebGL2 自定义 3D 透视着色器 + Vite 6 + VitePWA Workbox (`dist/sw.js`) & 开发期 `public/sw.js`**；后端 **PocketBase (`^0.29.0`)** 单文件云存档与账号/好运分享数据库服务（断网/纯静态预览自动静默降级为本地 `localStorage` 模式）；云端静态预览由零依赖 Node 22 HTTP 服务 `server/static-server.mjs`（支持 MP4/MP3 HTTP 206 Range 与直接导航/跨站盗链 `403` 防护）托管于 Google Cloud Run。
 
 ---
 
 ## 2. 本地开发、云端预览与常用命令
 
-- **操作系统 / Shell**：Windows（PowerShell 5.1；命令串联使用 `;`）及 Linux 远程容器环境
 - **本地项目根目录**：`d:\AI-coding\draw-pack-flo\project`（远程容器：`/home/antigravity/ski-lodge/draw-pack-flo`）
 - **常用命令**：
-  - 安装依赖（若部署前执行过 `npm prune --omit=dev`，再次构建前需先安装）：`npm ci`
+  - 安装依赖（部署前执行过 `npm prune --omit=dev` 后，再次构建前必须先执行）：`npm ci`
   - 前端开发服（`http://127.0.0.1:4180/`）：`npm run dev`
   - 本地 PocketBase（`http://127.0.0.1:8090/`，Vite 已代理 `/api` 与 `/_`）：
     `.\server\bin\pocketbase.exe serve --http 127.0.0.1:8090 --dir server\pb_data --migrationsDir server\pb_migrations --publicDir dist`
   - 生产构建：`npm run build`（输出 `dist/`）
-  - 生产静态服务（Cloud Run 启动入口）：`npm start`（`node server/static-server.mjs`，监听 `PORT` 默认 `8080`，提供 `/healthz` 健康检查与静态资源 Range 206 分段响应）
-- **云端手机实时预览部署（Google Cloud Run Starter Tier）**：
+  - 生产静态服务（Cloud Run 启动入口）：`npm start`（`node server/static-server.mjs`，监听 `PORT` 默认 `8080`，提供 `/healthz` 探活、Range 206 分段响应与直接访问媒体 403 防护）
+- **云端预览部署（Google Cloud Run Starter Tier）**：
   - 配置文件：`.firebaserc`（项目 `feisty-oasis-34flp`）、`Procfile`、`.gcloudignore`、`server/static-server.mjs`；
-  - 部署流程：`npm ci && npm run build` → `npm prune --omit=dev` → `gcloud alpha run deploy prism-pack-preview --source . --project="feisty-oasis-34flp" --billing-project="feisty-oasis-34flp" --region=asia-southeast1 --allow-unauthenticated --no-build --base-image=nodejs22 --command="npm" --args="run,start" --run-upload --max=1 --no-cpu-boost --labels=managed-by=antigravity --quiet`。
+  - 标准流程：`npm ci && npm run build && npm prune --omit=dev` →
+    `CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF gcloud alpha run deploy prism-pack-preview --source . --project="feisty-oasis-34flp" --billing-project="feisty-oasis-34flp" --region=asia-southeast1 --allow-unauthenticated --no-build --base-image=nodejs22 --run-upload --max=1 --no-cpu-boost --labels=managed-by=antigravity --quiet`。
 - **全局验收工作流约束**：
-  - 每次前端改动并 `npm run build` 通过后，以 **iPhone 17 `402×740`（暗房 + 白昼）为主 + `360×640` 短屏与 `1280×800` 桌面端回归**逐项验收并核查截图；验收前使用新本地端口避免旧端口 `sw.js` 缓存干扰。
+  - 每次前端改动并 `npm run build` 通过后，必须以 **`402×740`（暗房 + 白昼双主题）为主**在真实浏览器下逐项验证交互与截图，优先使用新本地端口避免旧端口 `sw.js` 缓存干扰。
 
 ---
 
@@ -38,25 +38,23 @@
 
 | 路径 | 核心职责 |
 | :--- | :--- |
-| `vite.config.js` & `public/sw.js` | **生产 Workbox PWA + 开发环境统一本地持久化缓存（`prism-media-v2`）**：生产构建由 `vite-plugin-pwa` 自动生成 `dist/sw.js` 与 `dist/manifest.webmanifest`，拦截全部 `/assets/**` 图片/视频/MP3 音频执行 Cache-First + `rangeRequests: true`（HTTP 206 分段响应）最长 365 天留存 |
-| `server/static-server.mjs`, `Procfile`, `.gcloudignore`, `.firebaserc` | **Google Cloud Run 轻量静态预览托管**：零依赖 Node 22 HTTP 服务，支持 MP4/MP3 HTTP 206 Range 响应、`index.html`/`sw.js` 禁用缓存、`/api/*` 优雅离线降级及 `/healthz` 探活 |
-| `server/pb_migrations/` | **PocketBase 数据库迁移脚本**：包含用户云存档表、`1797268000_lucky_shares.js`（好友好运口令与引荐八卦数据库集合 `lucky_shares`）、`1797268100_seed_admin_tester.js`（自动初始化全解锁测试账号 `admin` / `112233`） |
-| `src/assets-preloader.js` | **按当前 IP 分包预加载管理器**：首次访问仅 6 路并发拉取当前默认 IP 全部素材落盘缓存；后续启动或切回已缓存 IP 秒进跳过进度条；切至未缓存新 IP 时二次按需短暂加载 |
-| `index.html` | 页面 DOM 结构：顶部卡包切换与星尘余额栏、抽卡大厅卡包盒与库存左右并排条（`#stageSubBar`）、右上方竖排纯图标工具列（`#shakeBtn` + `#stageItemsBtn` + 听声鉴卡入口 `#soundChallengeBtn`）、店老板无关闭按钮通知气泡（`#shopkeeperBubble`，标题 `店老板`）、单行富文本保底与剩余卡包提示、声纹试音室全屏场景（`#soundChallengeView`）、4 格移动端底部主导航（`#mobileBottomNav`）、全屏一级页签（图鉴 `#binderModal` / 工坊 `#achModal` / 我的 `#mobileProfileModal`）、3D 展台（`#galleryView`）、精简卡包展馆（`#packModal`）与全局按需说明气泡（`#infoPopoverLayer`） |
-| `src/main.js` | 应用主入口：PixiJS v8 初始化、着色器预热、物理撕包与移动端居中逐张叠翻（总览去除「再来一包」按钮，底部改为不换行富文本保底+剩余包数，点击下方任意空白区域返回抽卡台）、共用 `#pullBanner` 通知短副标映射与渐隐队列、统一返回栈（`modalReturnStack` + `galleryReturnContext`）、店老板气泡自适应时长展示与向上渐隐、听声鉴卡流程与聚光引导联动、图鉴纯中文卡名、工坊 4 选项卡与手动领奖成就池、以及 `isGradingAlchemyEnabled()` 功能开关门控 |
-| `src/styles.css` | 暗房/白昼双光效 UI 样式（含 Sections 12–20）：移动端优先响应式布局、全站轻通透暗化磨砂弹窗遮罩、白昼图鉴非选中筛选按钮高对比轮廓、声纹试音室居中极简排版、Section 19 评分/磨损/炼金完整样式、以及 Section 20 紧凑 `#pullBanner`（卡包盒展开时自动下移防遮挡）、店老板无关闭气泡与 `html.grading-alchemy-hidden` 4 选项卡/经典图鉴恢复规则 |
-| `src/game/shopkeeper.js` & `src/config/shopkeeper-lines.js` | **店老板动态好感与事件系统**：保留第 3 天卡包盒解锁门槛（初解锁赠 +1 包彩蛋）；综合登录时段、节日、缺勤回归、历史/上一包欧非记录、好友好运引荐数据库八卦生成动态对话；内置随机心情赏赐 Buff、偷偷透露高罕包、连摇过多触发打烊惩戒（星尘复业解锁新台词）；提供紧凑好感短标 `getAffinityBadge`（`Lv.1 初识`~`Lv.4 挚友`）与 2~4 字场景徽标，无语音仅文字 |
-| `src/game/sound-challenge.js` & `src/assets/sound-challenge/art-inline.js` | **「听声鉴卡 · 声纹试音室」独立玩法**：每日 3 次免费机会，无粒子光效纯凭声纹辨认暗盒内 5 张卡中的最高稀有度赢星尘；`createSoundChallengeRound` 生成 `shakeSchedule`（3 摇 × 每摇 2 张互异卡），数学上 **100% 保证三次摇包覆盖全部 5 张卡至少发声一次**；内嵌定制声纹音叉试音包与标本卡插画 |
-| `src/ui/feature-guide.js` | **新功能解锁聚光引导系统**：摇包听声、听声鉴卡、摇包粒子光效、卡包盒等功能首次解锁时弹出高亮定位引导，帮助玩家记住入口 |
-| `src/game/lucky-share.js` & `src/game/cloud-sync.js` | **≤20 字符防屏蔽好运口令分享 & 云端同步**：口令压缩为 `PR#...` / `PR$...` 短字母数字串（无 URL、无「防屏蔽」冗文），收件箱粘贴激活并写入/读取 PocketBase `lucky_shares` 数据库以驱动店老板熟人八卦彩蛋；内置 `admin / 112233` 离线/云端统一测试账号登录与自动合并存档 |
-| `src/game/card-grading.js` | **卡片磨损度百分比、双轨珍稀评分与炼金合成引擎（代码完整保留，当前由功能开关暂隐）**：含 `0.00%~100.00%` 磨损、`SSS~C / SP 千年遗物` 评级、超越百分比稀缺分、实体多副本数据、一键智能分解（孤本保护）、5 合 1 低磨升阶、2 合 1 同名降磨精修与缺卡定向锻造 |
-| `src/game/reveal-choreography.js` | **翻卡蓄力与多阶跃迁演出编排器**：按压下沉 `0.15s` → 松手回弹 → 低阶直翻 / 高阶连续多阶时间线与停拍爆开节奏 |
-| `src/input/motion-shake.js` | **手机物理摇一摇体感验包控制器**：`DeviceMotionEvent` 加速度峰值检测与 iOS 13+ HTTPS 授权，联动「我的」中心开关与摇包功能 |
-| `src/audio/bgm-engine.js`, `voice-engine.js`, `shake-sfx.js`, `src/sound.js` | 双轨交叉淡入淡出 BGM、54 张 III~VI 阶角色语音（左上方纯说话人浮标）、11 条真实 Foley 摇包音效（支持听声鉴卡 `exactSequence` 精准逐卡错拍发声）、Web Audio 合成音效（含三 IP 专属撕包音效与仿 iOS 清脆双音店老板通知音 `shopkeeperNotify`） |
-| `src/textures.js`, `src/render/light-jet.js`, `vfx.js`, `stage-pack.js`, `shaders.js`, `card-renderer.js`, `gallery-stage.js`, `src/ui/multi-stage.js` | 离屏贴图烘焙与 PixiJS v8 WebGL2 渲染管线：**三 IP 专属上下压边（铂金星芒蕾丝 / 黑钛滚花铆钉 / 暖金青海波水引）**、**三 IP 专属开包动效舞台与飘落粒子（极光魔法阵与苍月草 / 领域黑闪闪电与封印符纸 / 水火呼吸月牙斩与余烬藤花）**、暗房/白昼穹拱展厅、白昼高饱和深描边宝石粒子、3D 卡面着色器（含受开关控制的磨损通道）与零遮挡 3D 赏卡展台 |
-| `src/config/game-config.js`, `src/game/profile.js`, `src/game/engine.js` | **全局数值与功能开关中心**：`GAME_CONFIG.features.gradingAndAlchemy = false` 总开关（控制隐藏评分/磨损/炼金全部 UI、Shader 与 6 项专属成就/占卜线索，并自动切换重复卡即时凝结星尘 + `110` 星尘自选契约定价）；成就总数 86 项（开关关闭时活跃 80 项，均改为手动领取奖励）；免费占卜每日 1 次 / 每周上限 2 次 |
-| `src/cards-config.js`, `src/packs-registry.js`, `src/gacha.js` | 6 阶稀有度常量、三大正式卡包注册表（93 张卡，含各 IP `bagStyle` 压边与开包风格配置）及严格对齐概率图鉴的五槽抽卡引擎 |
-| `public/assets/audio/` | `bgm/`（6 首 80kbps 立体声 MP3，10.97 MB）、`sfx/`（11 条 CC0 音效 MP3，0.09 MB）、`voices/`（54 条 III~VI 阶角色语音 MP3，2.29 MB） |
+| `vite.config.js` & `public/sw.js` | **统一持久化媒体缓存（`prism-media-v2`）**：生产 Workbox 与开发 SW 均对 `/assets/**` 执行 Cache-First + HTTP 206 Range 支持，保障 IP 全量预加载后离线/弱网零卡顿 |
+| `server/static-server.mjs`, `Procfile`, `.gcloudignore`, `.firebaserc` | **Google Cloud Run 轻量静态预览托管**：零依赖 Node 22 HTTP 服务，支持 Range 206、`index.html`/`sw.js` 禁缓存、`/healthz` 探活，以及对 `assets/cards/`、`assets/thumbs/`、`assets/audio/voices/` 拦截地址栏直接打开（`navigate/document`）与跨站盗链（`cross-site`）返回 `403` |
+| `server/pb_migrations/` | **PocketBase 数据库迁移脚本**：用户云存档表、`1797268000_lucky_shares.js`（好友好运口令集合 `lucky_shares`）、`1797268100_seed_admin_tester.js`（初始化全解锁测试账号 `admin` / `112233`） |
+| `src/assets-preloader.js` | **按当前 IP 全量预加载管理器**：首次进入或切换至未缓存 IP 时并发落盘当前 IP 全部图片/动卡/语音/BGM 至 `prism-media-v2`，后续启动秒进跳过进度层，避免抽卡中途弱网卡顿 |
+| `src/ui/notification-center.js` | **手机推送式统一顶部通知中心**：统一承接系统提示、高罕出货、心愿达成、今日首签与店老板对话；顶部紧贴 `6px`（浏览器内 `<= 8px`），最多露 3 层叠层排队、仅最前主卡倒计时并逐条递补，支持**上滑**与**左滑**双手势跟手关闭；成就通知 `#achToast` 独立管理，无通知时顶部原位弹出，有通知时实时贴靠叠层下方 `10px` |
+| `index.html` | 页面 DOM 结构：顶部卡包切换与星尘余额栏、卡包盒与库存并排条（含 `Lv.X` 店老板快捷入口）、右侧竖排纯图标工具列、手机推送统一通知层（`#mobileNotifyRoot`）、4 格移动端底部主导航（`#mobileBottomNav`）、全屏一级页签（图鉴 `#binderModal` / 工坊 `#achModal` / 我的 `#mobileProfileModal`）、纯中文概率图鉴（`#codexModal`）、店老板好感度弹窗（`#shopkeeperModal`）、3D 展台（`#galleryView`）、精简加载层（`#packPreloadOverlay`）与按需说明气泡（`#infoPopoverLayer`） |
+| `src/main.js` | 应用主入口：PixiJS v8 初始化、着色器预热、物理撕包与翻卡即时结算（未翻卡退出/刷新自动静默补录）、统一返回栈（`modalReturnStack` + `galleryReturnContext`）、听声鉴卡与聚光引导、纯中文概率图鉴渲染、店老板好感度弹窗与互动结算、工坊 4 选项卡与手动领奖成就池，以及 `isGradingAlchemyEnabled()` 功能开关门控 |
+| `src/styles.css` | **暗房/白昼双光效完整样式体系（Sections 1–22）**：含移动端优先布局、双主题磨砂与实底面板、Section 21 手机推送顶部通知栈（含左滑/上滑退场）、Section 22 精简「我的」2×2 入口网格、概率图鉴结构化规则列表及店老板好感度暗房/白昼双主题完整样式 |
+| `src/game/shopkeeper.js` & `src/config/shopkeeper-lines.js` | **店老板 6 阶长线好感度与动态事件引擎**：`Lv.1 初识`~`Lv.6 镇店贵宾`（`0 / 120 / 360 / 780 / 1450 / 2400`，满级约 100~150 天），严格执行**每日 24 点好感上限**；融合到店问候（`+4`）、抽卡打卡与累计抽卡天数里程碑（`+6` + `7/15/30/60/100 天`嘉奖）、柜台闲聊（`+3 × 2`）、好运分享/好友口碑（`+5 / +3`）、打听情报（`+2`）与赔礼复工（`+4`）；按等级阶梯升级每日情报精度（账本提醒 → 掂包手感 → 精选槽位+秘闻 → 单槽/双槽稀有度透视 → 全盒密报）与每日照拂奖励 |
+| `src/audio/bgm-engine.js`, `voice-engine.js`, `shake-sfx.js`, `src/sound.js` | **全平台精准控音音频架构**：BGM 与角色语音统一采用 Web Audio `AudioBufferSourceNode` + `GainNode`（解决移动端 WebView `<audio>` 绕过增益问题），SFX `master` 位于 `compressor` 之后，全通道统一应用人耳感知曲线 `Math.pow(v, 1.85)`；首次进入即预解码并在允许自动播放或首次有效手势时立即起播；翻卡跃迁去除所有低频嗡鸣与持续底噪，仅留清透 C Maj9 上行晶莹琶音 |
+| `src/game/engine.js` & `src/game/profile.js` | **延迟翻卡入库引擎与无损云存档合并**：`settlePackBurst` 撕包阶段仅扣券与记录历史、`unlockCardInProfile` 在翻卡瞬间入库/凝结星尘、`finalizePackSettlement` 全翻或退出时原子落账保底与战绩；`profile.js` 完整支持 `shopkeeper` 好感日限额、抽卡/分享天数与里程碑的多端合并 |
+| `src/game/lucky-share.js` & `src/game/cloud-sync.js` | **≤20 字符好运口令分享 & 云端同步**：`PR#...` / `PR$...` 短口令，分享与收礼同步驱动店老板好友口碑与分享好感度；内置 `admin / 112233` 离线/云端统一登录 |
+| `src/game/sound-challenge.js` & `src/ui/feature-guide.js` | 「听声鉴卡」每日 3 次 100% 全覆盖 5 卡盲测玩法与新功能解锁聚光引导 |
+| `src/game/card-grading.js` | 卡片磨损度、双轨珍稀评分与炼金合成引擎（代码完整保留，当前由 `gradingAndAlchemy = false` 暂隐） |
+| `src/game/reveal-choreography.js`, `src/render/*`, `src/ui/multi-stage.js` | 翻卡蓄力与连续多阶平滑光效跃迁编排（平滑释放尾韵、无突兀断帧）、三 IP 定制压边与开包舞台特效、暗房/白昼穹拱展厅、3D 卡面着色器与零遮挡 3D 展台 |
+| `src/config/game-config.js`, `src/cards-config.js`, `src/packs-registry.js`, `src/gacha.js` | 全局开关与数值、面向玩家的 `RARITY_CODEX` / `CRAFT_CODEX`（纯规则/概率/星尘转化）、三大正式卡包（93 张卡）及五槽概率引擎 |
+| `public/assets/audio/` | `bgm/`（6 首立体声 MP3，10.97 MB）、`sfx/`（11 条 Foley 音效 MP3）、`voices/`（54 条 III~VI 阶角色语音 MP3） |
 
 ---
 
@@ -73,35 +71,61 @@
 ## 5. 功能开关与暂隐模块说明
 
 - **`GAME_CONFIG.features.gradingAndAlchemy`**（位于 `src/config/game-config.js`，当前默认 **`false`**）：
-  - 评分（SSS~C / 双轨珍稀分）、磨损度百分比（0.00%~100.00% + Shader 边缘做旧）、实体多副本抽屉与工坊「炼金」（智能分解 / 5 合 1 升阶 / 2 合 1 精修 / 缺卡锻造）全套底层与前端代码均完整保留在仓库中。
-  - 开关为 `false` 时：自动给 `<html>` 挂 `.grading-alchemy-hidden`，彻底隐藏「炼金」选项卡（恢复 4 选项卡单行）、图鉴排序/品相/可锻标签、3D 展台鉴定条与副本抽屉、「我的」/账号/成就页的珍稀分与 SSS 统计、磨损 Shader 以及 6 项评分炼金成就和占卜线索；同时自动恢复**经典重复卡即时凝结星尘**与 `110` 星尘「自选典藏契约」定价，确保经济闭环畅通。
-  - 后续简化重构该系统后，仅需改为 `true` 即可重新启用调试。
+  - 评分（SSS~C / 双轨珍稀分）、磨损度百分比（0.00%~100.00% + Shader 边缘做旧）、实体多副本抽屉与工坊「炼金」（智能分解 / 5 合 1 升阶 / 2 合 1 精修 / 缺卡锻造）完整代码均保留在仓库中。
+  - 关闭时自动挂 `html.grading-alchemy-hidden`，隐藏全部评分/磨损/炼金 UI、Shader 与 6 项专属成就/占卜线索，并自动切换为**经典重复卡即时凝结星尘**（异画闪膜重复卡额外 ×1.5）与 `110` 星尘「自选典藏契约」循环。
 
 ---
 
-## 6. 已定型的用户核心审美与技术约束（后续迭代务必遵守！）
+## 6. 文案精简与面向玩家表达规范（后续开发必须遵守）
 
-1. **移动端优先与全局对齐规范（基准 `402×740`，兼顾 `360×640` 与 `1280×800`）**：
-   - 顶部控件统一半高上边距；底部常驻 4 格对称导航栏（抽卡 / 图鉴 / 工坊 / 我的）；一级页签为原生实底全屏页，不显示右上角 `×`；
-   - **全局返回栈路由约束**：从「我的」「工坊」「卡包展馆」进入任意子弹窗或 3D 展台后，关闭/返回必须精确回到来源页签；
-   - **轻通透暗化磨砂遮罩**：所有弹窗/气泡弹出时让背景适度暗化并保留触发来源可见性；
-   - **共用顶部通知横幅（`#pullBanner`）**：保持紧凑圆角卡片尺寸与极简短中文副标（如 `切换卡包`），卡包盒展开时自动下移避免遮挡，并支持向上淡出退场。
-2. **抽卡大厅、三 IP 包装、店老板与听声鉴卡规范**：
-   - 大厅顶部采用「卡包盒 + 库存」左右并排；右侧竖排工具列为「摇包 / 道具背包 / 听声鉴卡」；首页保底说明单行不换行（富文本高亮数字 + 稀有度徽章），本命守护不常驻霸占首页；
-   - **摇包与功能解锁节奏**：卡包盒保持第 3 天解锁门槛；摇包功能经老板提示解锁（先解锁听声，粒子光效由成就解锁），同步开放听声鉴卡，每次解锁配聚光引导动画；
-   - **店老板对话气泡**：标题精简为 `店老板`，无右上角关闭按钮，无老板语音仅文字 + 仿 iOS 清脆双音通知提示音，右侧仅展示短好感等级（`Lv.1 初识`~`Lv.4 挚友`）或 2~4 字场景标签，按字数自适应显示后平滑向上渐隐；
-   - **听声鉴卡**：标题居中于试音包上方，隐藏练耳入口，无试音包下方提示文案，底部 6 阶选项仅保留图标 + 英文等级名（无中文副标），严格执行 3 摇全覆盖 5 卡排期。
-3. **翻卡总览、图鉴、工坊与 3D 展台规范**：
-   - 单包叠翻居中无底栏；3+2 抽卡结果总览加大上下排间距防止阴影闪烁，底部去除「再来一包」改为保底进度+剩余包数，点击下方任意空白区域返回抽卡台；
-   - **图鉴**：白昼模式非选中筛选按钮需清晰可见轮廓与图标；卡牌下方仅显示纯中文名；
-   - **工坊**：4 选项卡为 `图标 + 2 字短名`（兑换 / 成就 / 分享 / 手札）；成就奖励全部手动领取（支持一键领取）；好运分享口令严格 **≤20 字符**且不出现「加密口令 · 防屏蔽」冗文；免费占卜仅保留每日 1 次 / 每周上限 2 次；
-   - **3D 赏卡展台**：实时上下对称居中，右上固定「本命爱心 → 语音喇叭 → 调参图标」，调参向下展开纯图标胶囊（翻背 / 逆闪 / 棱镜），卡片永不缩小。
-4. **音频、缓存与核心概率不变量**：
-   - 6 首 BGM（10.97 MB）、54 条 III~VI 阶角色语音（44 真实声优 + 10 占位 TTS）、`prism-media-v2` 缓存与 `gacha.js` 五槽概率、后悔卡原子回滚约束保持不变。
+1. **纯中文简洁标题，杜绝中英混排截断与装饰废话**：
+   - 弹窗及子页面主标题统一使用简洁纯中文（如 `概率图鉴`、`店老板好感度`），**禁止**添加导致移动端出现 `...` 省略号的英文前缀/双语拼接（如 `RARITY & CRAFT CODEX · ...`）。
+   - 弹窗顶部无必要不放第一行长装饰副标题（如已删除的“六阶光学稀有度纹章…”），直接突出主标题与核心内容。
+2. **彻底清除非面向玩家的开发/渲染技术术语**：
+   - 概率图鉴、卡面说明、道具/系统气泡等所有面向玩家的文案，**禁止出现**“原生帧级动态画面”“112° 衍射光栅”“Color Flop 随角异色”“激光蚀刻金属拉丝”“碎冰钻石多面体切面”等图形学/工程术语。
+   - 所有玩法说明一律围绕玩家真正关心的核心信息组织：**出现规则、获取概率、保底机制、星尘转化数值与奖励作用**（例如异画闪膜卡片图标右侧不加工艺标签，正文结构化展示「出现规则」「出现概率」「星尘转化」）。
+3. **纯入口按钮只做入口，不堆砌副标题说明**：
+   - 承担导航或功能跳转职责的按钮（如「我的」页面中的 `3D 展台`、`概率图鉴`、`好运分享`）仅保留 `图标 + 精炼功能名`，**禁止**在按钮下方附加 `<small>` 解释文字；仅在需要呈现实时状态时允许放置极简徽章（如 `店老板` 右侧的 `Lv.X` 或未读红/绿点）。
+   - 辅助说明统一收纳在按需点击的轻量说明图标（`info-tip-btn`）中，保持主界面零视觉噪音。
+4. **加载与系统提示克制、不暴露内部工程细节**：
+   - 首次进入与切换未缓存 IP 时的进度遮罩仅展示标题（`正在进入「IP · 编号」`）、百分比数字与进度条，底部仅提示**“仅首次进入需要加载，完成后再次打开即可秒进”**；严禁输出具体文件/素材数量（如 `12 / 116 项素材`）或“预热着色器/缓存素材”等工程口吻。
+   - 好运口令严格 **≤20 字符**且不附加“加密口令 · 防屏蔽”等冗余说明；图鉴卡名仅显示纯中文名。
 
 ---
 
-## 7. 外部原始素材与参考资产目录
+## 7. 游戏整体 UI 视觉与交互设计规范（后续统一开发基准）
+
+### 7.1 视觉基调：暗房聚光（Darkroom）与白昼展厅（Daylight）双光效体系
+- **核心气质**：轻奢典藏馆质感——通透毛玻璃、精致 1px 描边与内高光、克制的暖金（`#f3cf78` / `#ffe07d`）与翡翠（`#6ee7b7` / `#0e6f41`）点缀、清晰的层级对比与留白节奏，拒绝花哨高饱和拼贴与厚重阴影。
+- **双主题强制同步约束**：新增任何弹窗、卡片、徽章、按钮或浮层，**必须同时编写暗房与白昼（`html[data-studio-light="day"]`）两套完整配色**，并在 `402×740` 下截图验收：
+  - **暗房（默认）**：底面 `#0e1812`~`#16201a`，卡片 `rgba(255,255,255,0.03~0.04)` + `1px solid rgba(255,255,255,0.08~0.14)`，标题暖白/鎏金，正文 `rgba(242,248,246,0.92)`，次要信息 `rgba(214,226,220,0.68)`。
+  - **白昼**：弹窗与页签底面统一 `linear-gradient(180deg, #f3f7f4 0%, #e9f0ec 100%)`，卡片 `#ffffff` + `rgba(18,44,32,0.13~0.22)` 轮廓，标题/关闭按钮深墨绿 `#102219`，强调金 `#8c5500`、强调翠 `#0e6f41`；**严禁出现白昼模式下弹窗外框仍为暗底或浅底配浅字的情况**。
+- **字体层级**：装饰标题 `var(--font-art)`、UI 正文 `var(--font-ui)`、数值/百分比/等级 `var(--font-mono)`，优先紧凑字号（正文 `11.5px~13px`，标题 `14px~17px`），确保 `402×740` 单屏信息密度舒适且零横向溢出。
+
+### 7.2 移动端布局秩序与路由规范（基准 `402×740`）
+- **导航与弹窗层级**：
+  - 底部常驻 4 格对称主导航（抽卡 / 图鉴 / 工坊 / 我的）；一级页签为原生实底全屏页，不显示右上角 `×`；
+  - 二级弹窗（概率图鉴、店老板好感度、卡包展馆、账号、扩盒、纪念信笺等）统一使用 `.binder-sheet` 规范与轻通透暗化磨砂遮罩；
+  - **全局返回栈（`pushModalReturnContext` / `closeSubModal`）**：所有子页面与 3D 展台关闭/返回时必须精准恢复来源页签（如从「我的」进「店老板好感度」或「概率图鉴」，关闭后回到「我的」）。
+- **「我的」中心（`#mobileProfileModal`）**：账号卡片 → 道具背包 → 2×2 紧凑纯入口网格（`3D 展台` / `概率图鉴` / `好运分享` / `店老板 Lv.X`）→ 主题/音频双列偏好键 → 体感摇包行。
+- **抽卡大厅与卡包盒**：顶部「卡包盒 + 库存」左右并排（卡包盒头栏集成 `Lv.X` 好感徽章与柜台铃），右侧竖排纯图标工具列（摇包 / 道具背包 / 听声鉴卡），底部单行不换行富文本保底条；单包叠翻居中无底栏，3+2 结果总览底部去除「再来一包」改为保底进度+剩余包数，点击下方任意空白区域返回抽卡台。
+- **3D 赏卡展台**：实时上下对称居中，右上固定「本命爱心 → 语音喇叭 → 调参图标」，调参向下展开纯图标胶囊（翻背 / 逆闪 / 棱镜），卡片永不缩小。
+
+### 7.3 手机推送式统一顶部通知规范
+- **统一入口**：系统提示、高罕出货、心愿达成、今日首签、店老板对话全部经由 `src/ui/notification-center.js` 从顶部下滑弹出并伴随轻脆推送音效（旧 `.pull-banner` / `.fortune-card` / `.shopkeeper-bubble` 已停用，禁止再各自弹窗）。
+- **贴顶与防遮挡**：普通移动/桌面浏览器下通知容器顶距严格控制在 `6px`（`<= 8px`），仅 `@media (display-mode: standalone)` 叠加 `env(safe-area-inset-top)`；同时触发多条时以**前方主卡 + 后方最多 2 层叠层预览（总露出 ~17px）**排队显示，仅最前主卡独立倒计时并随退场递补下一条。
+- **手势交互**：主卡设置 `touch-action: none`，支持**上滑**、**左滑**（跟手移动与渐隐，触发对应方向滑出动画）及轻点关闭。
+- **成就独立通道**：`#achToast` 保持原视觉样式；无其他通知时按原顶部位置出现，有其他通知时动态计算叠层高度并实时贴靠在通知下方 `10px` 处。
+
+### 7.4 抽卡体验、长线数值与底层不变量
+- **翻卡即时入库防剧透**：撕包瞬间不提前入库与弹提醒；每张卡在翻面揭晓的那一刻才写入图鉴/凝结星尘并触发高罕/心愿/成就通知；未翻完退出或页面关闭时静默补录，后悔卡整包原子回滚不变。
+- **丝滑跃迁与纯净听感**：翻卡升阶保持连续平滑光效推进与释放尾韵，严禁引入低频持续嗡鸣声；BGM/SFX/语音全部走 Web Audio `GainNode` 感知曲线 `v^1.85`，首次进入自动预解码并解锁开播。
+- **长线养成节奏**：店老板好感度等长期成长系统必须设置**每日获取上限**（当前 `24 点/天`）与多月跨度成长曲线（`Lv.1~Lv.6` 需 `0~2400` 点，含抽卡天数里程碑与好友分享维度），保证高阶情报与每日照拂的长期追求价值。
+- **资源缓存与防盗链**：维持按 IP 全量预加载入 `prism-media-v2` 保证弱网流畅，同时保留静态服务端对媒体路径的直接导航/跨站 `403` 防护；6 首 BGM、54 条角色语音与 `gacha.js` 五槽概率不变量保持不变。
+
+---
+
+## 8. 外部原始素材与参考资产目录
 
 - **原始图片/视频素材库**：`D:\AI-coding\draw-pack-flo\pic-download\asset\`
   - 已导入：`sousou no frieren\`（38 独特原画）、`Jujutsu Kaisen\`（18 图 + 1 MP4）、`kimetsu no yaiba\`（33 图 + 1 MP4）
@@ -112,19 +136,19 @@
 
 ---
 
-## 8. 后续迭代待办（按优先级）
+## 9. 后续迭代待办（按优先级）
 
 1. **评分、磨损与合成系统二期精简重设计**：
-   - 当前版本完整代码已沉淀在 `src/game/card-grading.js` 并由 `GAME_CONFIG.features.gradingAndAlchemy = false` 开关隔离，待后续确定更轻量直觉的交互方案后再精简重开。
+   - 完整代码已沉淀在 `src/game/card-grading.js` 并由 `GAME_CONFIG.features.gradingAndAlchemy = false` 开关隔离，待后续确定更轻量直觉的交互方案后再精简重开。
 2. **素材品质持续升级**：
    - 替换剩余 10 条占位日语 TTS 为真实动漫声优原声切片；替换芙莉莲 S01 2 张占位 GIF LIVE 卡为高清 MP4 视频卡；按需扩充电锯人 / 银魂等新 IP 卡包。
 3. **正式云端后端与实体 NFC / PWA 实机联调**：
-   - 当前 Cloud Run 托管纯前端静态预览（游客本地存档 + 内置 `admin / 112233` 全解锁演示账号）；正式上线时将 `dist/` 与 PocketBase（含 `server/pb_migrations/`）部署至带 HTTPS 域名的服务器，启用跨设备真实云存档与好友好运数据库八卦联动，写入 `https://<your-domain>/?src=nfc` 至 NFC 贴纸完成实机碰一碰联调。
+   - 当前 Cloud Run 托管纯前端静态预览（游客本地存档 + 内置 `admin / 112233` 全解锁演示账号）；正式上线时将 `dist/` 与 PocketBase（含 `server/pb_migrations/`）部署至带 HTTPS 域名的服务器，写入 `https://<your-domain>/?src=nfc` 至 NFC 贴纸完成实机碰一碰联调。
 
 ---
 
-## 9. 新对话开场推荐提示词（直接复制使用）
+## 10. 新对话开场推荐提示词（直接复制使用）
 
 ```text
-请先阅读项目根目录下的 docs/PROJECT_HANDOFF.md 了解完整架构、功能开关、当前进度与既定设计规范，检查 git status 后确认本地预览环境，然后我们继续在这个项目上进行下一步迭代：[填写你的新需求]
+请先阅读项目根目录下的 docs/PROJECT_HANDOFF.md，严格遵循其中的文案精简规范、暗房/白昼整体 UI 设计规范与技术约束，检查 git status 后确认本地预览环境，然后我们继续在这个项目上进行下一步迭代：[填写你的新需求]
 ```

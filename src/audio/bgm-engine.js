@@ -67,8 +67,15 @@ const TRACK_SCORES = {
 };
 
 const CROSSFADE_SEC = 1.35;
-const MP3_MAX_VOL = 0.5;
-const SYNTH_MAX_VOL = 0.36;
+const MP3_MAX_VOL = 0.62;
+const SYNTH_MAX_VOL = 0.42;
+const MAX_CACHED_BUFFERS = 3;
+
+function perceptualGain(vol) {
+  const v = Math.max(0, Math.min(1, Number(vol) || 0));
+  if (v <= 0.001) return 0;
+  return Math.pow(v, 1.85);
+}
 
 function buildEqualPowerCurve(fadeIn, steps = 32) {
   const arr = new Float32Array(steps);
@@ -99,7 +106,10 @@ export function createBgmController({ getMuted = () => false, getVolume = () => 
   let duckCount = 0;
   let duckTimeout = null;
   let hiddenPaused = false;
+  let loadSeq = 0;
   const failedUrls = new Set();
+  const decodedCache = new Map(); // url -> AudioBuffer (LRU)
+  const inflightDecodes = new Map(); // url -> Promise<AudioBuffer|null>
 
   function getClampedVolume() {
     const raw = Number(getVolume?.());
@@ -109,6 +119,11 @@ export function createBgmController({ getMuted = () => false, getVolume = () => 
 
   function isEffectivelySilent() {
     return Boolean(getMuted()) || hiddenPaused || getClampedVolume() <= 0.001;
+  }
+
+  function computeMasterTarget() {
+    if (isEffectivelySilent()) return 0;
+    return MP3_MAX_VOL * perceptualGain(getClampedVolume());
   }
 
   function resolveTrackSpec(ipId, isGod) {
@@ -123,18 +138,53 @@ export function createBgmController({ getMuted = () => false, getVolume = () => 
     };
   }
 
-  function createDeck() {
-    // 1. 真实 MP3 全频直通路径：audioEl -> mediaNode -> mediaGain -> duckGain（零低通、零双重混响）
-    const audioEl = new Audio();
-    audioEl.loop = true;
-    audioEl.preload = 'auto';
-    audioEl.crossOrigin = 'anonymous';
-    audioEl.volume = 1.0;
+  function cacheDecodedBuffer(url, buf) {
+    if (!url || !buf) return;
+    if (decodedCache.has(url)) decodedCache.delete(url);
+    decodedCache.set(url, buf);
+    while (decodedCache.size > MAX_CACHED_BUFFERS) {
+      const oldestKey = decodedCache.keys().next().value;
+      if (oldestKey) decodedCache.delete(oldestKey);
+      else break;
+    }
+  }
 
-    const mediaNode = ctx.createMediaElementSource(audioEl);
+  async function loadAudioBuffer(url) {
+    if (!url || !ctx) return null;
+    if (decodedCache.has(url)) {
+      const cached = decodedCache.get(url);
+      decodedCache.delete(url);
+      decodedCache.set(url, cached);
+      return cached;
+    }
+    if (inflightDecodes.has(url)) {
+      return inflightDecodes.get(url);
+    }
+    const task = (async () => {
+      try {
+        const resp = await fetch(url, { credentials: 'same-origin' });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const arrayBuf = await resp.arrayBuffer();
+        if (!ctx) return null;
+        const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
+        cacheDecodedBuffer(url, decoded);
+        return decoded;
+      } catch {
+        return null;
+      } finally {
+        inflightDecodes.delete(url);
+      }
+    })();
+    inflightDecodes.set(url, task);
+    return task;
+  }
+
+  function createDeck() {
+    // 1. 真实 MP3 全频直通路径（AudioBufferSourceNode -> mediaGain -> duckGain -> masterGain）
+    //    彻底规避移动端浏览器（如夸克/UC/X5 WebView）<audio> 绕过 GainNode 导致音量滑块无效的问题
     const mediaGain = ctx.createGain();
     mediaGain.gain.value = 0.0001;
-    mediaNode.connect(mediaGain).connect(duckGain);
+    mediaGain.connect(duckGain);
 
     // 2. 兜底合成器路径：synthLp -> synthGain -> synthMixBus（带大厅混响）
     const synthGain = ctx.createGain();
@@ -145,12 +195,23 @@ export function createBgmController({ getMuted = () => false, getVolume = () => 
     synthLp.Q.value = 0.55;
     synthLp.connect(synthGain).connect(synthMixBus);
 
-    const deck = {
-      audioEl,
+    // 3. 极端解码失败时的轻量直出 <audio> 兜底（直接按感知曲线控 audioEl.volume）
+    const fallbackAudio = new Audio();
+    fallbackAudio.loop = true;
+    fallbackAudio.preload = 'auto';
+
+    return {
       mediaGain,
       synthBus: synthLp,
       synthGain,
-      mode: 'none', // 'none' | 'mp3' | 'synth'
+      fallbackAudio,
+      bufSource: null,
+      buffer: null,
+      startedAtCtx: 0,
+      pausedOffset: 0,
+      playing: false,
+      loadingToken: 0,
+      mode: 'none', // 'none' | 'mp3' | 'fallback_el' | 'synth'
       active: false,
       fadingOutUntil: 0,
       ipId: null,
@@ -160,25 +221,104 @@ export function createBgmController({ getMuted = () => false, getVolume = () => 
       nextStepTime: 0,
       stopTimer: null,
     };
+  }
 
-    audioEl.addEventListener('error', () => {
-      if (deck.mode !== 'mp3' || !deck.url) return;
-      failedUrls.add(deck.url);
-      // 加载失败时平滑回退内置纯音乐，绝不抛控制台异常
-      deck.mode = 'synth';
-      deck.url = null;
-      deck.stepIndex = 0;
-      deck.nextStepTime = ctx.currentTime + 0.05;
-      deck.mediaGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.05);
-      deck.synthGain.gain.setTargetAtTime(1.0, ctx.currentTime, 0.25);
-    });
+  function stopDeckBufferSource(deck, { saveOffset = false } = {}) {
+    if (deck.bufSource) {
+      if (saveOffset && deck.buffer && ctx && deck.playing) {
+        const dur = Math.max(0.01, deck.buffer.duration || 1);
+        const elapsed = Math.max(0, ctx.currentTime - deck.startedAtCtx);
+        deck.pausedOffset = (deck.pausedOffset + elapsed) % dur;
+      }
+      try {
+        deck.bufSource.onended = null;
+        deck.bufSource.stop();
+        deck.bufSource.disconnect();
+      } catch {}
+      deck.bufSource = null;
+    }
+    deck.playing = false;
+  }
 
-    return deck;
+  function safeApplyGainFade(param, { from, to, curve, durationSec }) {
+    if (!ctx || !param) return;
+    const t = ctx.currentTime;
+    try {
+      if (typeof param.cancelAndHoldAtTime === 'function') {
+        param.cancelAndHoldAtTime(t);
+      } else {
+        param.cancelScheduledValues(t);
+      }
+    } catch {
+      try { param.cancelScheduledValues(t); } catch {}
+    }
+    try {
+      param.setValueAtTime(from, t);
+      if (curve && durationSec > 0.05) {
+        param.setValueCurveAtTime(curve, t + 0.002, durationSec);
+      } else {
+        param.linearRampToValueAtTime(to, t + Math.max(0.02, durationSec));
+      }
+    } catch {
+      try {
+        param.cancelScheduledValues(t);
+        param.setValueAtTime(from, t);
+        param.linearRampToValueAtTime(to, t + Math.max(0.04, durationSec));
+      } catch {
+        param.value = to;
+      }
+    }
+  }
+
+  function startDeckBufferSource(deck, { fadeDur = 0.45 } = {}) {
+    if (!ctx || !deck.buffer || !deck.active || deck.mode !== 'mp3') return false;
+    if (isEffectivelySilent()) return false;
+    stopDeckBufferSource(deck, { saveOffset: false });
+    try {
+      const src = ctx.createBufferSource();
+      src.buffer = deck.buffer;
+      src.loop = true;
+      src.connect(deck.mediaGain);
+      const dur = Math.max(0.01, deck.buffer.duration || 1);
+      const offset = deck.pausedOffset % dur;
+      const t = ctx.currentTime;
+      if (fadeDur > 0.05) {
+        safeApplyGainFade(deck.mediaGain.gain, { from: 0.0001, to: 1.0, curve: CURVE_IN, durationSec: fadeDur });
+      } else {
+        safeApplyGainFade(deck.mediaGain.gain, { from: 1.0, to: 1.0, durationSec: 0.02 });
+      }
+      src.start(t, offset);
+      deck.bufSource = src;
+      deck.startedAtCtx = t;
+      deck.playing = true;
+      return true;
+    } catch {
+      deck.playing = false;
+      return false;
+    }
+  }
+
+  function fallbackDeckToSynth(deck) {
+    if (!ctx || !deck.active) return;
+    stopDeckBufferSource(deck, { saveOffset: false });
+    try {
+      if (!deck.fallbackAudio.paused) deck.fallbackAudio.pause();
+    } catch {}
+    deck.mode = 'synth';
+    deck.url = null;
+    deck.buffer = null;
+    deck.stepIndex = 0;
+    deck.nextStepTime = ctx.currentTime + 0.05;
+    deck.playing = true;
+    deck.mediaGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.04);
+    deck.synthGain.gain.setTargetAtTime(1.0, ctx.currentTime, 0.25);
   }
 
   function ensureContext() {
     if (ctx) {
-      if (ctx.state === 'suspended' && !hiddenPaused) ctx.resume().catch(() => {});
+      if (ctx.state === 'suspended' && !hiddenPaused) {
+        ctx.resume().catch(() => {});
+      }
       return true;
     }
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -210,7 +350,7 @@ export function createBgmController({ getMuted = () => false, getVolume = () => 
       revSend.gain.value = 0.34;
 
       duckGain.gain.value = 1.0;
-      masterGain.gain.value = isEffectivelySilent() ? 0.0001 : MP3_MAX_VOL * getClampedVolume();
+      masterGain.gain.value = computeMasterTarget();
 
       synthMixBus.connect(duckGain);
       synthMixBus.connect(revSend).connect(reverb).connect(duckGain);
@@ -221,6 +361,13 @@ export function createBgmController({ getMuted = () => false, getVolume = () => 
       for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
 
       decks = [createDeck(), createDeck()];
+      ctx.onstatechange = () => {
+        if (!ctx || hiddenPaused) return;
+        if (ctx.state === 'running') {
+          unlocked = true;
+          ensurePlaybackRunning({ instant: true });
+        }
+      };
       startScheduler();
       return true;
     } catch {
@@ -229,22 +376,32 @@ export function createBgmController({ getMuted = () => false, getVolume = () => 
     }
   }
 
-  function syncMasterVolume(fadeSec = 0.35) {
+  function syncMasterVolume(fadeSec = 0.12) {
     if (!ctx || !masterGain) return;
-    const vol = getClampedVolume();
-    const silent = Boolean(getMuted()) || hiddenPaused || vol <= 0.001;
-    const target = silent ? 0.0001 : Math.max(0.0001, MP3_MAX_VOL * vol);
+    const silent = isEffectivelySilent();
+    const target = computeMasterTarget();
     const t = ctx.currentTime;
     masterGain.gain.cancelScheduledValues(t);
-    masterGain.gain.setTargetAtTime(target, t, Math.max(0.015, fadeSec * 0.35));
+    const tc = Math.max(0.012, fadeSec * 0.28);
+    masterGain.gain.setTargetAtTime(target, t, tc);
 
     if (decks) {
+      const duckFactor = duckCount > 0 ? 0.22 : 1.0;
       for (const d of decks) {
-        if (d.mode !== 'mp3' || !d.active) continue;
-        if (silent && !d.audioEl.paused) {
-          try { d.audioEl.pause(); } catch {}
-        } else if (!silent && unlocked && d.audioEl.paused) {
-          d.audioEl.play().catch(() => {});
+        if (!d.active) continue;
+        if (d.mode === 'mp3') {
+          if (silent && d.playing) {
+            stopDeckBufferSource(d, { saveOffset: true });
+          } else if (!silent && unlocked && d.buffer && !d.playing && d.fadingOutUntil === 0) {
+            startDeckBufferSource(d, { fadeDur: 0.22 });
+          }
+        } else if (d.mode === 'fallback_el') {
+          d.fallbackAudio.volume = Math.max(0, Math.min(1, target * duckFactor));
+          if (silent && !d.fallbackAudio.paused) {
+            try { d.fallbackAudio.pause(); } catch {}
+          } else if (!silent && unlocked && d.fallbackAudio.paused && d.fadingOutUntil === 0) {
+            d.fallbackAudio.play().catch(() => {});
+          }
         }
       }
     }
@@ -256,16 +413,27 @@ export function createBgmController({ getMuted = () => false, getVolume = () => 
     const t = ctx.currentTime;
     duckGain.gain.cancelScheduledValues(t);
     duckGain.gain.setTargetAtTime(level, t, duckCount > 0 ? 0.08 : 0.34);
+    if (decks) {
+      const baseVol = computeMasterTarget();
+      for (const d of decks) {
+        if (d.active && d.mode === 'fallback_el') {
+          d.fallbackAudio.volume = Math.max(0, Math.min(1, baseVol * level));
+        }
+      }
+    }
   }
 
   function stopDeckImmediate(deck) {
     clearTimeout(deck.stopTimer);
     deck.stopTimer = null;
+    deck.loadingToken++;
     deck.active = false;
     deck.mode = 'none';
     deck.fadingOutUntil = 0;
+    deck.pausedOffset = 0;
+    stopDeckBufferSource(deck, { saveOffset: false });
     try {
-      if (!deck.audioEl.paused) deck.audioEl.pause();
+      if (!deck.fallbackAudio.paused) deck.fallbackAudio.pause();
     } catch {}
   }
 
@@ -277,13 +445,18 @@ export function createBgmController({ getMuted = () => false, getVolume = () => 
     if (!ctx || !deck.active) return;
     clearTimeout(deck.stopTimer);
     const t = ctx.currentTime;
+    if (deck.mode === 'fallback_el') {
+      deck.fadingOutUntil = t + durationSec;
+      deck.stopTimer = setTimeout(() => {
+        stopDeckImmediate(deck);
+      }, 180);
+      return;
+    }
     const gNode = getDeckGainNode(deck);
     const curVal = Math.max(0.0001, gNode.gain.value);
-    gNode.gain.cancelScheduledValues(t);
-    gNode.gain.setValueAtTime(curVal, t);
     const scaledOut = new Float32Array(CURVE_OUT.length);
     for (let i = 0; i < CURVE_OUT.length; i++) scaledOut[i] = Math.max(0.0001, curVal * CURVE_OUT[i]);
-    gNode.gain.setValueCurveAtTime(scaledOut, t, durationSec);
+    safeApplyGainFade(gNode.gain, { from: curVal, to: 0.0001, curve: scaledOut, durationSec });
     deck.fadingOutUntil = t + durationSec;
     deck.stopTimer = setTimeout(() => {
       stopDeckImmediate(deck);
@@ -291,58 +464,111 @@ export function createBgmController({ getMuted = () => false, getVolume = () => 
   }
 
   function crossfadeToCurrent({ instant = false, fadeSec = CROSSFADE_SEC } = {}) {
-    if (!unlocked) return;
     if (!ensureContext()) return;
-    const spec = resolveTrackSpec(currentIpId, godMode);
-    if (activeTrackKey === spec.trackKey && decks[activeDeckIdx]?.active) return;
+    if (!unlocked && ctx.state !== 'running') return;
+    if (ctx.state === 'running') unlocked = true;
 
-    const oldDeck = decks[activeDeckIdx];
+    const spec = resolveTrackSpec(currentIpId, godMode);
+    const curDeck = decks[activeDeckIdx];
+    if (activeTrackKey === spec.trackKey && curDeck?.active) {
+      if (!isEffectivelySilent()) {
+        if (curDeck.mode === 'mp3' && curDeck.buffer && !curDeck.playing) {
+          startDeckBufferSource(curDeck, { fadeDur: 0.25 });
+        } else if (curDeck.mode === 'fallback_el' && curDeck.fallbackAudio.paused) {
+          curDeck.fallbackAudio.play().catch(() => {});
+        }
+      }
+      return;
+    }
+
+    const oldDeck = curDeck;
     const nextIdx = activeDeckIdx === 0 ? 1 : 0;
     const newDeck = decks[nextIdx];
     activeDeckIdx = nextIdx;
     activeTrackKey = spec.trackKey;
 
-    const fadeDur = instant ? 0.7 : fadeSec;
+    const fadeDur = instant ? 0.55 : fadeSec;
     const t = ctx.currentTime;
 
-    // 1. 旧音轨继续播放并执行等功率淡出
     if (oldDeck && oldDeck.active) {
       fadeOutDeck(oldDeck, fadeDur);
     }
 
-    // 2. 新音轨在独立 Deck 上同步起播并执行等功率淡入
     stopDeckImmediate(newDeck);
     newDeck.ipId = spec.ipId;
     newDeck.style = spec.style;
     newDeck.url = spec.url;
     newDeck.active = true;
     newDeck.fadingOutUntil = 0;
+    newDeck.pausedOffset = 0;
 
-    // 重置两个子通道增益，避免串音
-    newDeck.mediaGain.gain.cancelScheduledValues(t);
-    newDeck.synthGain.gain.cancelScheduledValues(t);
-    newDeck.mediaGain.gain.setValueAtTime(0.0001, t);
-    newDeck.synthGain.gain.setValueAtTime(0.0001, t);
+    safeApplyGainFade(newDeck.mediaGain.gain, { from: 0.0001, to: 0.0001, durationSec: 0.01 });
+    safeApplyGainFade(newDeck.synthGain.gain, { from: 0.0001, to: 0.0001, durationSec: 0.01 });
 
     if (spec.url) {
       newDeck.mode = 'mp3';
-      newDeck.mediaGain.gain.setValueCurveAtTime(CURVE_IN, t, fadeDur);
-      if (newDeck.audioEl.getAttribute('src') !== spec.url) {
-        newDeck.audioEl.src = spec.url;
+      const myToken = ++loadSeq;
+      newDeck.loadingToken = myToken;
+
+      const kickBuffer = (buf) => {
+        if (!newDeck.active || newDeck.loadingToken !== myToken) return;
+        if (buf) {
+          newDeck.buffer = buf;
+          if (!isEffectivelySilent() && unlocked) {
+            startDeckBufferSource(newDeck, { fadeDur });
+          }
+          syncMasterVolume(0.08);
+          return;
+        }
+        // 解码失败时先尝试轻量直出 <audio>，彻底失败再回退内置纯音乐
+        newDeck.mode = 'fallback_el';
+        newDeck.fallbackAudio.src = spec.url;
+        newDeck.fallbackAudio.volume = computeMasterTarget();
+        if (!isEffectivelySilent() && unlocked) {
+          newDeck.fallbackAudio.play().catch(() => {
+            if (!newDeck.active || newDeck.loadingToken !== myToken) return;
+            failedUrls.add(spec.url);
+            fallbackDeckToSynth(newDeck);
+          });
+        }
+      };
+
+      const cached = decodedCache.get(spec.url);
+      if (cached) {
+        kickBuffer(cached);
       } else {
-        try { newDeck.audioEl.currentTime = 0; } catch {}
-      }
-      if (!isEffectivelySilent()) {
-        newDeck.audioEl.play().catch(() => {});
+        loadAudioBuffer(spec.url).then(kickBuffer);
       }
     } else {
       newDeck.mode = 'synth';
       newDeck.stepIndex = 0;
       newDeck.nextStepTime = t + 0.04;
-      newDeck.synthGain.gain.setValueCurveAtTime(CURVE_IN, t, fadeDur);
+      newDeck.playing = true;
+      safeApplyGainFade(newDeck.synthGain.gain, { from: 0.0001, to: 1.0, curve: CURVE_IN, durationSec: fadeDur });
     }
 
-    syncMasterVolume(0.35);
+    syncMasterVolume(0.15);
+  }
+
+  function ensurePlaybackRunning({ instant = true } = {}) {
+    if (!ensureContext()) return;
+    if (ctx.state === 'suspended' && !hiddenPaused) {
+      ctx.resume().catch(() => {});
+    }
+    if (isEffectivelySilent()) return;
+    const curDeck = decks?.[activeDeckIdx];
+    const spec = resolveTrackSpec(currentIpId, godMode);
+    if (!curDeck || !curDeck.active || activeTrackKey !== spec.trackKey) {
+      crossfadeToCurrent({ instant });
+      return;
+    }
+    if (curDeck.mode === 'mp3' && curDeck.buffer && !curDeck.playing) {
+      startDeckBufferSource(curDeck, { fadeDur: 0.25 });
+    } else if (curDeck.mode === 'fallback_el' && curDeck.fallbackAudio.paused) {
+      curDeck.fallbackAudio.volume = computeMasterTarget();
+      curDeck.fallbackAudio.play().catch(() => {});
+    }
+    syncMasterVolume(0.08);
   }
 
   /* ---------- 兜底内置合成器（仅 MP3 缺失或异常时启用） ---------- */
@@ -542,17 +768,29 @@ export function createBgmController({ getMuted = () => false, getVolume = () => 
     }, 80);
   }
 
-  function onFirstUserGesture() {
-    if (unlocked) {
-      if (ctx && ctx.state === 'suspended' && !hiddenPaused) ctx.resume().catch(() => {});
+  function unlockFromGesture() {
+    if (hiddenPaused) return;
+    if (!ensureContext()) return;
+    if (ctx.state === 'running') {
+      unlocked = true;
+      ensurePlaybackRunning({ instant: true });
       return;
     }
-    unlocked = true;
-    crossfadeToCurrent({ instant: true });
+    try {
+      const p = ctx.resume();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          if (ctx && ctx.state === 'running' && !hiddenPaused) {
+            unlocked = true;
+            ensurePlaybackRunning({ instant: true });
+          }
+        }).catch(() => {});
+      }
+    } catch {}
   }
 
-  for (const evt of ['pointerdown', 'touchend', 'click', 'keydown']) {
-    window.addEventListener(evt, onFirstUserGesture, { capture: true, passive: true });
+  for (const evt of ['pointerdown', 'touchstart', 'touchend', 'click', 'keydown']) {
+    window.addEventListener(evt, unlockFromGesture, { capture: true, passive: true });
   }
 
   document.addEventListener('visibilitychange', () => {
@@ -561,15 +799,40 @@ export function createBgmController({ getMuted = () => false, getVolume = () => 
       if (hiddenPaused && ctx.state === 'running') ctx.suspend().catch(() => {});
       else if (!hiddenPaused && unlocked && ctx.state === 'suspended') ctx.resume().catch(() => {});
     }
-    syncMasterVolume(0.25);
+    syncMasterVolume(0.2);
   });
 
   return {
+    unlock() {
+      unlockFromGesture();
+    },
     setIpTheme(ipId) {
       const nextId = PACK_BGM_CONFIG[ipId] ? ipId : 'frieren';
       currentIpId = nextId;
       godMode = false;
-      crossfadeToCurrent({ instant: false, fadeSec: CROSSFADE_SEC });
+      // 首次进入即预热解码当前 IP 音轨；若浏览器允许自动播放则直接开播，无需等待切歌或调音量
+      if (ensureContext()) {
+        const spec = resolveTrackSpec(currentIpId, godMode);
+        if (spec.url && !decodedCache.has(spec.url)) {
+          loadAudioBuffer(spec.url).then((buf) => {
+            if (buf && ctx && ctx.state === 'running' && !hiddenPaused && !isEffectivelySilent()) {
+              unlocked = true;
+              ensurePlaybackRunning({ instant: true });
+            }
+          });
+        }
+        if (ctx.state === 'running') {
+          unlocked = true;
+          crossfadeToCurrent({ instant: !activeTrackKey, fadeSec: CROSSFADE_SEC });
+        } else if (!hiddenPaused) {
+          ctx.resume().then(() => {
+            if (ctx && ctx.state === 'running' && !hiddenPaused) {
+              unlocked = true;
+              crossfadeToCurrent({ instant: !activeTrackKey, fadeSec: CROSSFADE_SEC });
+            }
+          }).catch(() => {});
+        }
+      }
     },
     setGodMode(flag) {
       const next = Boolean(flag);
@@ -578,10 +841,12 @@ export function createBgmController({ getMuted = () => false, getVolume = () => 
       crossfadeToCurrent({ instant: false, fadeSec: next ? 0.95 : CROSSFADE_SEC });
     },
     setMuted() {
-      syncMasterVolume(0.2);
+      if (!isEffectivelySilent()) unlockFromGesture();
+      syncMasterVolume(0.14);
     },
     setVolume() {
-      syncMasterVolume(0.06);
+      if (!isEffectivelySilent()) unlockFromGesture();
+      syncMasterVolume(0.04);
     },
     duck(active, autoReleaseSec = 0) {
       clearTimeout(duckTimeout);
@@ -601,6 +866,9 @@ export function createBgmController({ getMuted = () => false, getVolume = () => 
     getDebugState() {
       return {
         unlocked,
+        ctxState: ctx?.state || 'none',
+        masterGain: masterGain ? Number(masterGain.gain.value.toFixed(4)) : 0,
+        targetMasterGain: Number(computeMasterTarget().toFixed(4)),
         currentIpId,
         godMode,
         activeTrackKey,
@@ -611,6 +879,8 @@ export function createBgmController({ getMuted = () => false, getVolume = () => 
               mode: d.mode,
               url: d.url,
               active: d.active,
+              playing: d.playing,
+              hasBuffer: Boolean(d.buffer),
               gain: Number((d.mode === 'mp3' ? d.mediaGain.gain.value : d.synthGain.gain.value).toFixed(3)),
             }))
           : [],

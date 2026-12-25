@@ -1697,7 +1697,7 @@ export function createCardFrontShader(texture) {
   });
 }
 
-/* ---------- 7. 星盘玑镂压纹卡背着色器（含悬念高罕呼吸边光与悬停宝石点亮） ---------- */
+/* ---------- 7. 星盘玑镂压纹卡背着色器（连续丝滑多阶跃迁边光 + 破阶流光波纹 + 按压聚光） ---------- */
 const CARD_BACK_FRAG = /* glsl */ `
 precision highp float;
 
@@ -1705,11 +1705,12 @@ varying vec2 vUV;
 
 uniform sampler2D uTexture;
 uniform vec3 uAuraColor;
-uniform float uAuraActive;  // 0..1 未翻开且落定后的高罕悬念光
-uniform float uIsSecret;    // 1.0 = Secret 粉青交替呼吸
-uniform float uIsLive;      // 1.0 = LIVE RARE 三色极光流波
+uniform float uAuraActive;  // 0..1.5 跃迁蓄能与翻面释放尾光强度
+uniform float uIsSecret;    // 0..1 连续平滑权重（粉青双色呼吸）
+uniform float uIsLive;      // 0..1 连续平滑权重（三色极光流波）
 uniform float uHovered;     // 0..1 悬停高亮
-uniform float uChargeGlow;  // 0..1.5 按下 0.15s 向卡心收缩聚光强度
+uniform float uChargeGlow;  // 0..1.5 按下 0.15s 向卡心收缩聚光与释放交接残光
+uniform float uBreakFlash;  // 0..1 破阶升华瞬间的卡背斜向晶莹扫光波纹
 uniform float uTime;
 uniform float uEdgeAA;
 
@@ -1731,39 +1732,54 @@ void main() {
 
   vec3 col = texture2D(uTexture, vUV).rgb;
 
+  // 连续混合多阶光色（彻底消除 uIsSecret / uIsLive 0->1 硬切跳色）
   vec3 auraCol = uAuraColor;
-  if (uIsLive > 0.5) {
-    float phase = vUV.x * 2.4 + vUV.y * 3.2 - uTime * 2.6;
+  if (uIsSecret > 0.005) {
+    float wave = 0.5 + 0.5 * sin(uTime * 4.188 + vUV.y * 2.2);
+    vec3 secretCol = mix(vec3(1.0, 0.36, 0.84), vec3(0.36, 0.90, 1.0), wave);
+    auraCol = mix(auraCol, secretCol, clamp(uIsSecret, 0.0, 1.0));
+  }
+  if (uIsLive > 0.005) {
+    float phase = vUV.x * 2.4 + vUV.y * 3.2 - uTime * 2.8;
     float w1 = 0.5 + 0.5 * sin(phase);
     float w2 = 0.5 + 0.5 * cos(phase * 0.85 + 1.4);
-    auraCol = mix(vec3(0.0, 0.96, 0.84), vec3(1.0, 0.42, 0.86), w1);
-    auraCol = mix(auraCol, vec3(1.0, 0.86, 0.42), w2 * 0.45);
-  } else if (uIsSecret > 0.5) {
-    float wave = 0.5 + 0.5 * sin(uTime * 4.188);
-    auraCol = mix(vec3(1.0, 0.36, 0.84), vec3(0.36, 0.90, 1.0), wave);
+    vec3 liveCol = mix(vec3(0.0, 0.96, 0.84), vec3(1.0, 0.42, 0.86), w1);
+    liveCol = mix(liveCol, vec3(1.0, 0.86, 0.42), w2 * 0.45);
+    auraCol = mix(auraCol, liveCol, clamp(uIsLive, 0.0, 1.0));
   }
 
-  // 高罕未翻开呼吸边框与边缘内辉光
-  if (uAuraActive > 0.01) {
-    float edgeBand = smoothstep(-0.028, -0.002, sdf);
-    float crispRim = smoothstep(-0.008, -0.001, sdf);
-    float pulse = 0.82 + 0.18 * sin(uTime * 3.2);
-    col += auraCol * (edgeBand * 0.34 + crispRim * 0.72) * uAuraActive * pulse;
-  }
-
-  // 按下 0.15s 蓄力向内聚光（边缘暗收 + 向卡心坍缩的中性聚能光环，零剧透）
   float centerDist = length((vUV - vec2(0.5, 0.485)) * vec2(CARD_ASPECT, 1.0));
-  if (uChargeGlow > 0.01) {
-    float squeezeRadius = mix(0.36, 0.09, clamp(uChargeGlow, 0.0, 1.0));
-    float implosionRing = exp(-pow((centerDist - squeezeRadius) * 18.0, 2.0)) * clamp(uChargeGlow, 0.0, 1.0);
-    float coreCharge = exp(-pow(centerDist / 0.14, 2.0)) * uChargeGlow;
-    col *= mix(1.0, 0.84, smoothstep(0.16, 0.48, centerDist) * clamp(uChargeGlow, 0.0, 1.0));
-    col += vec3(1.0, 0.96, 0.84) * (implosionRing * 0.55 + coreCharge * 0.52);
+
+  // 跃迁蓄能呼吸边框 + 边缘内辉光 + 破阶升华斜向扫光波纹
+  if (uAuraActive > 0.005) {
+    float edgeBand = smoothstep(-0.036, -0.002, sdf);
+    float crispRim = smoothstep(-0.009, -0.001, sdf);
+    float pulse = 0.88 + 0.12 * sin(uTime * 3.6);
+    col += auraCol * (edgeBand * 0.40 + crispRim * 0.82) * uAuraActive * pulse;
+
+    if (uBreakFlash > 0.005) {
+      float ringPos = mix(0.04, 0.48, 1.0 - clamp(uBreakFlash, 0.0, 1.0));
+      float waveRing = exp(-pow((centerDist - ringPos) * 14.0, 2.0)) * uBreakFlash;
+      float diagSweep = exp(-pow(((vUV.x * 0.72 + vUV.y * 0.52) - (1.15 - uBreakFlash * 0.95)) * 7.5, 2.0)) * uBreakFlash;
+      vec3 flashTint = mix(auraCol, vec3(1.0, 0.99, 0.95), 0.55);
+      col += flashTint * (waveRing * 0.48 + diagSweep * 0.36);
+    }
   }
 
-  // 悬停时中心纹章微光响应（保持 5 张卡一致神秘感）
-  float crestGlow = exp(-pow(centerDist / 0.13, 2.0));
-  col += mix(vec3(1.0, 0.93, 0.76), auraCol, clamp(uAuraActive, 0.0, 1.0) * 0.78) * crestGlow * (0.12 + uHovered * 0.34 + uAuraActive * 0.42);
+  // 按下 0.15s 蓄力向内聚光（并在释放瞬间平滑融化进跃迁光色，零暗隙）
+  if (uChargeGlow > 0.005) {
+    float cg = clamp(uChargeGlow, 0.0, 1.0);
+    float squeezeRadius = mix(0.36, 0.08, cg);
+    float implosionRing = exp(-pow((centerDist - squeezeRadius) * 18.0, 2.0)) * cg;
+    float coreCharge = exp(-pow(centerDist / 0.15, 2.0)) * uChargeGlow;
+    vec3 chargeTint = mix(vec3(1.0, 0.96, 0.84), auraCol, clamp(uAuraActive * 0.65, 0.0, 0.85));
+    col *= mix(1.0, 0.86, smoothstep(0.16, 0.48, centerDist) * cg * (1.0 - clamp(uAuraActive, 0.0, 1.0)));
+    col += chargeTint * (implosionRing * 0.52 + coreCharge * 0.52);
+  }
+
+  // 悬停与蓄能时的中心星盘纹章柔和聚光
+  float crestGlow = exp(-pow(centerDist / 0.145, 2.0));
+  col += mix(vec3(1.0, 0.93, 0.76), auraCol, clamp(uAuraActive, 0.0, 1.0) * 0.82) * crestGlow * (0.12 + uHovered * 0.34 + uAuraActive * 0.48);
 
   gl_FragColor = vec4(clamp(col, 0.0, 1.0) * cardAlpha, cardAlpha);
 }
@@ -1787,6 +1803,7 @@ export function createCardBackShader(texture) {
         uIsLive: { value: 0, type: 'f32' },
         uHovered: { value: 0, type: 'f32' },
         uChargeGlow: { value: 0, type: 'f32' },
+        uBreakFlash: { value: 0, type: 'f32' },
         uTime: { value: 0, type: 'f32' },
         uEdgeAA: { value: 0.0042, type: 'f32' },
       },

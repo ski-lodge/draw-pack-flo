@@ -51,10 +51,13 @@ import {
   cancelCardChoreography,
   PRESS_SINK_SEC,
   runCardFlipChoreography,
+  sampleEscalationCurve,
+  sampleReleaseTail,
 } from './game/reveal-choreography.js';
 import { createBgmController } from './audio/bgm-engine.js';
 import { createVoiceController } from './audio/voice-engine.js';
 import { createMultiStageController } from './ui/multi-stage.js';
+import { createNotificationCenter } from './ui/notification-center.js';
 import { getCardVoiceEntry } from './config/voice-lines.js';
 import {
   clamp,
@@ -93,6 +96,7 @@ import {
   executeTargetedCardCraft,
   executeTradeUpSynthesis,
   expandIpPackBox,
+  finalizePackSettlement,
   getIpBoxSlots,
   getOracleStatus,
   getSmartDismantleCandidates,
@@ -130,12 +134,19 @@ import {
   redeemInboxLuckyCard,
 } from './game/lucky-share.js';
 import {
+  DAILY_AFFINITY_CAP,
+  PULL_DAY_MILESTONES,
+  SHOPKEEPER_AFFINITY_LEVELS,
+  SHOPKEEPER_AFFINITY_SOURCES,
   buildFriendReferralDialogue,
   buildShopClosedDialogue,
   chatWithShopkeeper,
+  claimShopkeeperDailyGift,
+  consultShopkeeperIntel,
   evaluatePostPullShopkeeper,
   evaluateShopkeeperArrival,
   evaluateShopkeeperFuss,
+  getShopkeeperAffinityInfo,
   isShopClosedToday,
   recordFriendReferralForShopkeeper,
   recordPullForShopkeeper,
@@ -271,6 +282,9 @@ const mpGalleryBtn = $('#mpGalleryBtn');
 const mpCodexBtn = $('#mpCodexBtn');
 const mpShareBtn = $('#mpShareBtn');
 const mpShareDot = $('#mpShareDot');
+const mpShopkeeperBtn = $('#mpShopkeeperBtn');
+const mpShopkeeperLv = $('#mpShopkeeperLv');
+const mpShopkeeperDot = $('#mpShopkeeperDot');
 const mpLetterBtn = $('#mpLetterBtn');
 const mpThemeBtn = $('#mpThemeBtn');
 const mpThemeLabel = $('#mpThemeLabel');
@@ -304,6 +318,7 @@ const hardPityText = $('#hardPityText');
 const pityTextEl = $('#pityText');
 const pityPips = [...pityBadge.querySelectorAll('.pity-pip')];
 
+const notifyStackRoot = $('#notifyStackRoot');
 const pullBanner = $('#pullBanner');
 const bannerKicker = $('#bannerKicker');
 const bannerTitle = $('#bannerTitle');
@@ -348,6 +363,11 @@ const codexModal = $('#codexModal');
 const codexModalBackdrop = $('#codexModalBackdrop');
 const closeCodexModalBtn = $('#closeCodexModalBtn');
 const codexBody = $('#codexBody');
+
+const shopkeeperModal = $('#shopkeeperModal');
+const shopkeeperModalBackdrop = $('#shopkeeperModalBackdrop');
+const closeShopkeeperModalBtn = $('#closeShopkeeperModalBtn');
+const shopkeeperModalBody = $('#shopkeeperModalBody');
 
 const packModal = $('#packModal');
 const packModalBackdrop = $('#packModalBackdrop');
@@ -589,9 +609,9 @@ voice = createVoiceController({
       }
       return;
     }
-    // 语音浮标出现时若正巧展示着旧首签浮卡，优先收起首签避免双重视觉干扰
-    if (activeTopToast?.type === 'fortune') {
-      dismissActiveTopToast({ pumpNext: false });
+    // 语音浮标出现时若正巧展示着旧首签通知，优先收起首签避免双重视觉干扰
+    if (notifyCenter?.hasKindVisible('fortune')) {
+      notifyCenter.dismissByKind('fortune', { immediate: false });
     }
     voiceCaption.dataset.rarity = payload.rarity || 'secret';
     if (voiceSpeaker) voiceSpeaker.textContent = payload.speaker || '角色语音';
@@ -691,14 +711,16 @@ bgmToggleBtn?.addEventListener('click', () => {
   if (!audioPrefs.sfxMuted && audioPrefs.sfxVolume > 0.01) sound.call('click');
 });
 
-bgmVolSlider?.addEventListener('input', (e) => {
-  const val = clamp(Number(e.target.value) || 0, 0, 100);
+const applyBgmSliderValue = (rawVal) => {
+  const val = clamp(Number(rawVal) || 0, 0, 100);
   audioPrefs.bgmVolume = val / 100;
   if (val > 0 && audioPrefs.bgmMuted) audioPrefs.bgmMuted = false;
   bgm.setVolume();
   saveAudioPrefs();
   syncAudioMixerUi();
-});
+};
+bgmVolSlider?.addEventListener('input', (e) => applyBgmSliderValue(e.target.value));
+bgmVolSlider?.addEventListener('change', (e) => applyBgmSliderValue(e.target.value));
 
 sfxToggleBtn?.addEventListener('click', () => {
   const curSilent = audioPrefs.sfxMuted || audioPrefs.sfxVolume <= 0.001;
@@ -717,8 +739,8 @@ sfxToggleBtn?.addEventListener('click', () => {
   syncAudioMixerUi();
 });
 
-sfxVolSlider?.addEventListener('input', (e) => {
-  const val = clamp(Number(e.target.value) || 0, 0, 100);
+const applySfxSliderValue = (rawVal) => {
+  const val = clamp(Number(rawVal) || 0, 0, 100);
   audioPrefs.sfxVolume = val / 100;
   if (val > 0 && audioPrefs.sfxMuted) audioPrefs.sfxMuted = false;
   sound.setVolume(audioPrefs.sfxVolume);
@@ -727,9 +749,10 @@ sfxVolSlider?.addEventListener('input', (e) => {
   voice.setMuted(audioPrefs.sfxMuted);
   saveAudioPrefs();
   syncAudioMixerUi();
-});
-
-sfxVolSlider?.addEventListener('change', () => {
+};
+sfxVolSlider?.addEventListener('input', (e) => applySfxSliderValue(e.target.value));
+sfxVolSlider?.addEventListener('change', (e) => {
+  applySfxSliderValue(e.target.value);
   if (!audioPrefs.sfxMuted && audioPrefs.sfxVolume > 0.01) {
     sound.call('click');
   }
@@ -877,16 +900,29 @@ let deferredFortuneTimer = null;
 let fortuneHideTimer = null;
 
 let currentPackRoll = null;
-let bannerHideTimer = null;
-let topToastExitTimer = null;
-let activeTopToast = null;
-const topToastQueue = [];
+let activePackContext = null;
 let peekAuraTimer = null;
-let shopkeeperHideTimer = null;
-let shopkeeperFadeTimer = null;
 let lastPullShopkeeperNagged = false;
 let lastShakeTelemetry = null;
 let pendingMultiPullMeta = null;
+
+const notifyCenter = createNotificationCenter({
+  stackRootEl: notifyStackRoot,
+  achToastEl: achToast,
+  achKickerEl: achToastKicker,
+  achTitleEl: achToastTitle,
+  achMoreEl: achToastMore,
+  prefersReducedMotion,
+  onPlaySound: (variant) => sound.call('pushNotify', variant),
+  onShopkeeperAction: () => handleReopenShop(),
+  onVisibilityChange: ({ hasPush, hasAch }) => {
+    if (hasPush || hasAch) {
+      hideCompanionWhisper({ immediate: true, markDismissed: false });
+    } else {
+      syncCompanionWhisper();
+    }
+  },
+});
 
 // 各系列独立卡包盒会话缓存（同一盒内换包再换回，包内卡牌与摇包验包状态保持一致！）
 const ipBoxSessions = new Map();
@@ -1043,6 +1079,7 @@ function syncMobileBottomNav() {
   const topReturn = modalReturnStack[modalReturnStack.length - 1] || null;
   const hasSubOverlay =
     !codexModal.hidden ||
+    Boolean(shopkeeperModal && !shopkeeperModal.hidden) ||
     !authModal.hidden ||
     !giftLetterModal.hidden ||
     !boxExpandModal.hidden ||
@@ -1352,6 +1389,13 @@ function syncMobileMenuState() {
   if (adminParticleStateLabel && profile) {
     adminParticleStateLabel.textContent = isShakeParticlesUnlocked(profile) ? '摇包粒子：已解锁' : '摇包粒子：纯听声';
   }
+  if (profile) {
+    const skInfo = getShopkeeperAffinityInfo(profile);
+    if (mpShopkeeperLv) mpShopkeeperLv.textContent = `Lv.${skInfo.level}`;
+    if (mpShopkeeperDot) {
+      mpShopkeeperDot.hidden = !(skInfo.canClaimDailyGift || skInfo.canConsultIntel);
+    }
+  }
   renderProfileBackpack();
   syncAudioMixerUi();
 }
@@ -1360,6 +1404,7 @@ function isAnyModalOpen() {
   return (
     !binderModal.hidden ||
     !codexModal.hidden ||
+    Boolean(shopkeeperModal && !shopkeeperModal.hidden) ||
     !packModal.hidden ||
     !authModal.hidden ||
     !achModal.hidden ||
@@ -1463,6 +1508,7 @@ function closeAllModals({ clearStack = true } = {}) {
   if (clearStack) clearModalReturnStack();
   binderModal.hidden = true;
   codexModal.hidden = true;
+  if (shopkeeperModal) shopkeeperModal.hidden = true;
   packModal.hidden = true;
   authModal.hidden = true;
   achModal.hidden = true;
@@ -1544,12 +1590,7 @@ function isPointOnPack(clientX, clientY) {
 
 /* ---------- HUD、本命陪伴胶囊、快捷道具栏与防冲突弹窗编排队列 ---------- */
 function isAnyTopToastVisible() {
-  return Boolean(
-    activeTopToast ||
-      !pullBanner.hidden ||
-      (achToast && !achToast.hidden) ||
-      !fortuneToast.hidden
-  );
+  return Boolean(notifyCenter?.hasAnyVisible());
 }
 
 let companionWhisperShownKey = null;
@@ -1631,51 +1672,14 @@ companionWhisper.addEventListener('click', async (e) => {
 });
 
 function hideAllTopToastNodes() {
-  pullBanner.hidden = true;
-  pullBanner.classList.remove('is-leaving');
-  if (achToast) {
-    achToast.hidden = true;
-    achToast.classList.remove('is-showing', 'is-leaving');
-  }
-  fortuneToast.hidden = true;
-  fortuneToast.classList.remove('is-leaving');
-  document.body.classList.remove('has-top-toast');
+  notifyCenter.hideAll({ immediate: true });
+  if (pullBanner) pullBanner.hidden = true;
+  if (fortuneToast) fortuneToast.hidden = true;
 }
 
-function dismissActiveTopToast({ pumpNext = true, immediate = false } = {}) {
-  clearTimeout(bannerHideTimer);
-  clearTimeout(fortuneHideTimer);
-  clearTimeout(topToastExitTimer);
-  const prev = activeTopToast;
-
-  const finalize = () => {
-    hideAllTopToastNodes();
-    activeTopToast = null;
-    if (pumpNext && topToastQueue.length > 0) {
-      topToastExitTimer = setTimeout(() => {
-        pumpTopToastQueue();
-      }, immediate ? 0 : 120);
-    } else {
-      syncCompanionWhisper();
-    }
-  };
-
-  if (!immediate && prev?.type === 'banner' && !pullBanner.hidden) {
-    pullBanner.classList.add('is-leaving');
-    topToastExitTimer = setTimeout(finalize, 220);
-    return;
-  }
-  if (!immediate && prev?.type === 'achievement' && achToast && !achToast.hidden) {
-    achToast.classList.add('is-leaving');
-    topToastExitTimer = setTimeout(finalize, 280);
-    return;
-  }
-  if (!immediate && prev?.type === 'fortune' && !fortuneToast.hidden) {
-    fortuneToast.classList.add('is-leaving');
-    topToastExitTimer = setTimeout(finalize, 220);
-    return;
-  }
-  finalize();
+function dismissActiveTopToast({ immediate = false } = {}) {
+  notifyCenter.clearAllPush({ immediate });
+  notifyCenter.dismissActiveAch({ pumpNext: false, immediate });
 }
 
 const BANNER_KICKER_MAP = {
@@ -1715,11 +1719,21 @@ const BANNER_KICKER_MAP = {
   '✧ HARD PITY GUARANTEED ✧': '大保底触发',
   '★ SOFT PITY GUARANTEED ★': '小保底触发',
   'ACHIEVEMENT READY · 粒子光效待领取': '成就达成',
+  'WELCOME ARCHIVE SUPPLY': '典藏补给',
+  'TIME REWIND · 后悔重抽': '时光回溯',
+  'GOD PACK ARMED': '欧皇加持',
+  'GOD PACK CANCELLED': '取消加持',
+  'LUCK BOOST CANCELLED': '取消加持',
+  'WORKSHOP REDEEMED': '工坊兑换',
+  'WISH TRACKING': '心愿定轨',
+  'DISMANTLE PROTECTED': '分解保护',
+  'DEV MODE': '测试模式',
+  'DEV RESET': '测试重置',
 };
 
 function normalizeBannerKicker(raw) {
   const s = String(raw || '').trim();
-  if (!s) return '';
+  if (!s) return 'PRISM 典藏';
   if (BANNER_KICKER_MAP[s]) return BANNER_KICKER_MAP[s];
   // 去掉冗长英文前缀（保留简短中文部分，例如 "FOIL · 逆闪异画" -> "逆闪异画"）
   const parts = s.split(/\s*·\s*/);
@@ -1729,136 +1743,23 @@ function normalizeBannerKicker(raw) {
   return s;
 }
 
-function presentTopToast(item) {
-  if (!item) return;
-  clearTimeout(bannerHideTimer);
-  clearTimeout(fortuneHideTimer);
-  clearTimeout(topToastExitTimer);
-  hideAllTopToastNodes();
-
-  if (item.type === 'fortune') {
-    // 若当前正有角色语音字幕浮现，延后首签直至语音结束，确保零重叠
-    if (voiceCaption && !voiceCaption.hidden) {
-      deferredFortune = item.fortune;
-      activeTopToast = null;
-      pumpTopToastQueue();
-      return;
-    }
-    const raw = item.fortune;
-    const obj =
-      typeof raw === 'string'
-        ? { tier: 'good', seal: '晴空朗吉签', date: todayKey(), text: raw, todo: '' }
-        : raw;
-    const tierMeta = getFortuneTierMeta(obj.tier || 'good');
-    fortuneToast.dataset.fortuneTier = tierMeta.key;
-    for (const tk of FORTUNE_TIER_ORDER) {
-      fortuneToast.classList.toggle(`fortune-fx-${tk}`, tk === tierMeta.key);
-    }
-    fortuneSeal.textContent = obj.seal || tierMeta.label;
-    fortuneDate.textContent = '今日首签';
-    fortuneText.textContent = obj.text || '';
-    fortuneTodo.hidden = true;
-    fortuneToast.hidden = false;
-    document.body.classList.add('has-top-toast');
-    activeTopToast = item;
-    hideCompanionWhisper({ immediate: true, markDismissed: false });
-    fortuneHideTimer = setTimeout(() => {
-      dismissActiveTopToast({ pumpNext: true });
-    }, item.durationMs || 6200);
-    return;
-  }
-
-  if (item.type === 'achievement' && achToast) {
-    achToast.dataset.tier = item.tier || 'bronze';
-    if (achToastKicker) achToastKicker.textContent = item.kicker || '成就达成 · 待领取';
-    if (achToastTitle) achToastTitle.textContent = item.title || '隐藏成就';
-    if (achToastMore) {
-      if (item.moreCount > 0) {
-        achToastMore.textContent = `+${item.moreCount}`;
-        achToastMore.hidden = false;
-      } else {
-        achToastMore.hidden = true;
-      }
-    }
-    achToast.hidden = false;
-    document.body.classList.add('has-top-toast');
-    achToast.classList.remove('is-showing', 'is-leaving');
-    void achToast.offsetWidth;
-    achToast.classList.add('is-showing');
-    activeTopToast = item;
-    hideCompanionWhisper({ immediate: true, markDismissed: false });
-    bannerHideTimer = setTimeout(() => {
-      dismissActiveTopToast({ pumpNext: true });
-    }, item.durationMs || 2900);
-    return;
-  }
-
-  // 默认高罕出货 / 心愿 / 提示横幅（统一精简副标与柔和尺寸）
-  pullBanner.dataset.tier = item.tier || 'ultra';
-  pullBanner.classList.remove('is-leaving');
-  const normKicker = normalizeBannerKicker(item.kicker);
-  if (normKicker) {
-    bannerKicker.textContent = normKicker;
-    bannerKicker.hidden = false;
-  } else {
-    bannerKicker.textContent = '';
-    bannerKicker.hidden = true;
-  }
-  bannerTitle.textContent = item.title || '';
-  pullBanner.hidden = false;
-  document.body.classList.add('has-top-toast');
-  activeTopToast = item;
-  hideCompanionWhisper({ immediate: true, markDismissed: false });
-  bannerHideTimer = setTimeout(() => {
-    dismissActiveTopToast({ pumpNext: true });
-  }, item.durationMs || 2200);
-}
-
-function pumpTopToastQueue() {
-  if (activeTopToast || topToastQueue.length === 0) return;
-  const next = topToastQueue.shift();
-  presentTopToast(next);
-}
-
-function enqueueTopToast(item) {
-  if (!item) return;
-  if (item.type === 'banner') {
-    if (activeTopToast?.type === 'banner' || activeTopToast?.type === 'fortune') {
-      dismissActiveTopToast({ pumpNext: false, immediate: true });
-      presentTopToast(item);
-      return;
-    }
-    // 队列中若已有待播普通提示横幅，合并为最新一条避免堆积
-    const existingBannerIdx = topToastQueue.findIndex((q) => q.type === 'banner');
-    if (existingBannerIdx >= 0) {
-      topToastQueue[existingBannerIdx] = item;
-    } else {
-      topToastQueue.unshift(item);
-    }
-  } else if (item.type === 'fortune') {
-    if (activeTopToast?.type === 'fortune') {
-      presentTopToast(item);
-      return;
-    }
-    const idx = topToastQueue.findIndex((q) => q.type === 'fortune');
-    if (idx >= 0) topToastQueue[idx] = item;
-    else topToastQueue.push(item);
-  } else {
-    topToastQueue.push(item);
-  }
-  pumpTopToastQueue();
-}
-
 function flushDeferredFortune() {
   if (!deferredFortune) return;
   if (voiceCaption && !voiceCaption.hidden) return;
   const fortune = deferredFortune;
   deferredFortune = null;
-  enqueueTopToast({ type: 'fortune', fortune, durationMs: 6200 });
+  showFortuneToast(fortune);
 }
 
-function showPullBanner(kicker, title, { durationMs = 2600, tier = 'ultra' } = {}) {
-  enqueueTopToast({ type: 'banner', kicker, title, durationMs, tier });
+function showPullBanner(kicker, title, { durationMs = 2600, tier = 'ultra', silentSound = false } = {}) {
+  const normKicker = normalizeBannerKicker(kicker);
+  notifyCenter.pushBanner({
+    kicker: normKicker,
+    title: title || '',
+    tier: tier || 'ultra',
+    durationMs,
+    silentSound,
+  });
 }
 
 function showFortuneToast(fortune) {
@@ -1867,12 +1768,22 @@ function showFortuneToast(fortune) {
     deferredFortune = fortune;
     return;
   }
-  enqueueTopToast({ type: 'fortune', fortune, durationMs: 6200 });
+  const obj =
+    typeof fortune === 'string'
+      ? { tier: 'good', seal: '晴空朗吉签', date: todayKey(), text: fortune, todo: '' }
+      : fortune;
+  const tierMeta = getFortuneTierMeta(obj.tier || 'good');
+  notifyCenter.pushFortune({
+    seal: obj.seal || tierMeta.label,
+    text: obj.text || '',
+    fortuneTier: tierMeta.key,
+    durationMs: 5600,
+  });
 }
 
-fortuneCloseBtn.addEventListener('click', () => {
+fortuneCloseBtn?.addEventListener('click', () => {
   sound.call('click');
-  dismissActiveTopToast({ pumpNext: true, immediate: true });
+  notifyCenter.dismissByKind('fortune', { immediate: false });
 });
 
 function announceNewAchievements(unlockedList) {
@@ -1888,32 +1799,54 @@ function announceNewAchievements(unlockedList) {
   }
   if (!unique.length) return;
 
-  // 原神风格精简成就浮标：仅弹出成就名称，提醒前往「成就」页手动领取奖励
+  // 原神风格精简成就浮标（独立通道：无其他通知时于顶部按原样式出现，有通知时自动贴靠通知下方）
   const maxIndividual = 2;
   const batch = unique.slice(0, maxIndividual);
   const overflowCount = Math.max(0, unique.length - maxIndividual);
-  batch.forEach((ach, idx) => {
+  const items = batch.map((ach, idx) => {
     const isLast = idx === batch.length - 1;
-    enqueueTopToast({
-      type: 'achievement',
+    return {
       id: ach.id || ach.title,
       tier: ach.tier || 'bronze',
       kicker: ach.visible ? '成就达成 · 可领取' : '隐藏成就 · 可领取',
       title: ach.title,
       moreCount: isLast ? overflowCount : 0,
-      durationMs: 2800,
-    });
+      durationMs: 2900,
+    };
   });
+  notifyCenter.enqueueAchievements(items);
 }
 
 if (import.meta.env.DEV) {
-  window.__prismTestPopups = ({ voice: withVoice = true, fortune: withFortune = true, ach: withAch = true, banner: withBanner = false } = {}) => {
+  window.__prismTestPopups = ({
+    voice: withVoice = false,
+    fortune: withFortune = true,
+    ach: withAch = true,
+    banner: withBanner = true,
+    shopkeeper: withShopkeeper = true,
+  } = {}) => {
     if (withBanner) {
-      showPullBanner('ULTRA RARE HIT', '超稀有金卡 · FRIEREN', { durationMs: 1800, tier: 'ultra' });
+      showPullBanner('ULTRA RARE HIT', '超稀有金卡 · 葬送的芙莉莲', { durationMs: 3600, tier: 'ultra' });
+    }
+    if (withShopkeeper) {
+      showShopkeeperDialog({
+        mood: 'gift',
+        badge: 'Lv.2 熟客',
+        text: '哟，手气不错嘛！这包金光都快把柜台照亮了。',
+        rewardLabel: '星尘 +15',
+      });
+    }
+    if (withFortune) {
+      showFortuneToast({
+        tier: 'serendipity',
+        seal: '碎冰火彩签',
+        date: todayKey(),
+        text: '细节里藏着惊艳时光的魔法，慢下来就能一眼捕捉。',
+      });
     }
     if (withAch) {
       announceNewAchievements([
-        { id: 'dev-demo-1', title: '初遇星光', tier: 'gold', visible: false },
+        { id: 'dev-demo-1', title: '金芒破晓', tier: 'gold', visible: false },
         { id: 'dev-demo-2', title: '极光见证者', tier: 'aurora', visible: false },
       ]);
     }
@@ -1926,15 +1859,6 @@ if (import.meta.env.DEV) {
       voiceCaption.classList.remove('is-floating');
       void voiceCaption.offsetWidth;
       voiceCaption.classList.add('is-floating');
-    }
-    if (withFortune) {
-      showFortuneToast({
-        tier: 'serendipity',
-        seal: '碎冰火彩签',
-        date: todayKey(),
-        text: '细节里藏着惊艳时光的魔法，慢下来就能一眼捕捉。',
-        todo: '宜：把好运分给喜欢的人',
-      });
     }
   };
   window.__prismHideDemoVoice = () => {
@@ -2315,80 +2239,39 @@ function syncShopClosedUi() {
   }
 }
 
-const SHOPKEEPER_MOOD_CLASSES = ['is-reaction', 'is-gift', 'is-secret', 'is-warn', 'is-angry', 'is-reopen'];
-
 function hideShopkeeperBubble(animated = true) {
-  clearTimeout(shopkeeperHideTimer);
-  clearTimeout(shopkeeperFadeTimer);
   stopShopkeeperVoice();
-  if (!shopkeeperBubble || shopkeeperBubble.hidden) return;
-  if (!animated || prefersReducedMotion) {
-    shopkeeperBubble.classList.remove('is-fading-out', 'is-visible', ...SHOPKEEPER_MOOD_CLASSES);
-    shopkeeperBubble.hidden = true;
-    return;
-  }
-  shopkeeperBubble.classList.remove('is-visible');
-  shopkeeperBubble.classList.add('is-fading-out');
-  shopkeeperFadeTimer = setTimeout(() => {
-    shopkeeperBubble.classList.remove('is-fading-out', ...SHOPKEEPER_MOOD_CLASSES);
-    shopkeeperBubble.hidden = true;
-  }, 460);
+  notifyCenter.dismissByKind('shopkeeper', { immediate: !animated });
 }
 
 function showShopkeeperDialog(dlg) {
-  if (!dlg || !shopkeeperBubble || !shopkeeperText || !dlg.text) return;
-  clearTimeout(shopkeeperHideTimer);
-  clearTimeout(shopkeeperFadeTimer);
+  if (!dlg || !dlg.text) return;
   stopShopkeeperVoice();
 
-  shopkeeperText.textContent = dlg.text;
-  if (shopkeeperMoodBadge) {
-    if (dlg.badge) {
-      shopkeeperMoodBadge.textContent = dlg.badge;
-      shopkeeperMoodBadge.hidden = false;
-    } else {
-      shopkeeperMoodBadge.hidden = true;
-    }
-  }
-  if (shopkeeperRewardPill) {
-    if (dlg.rewardLabel) {
-      shopkeeperRewardPill.textContent = `✦ 获得 ${dlg.rewardLabel}`;
-      shopkeeperRewardPill.hidden = false;
-    } else {
-      shopkeeperRewardPill.hidden = true;
-    }
-  }
-  if (shopkeeperActionRow && shopkeeperActionBtn) {
-    if (dlg.actionLabel) {
-      shopkeeperActionBtn.textContent = dlg.actionLabel;
-      shopkeeperActionRow.hidden = false;
-    } else {
-      shopkeeperActionRow.hidden = true;
-    }
-  }
+  // 按文字长度自适应显示时长（约 10 字/秒 + 基础阅读缓冲），作为手机顶部通知叠加排队弹出
+  const charCount = String(dlg.text || '').replace(/\s+/g, '').length;
+  const adaptiveMs = clamp(
+    2200 + charCount * 92 + (dlg.rewardLabel ? 700 : 0) + (dlg.actionLabel ? 1800 : 0),
+    3000,
+    9200
+  );
+  const hideAfter = dlg.persistent ? Math.max(adaptiveMs, 10000) : adaptiveMs;
 
-  shopkeeperBubble.classList.remove('is-fading-out', 'is-visible', ...SHOPKEEPER_MOOD_CLASSES);
-  const moodMap = {
-    reaction: 'is-reaction',
-    gift: 'is-gift',
-    secret: 'is-secret',
-    warn: 'is-warn',
-    angry: 'is-angry',
-    reopen: 'is-reopen',
-  };
-  if (dlg.mood && moodMap[dlg.mood]) {
-    shopkeeperBubble.classList.add(moodMap[dlg.mood]);
-  }
-  shopkeeperBubble.hidden = false;
-  void shopkeeperBubble.offsetWidth;
-  shopkeeperBubble.classList.add('is-visible');
-
-  // 弹出对话统一播放类 iPhone 轻盈清脆系统通知双音（无语音播报）
-  if (dlg.sfx === 'boing') {
+  const isBoing = dlg.sfx === 'boing';
+  if (isBoing) {
     sound.call('boing');
-  } else {
-    sound.call('shopkeeperNotify');
   }
+
+  notifyCenter.pushShopkeeper({
+    text: dlg.text,
+    badge: dlg.badge || '',
+    mood: dlg.mood || 'normal',
+    rewardLabel: dlg.rewardLabel || '',
+    actionLabel: dlg.actionLabel || '',
+    durationMs: hideAfter,
+    silentSound: isBoing,
+  });
+
   if (dlg.dirty) {
     persistProfile();
     updateHud();
@@ -2401,18 +2284,6 @@ function showShopkeeperDialog(dlg) {
     syncIdleHintAndShakeBtn();
     queueUnlockGuides(dlg.newlyUnlockedFeatures, { delayMs: 1150 });
   }
-
-  // 按文字长度自适应显示时长（约 10 字/秒 + 基础阅读缓冲），随后平滑向上渐隐
-  const charCount = String(dlg.text || '').replace(/\s+/g, '').length;
-  const adaptiveMs = clamp(
-    2100 + charCount * 92 + (dlg.rewardLabel ? 700 : 0) + (dlg.actionLabel ? 1600 : 0),
-    3000,
-    9200
-  );
-  const hideAfter = dlg.persistent ? Math.max(adaptiveMs, 10000) : adaptiveMs;
-  shopkeeperHideTimer = setTimeout(() => {
-    hideShopkeeperBubble(true);
-  }, hideAfter);
 }
 
 function showShopkeeperNag(text, { isReaction = false } = {}) {
@@ -2587,11 +2458,20 @@ function renderPackBoxTray() {
   const shortIpMap = { frieren: '芙莉莲', jjk: '咒术', kny: '鬼灭' };
   const boxIpTitle = activeIp.shortName || shortIpMap[activeIp.id] || activeIp.name.slice(0, 3);
   const closedToday = isShopClosedToday(profile);
+  const skInfo = getShopkeeperAffinityInfo(profile);
+  const hasSkTaskDot = !closedToday && (skInfo.canClaimDailyGift || skInfo.canConsultIntel);
   const bossBellSvg = `<svg class="v-icon" viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><path d="M10 3.2v1.6M5.2 13.4a4.8 4.8 0 0 1 9.6 0v.8H5.2v-.8Z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M3.4 14.6h13.2M8.4 3.2h3.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
   packBoxTray.innerHTML = `
     <div class="pbox-head">
       <span class="pbox-title">${boxIpTitle}盒 <em>${cap}/${maxSlots}</em></span>
       <span class="pbox-head-actions">
+        <button
+          type="button"
+          class="pbox-affinity-btn${hasSkTaskDot ? ' has-dot' : ''}"
+          data-shopkeeper-affinity="1"
+          aria-label="打开店老板好感度系统（当前 Lv.${skInfo.level} ${skInfo.current.title}）"
+          title="店老板好感度 · Lv.${skInfo.level} ${skInfo.current.title}"
+        >Lv.${skInfo.level}</button>
         <button
           type="button"
           class="pbox-boss-btn${closedToday ? ' is-closed' : ''}"
@@ -2745,6 +2625,11 @@ function openBoxExpandModal() {
 
 packBoxTray?.addEventListener('click', (e) => {
   e.stopPropagation();
+  const affinityBtn = e.target.closest('[data-shopkeeper-affinity]');
+  if (affinityBtn) {
+    openShopkeeperModal();
+    return;
+  }
   const bossBtn = e.target.closest('[data-shopkeeper-chat]');
   if (bossBtn) {
     const dlg = chatWithShopkeeper(profile, {
@@ -2752,7 +2637,10 @@ packBoxTray?.addEventListener('click', (e) => {
       activePack,
       packState: getActivePackState(),
     });
-    if (dlg) showShopkeeperDialog(dlg);
+    if (dlg) {
+      showShopkeeperDialog(dlg);
+      renderPackBoxTray();
+    }
     return;
   }
   const multiToggle = e.target.closest('[data-box-multi-toggle]');
@@ -2818,6 +2706,135 @@ function restoreSinglePackVisuals() {
   updateHud();
 }
 
+function announceCardFlipNotifications(
+  def,
+  foilVariant,
+  { wishFulfilled = false, pityRevealed = null, appraisal = null, unlockedAchievements = [] } = {},
+  { silentBanner = false } = {}
+) {
+  const rank = RARITY_META[def?.rarity]?.rank || 1;
+  const gradingOn = isGradingAlchemyEnabled();
+  const activeAppraisal = gradingOn ? appraisal : null;
+  const appraisalSummary = activeAppraisal
+    ? ` · 磨损 ${activeAppraisal.wearPctStr} · 珍稀 ${activeAppraisal.rarityScore.toLocaleString()}分（超越 ${activeAppraisal.beatPctStr}）`
+    : '';
+  const foilSuffix = foilVariant ? `（${foilVariant.label}）` : '';
+  const pityPrefix = pityRevealed === 'hard' ? '大保底 · ' : pityRevealed === 'soft' ? '小保底 · ' : '';
+
+  if (wishFulfilled) {
+    showPullBanner(
+      `${pityPrefix}心愿达成`,
+      `期盼已久的【${getCardCnName(def)}】回应了你的心愿${appraisalSummary}`,
+      { durationMs: 3200, tier: 'wish' }
+    );
+  } else if (!silentBanner && rank >= 4) {
+    if (def.rarity === 'live') {
+      showPullBanner(
+        `${pityPrefix}LIVE · 极光动态`,
+        `极光动态 · ${getCardCnName(def)}${foilSuffix}${appraisalSummary}`,
+        { durationMs: 3600, tier: 'live' }
+      );
+    } else if (def.rarity === 'secret') {
+      showPullBanner(
+        `${pityPrefix}SECRET · 秘藏`,
+        `秘藏精装 · ${getCardCnName(def)}${foilSuffix}${appraisalSummary}`,
+        { durationMs: 3000, tier: 'secret' }
+      );
+    } else {
+      showPullBanner(
+        `${pityPrefix}ULTRA · 鎏金`,
+        `超稀有金卡 · ${getCardCnName(def)}${foilSuffix}${appraisalSummary}`,
+        { durationMs: 2500, tier: 'ultra' }
+      );
+    }
+  } else if (
+    !silentBanner &&
+    activeAppraisal &&
+    (activeAppraisal.conditionGrade === 'SSS' || activeAppraisal.isRelic || activeAppraisal.isLuckyWear)
+  ) {
+    const specialTag =
+      activeAppraisal.conditionGrade === 'SSS'
+        ? 'SSS 黑金无瑕'
+        : activeAppraisal.isRelic
+          ? 'SP 千年遗物'
+          : '吉祥靓号磨损';
+    showPullBanner(
+      `品相鉴定 · ${specialTag}`,
+      `${getCardCnName(def)} · 磨损 ${activeAppraisal.wearPctStr} · 珍稀 ${activeAppraisal.rarityScore.toLocaleString()}分`,
+      { durationMs: 3000, tier: 'ultra' }
+    );
+  }
+
+  if (unlockedAchievements?.length > 0) {
+    announceNewAchievements(unlockedAchievements);
+  }
+}
+
+function finalizePendingMultiPull({ silent = false } = {}) {
+  if (!pendingMultiPullMeta || pendingMultiPullMeta.finalized) return;
+  pendingMultiPullMeta.finalized = true;
+  const meta = pendingMultiPullMeta;
+
+  // 若玩家提前退出，静默补录尚未翻开的叠放高阶卡，确保绝不丢卡
+  let anyCommitted = false;
+  for (const cardRec of meta.stackCards || []) {
+    if (cardRec.committed) continue;
+    cardRec.committed = true;
+    cardRec.revealed = true;
+    const unlockRes = unlockCardInProfile(profile, activePack.id, cardRec.def, cardRec.foilVariant, {
+      copy: cardRec.copy,
+      packContext: cardRec.packContext,
+    });
+    cardRec.copy = unlockRes.copy;
+    cardRec.appraisal = unlockRes.appraisal;
+    cardRec.collectionScoreGain = unlockRes.collectionScoreGain || 0;
+    cardRec.isNew = unlockRes.isNew;
+    cardRec.wishFulfilled = Boolean(unlockRes.wishFulfilled);
+    cardRec.stardustGain = unlockRes.stardustGain || 0;
+    anyCommitted = true;
+  }
+
+  let godBonusBoxExpand = false;
+  const completionAchMap = new Map();
+  for (const ps of meta.packSettlements || []) {
+    const fin = finalizePackSettlement(profile, activePack, ps.roll, ps.packContext);
+    if (fin.godBonusBoxExpand) godBonusBoxExpand = true;
+    for (const a of fin.unlockedAchievements || []) completionAchMap.set(a.id, a);
+    anyCommitted = true;
+  }
+
+  if (anyCommitted) {
+    persistProfile({ immediate: true });
+    updateHud();
+  }
+
+  if (silent) return;
+
+  if (godBonusBoxExpand) {
+    showPullBanner(
+      '✧ MIRACLE DROP · 稀世秘钥天降 ✧',
+      '欧皇包触发奇迹共鸣 · 额外获得【典藏扩盒令 ×1】！',
+      { durationMs: 4200, tier: 'live' }
+    );
+  }
+  const completionAchs = [...completionAchMap.values()];
+  if (completionAchs.length > 0) {
+    setTimeout(() => announceNewAchievements(completionAchs), 260);
+  }
+  if (meta.firstPullFortune) {
+    setTimeout(() => showFortuneToast(meta.firstPullFortune), 420);
+  }
+  if (meta.wasNagged) {
+    lastPullShopkeeperNagged = true;
+    setTimeout(() => {
+      triggerShopkeeperPullReaction({
+        isGodPack: meta.godCount > 0,
+        maxRank: meta.maxRank,
+      });
+    }, 640);
+  }
+}
+
 function executeMultiPackBurst(plan) {
   const isBoxMulti = plan.mode === 'box' && Array.isArray(plan.boxIndices) && plan.boxIndices.length >= 2;
   const totalPacks = isBoxMulti ? plan.boxIndices.length : plan.count;
@@ -2836,9 +2853,10 @@ function executeMultiPackBurst(plan) {
   hideShopkeeperBubble(false);
 
   const packsMeta = [];
+  const packSettlements = [];
   const lowCards = [];
   const stackCards = [];
-  const unlockedAchMap = new Map();
+  const immediateAchMap = new Map();
   let firstPullFortune = null;
   let totalNew = 0;
   let totalDust = 0;
@@ -2846,11 +2864,18 @@ function executeMultiPackBurst(plan) {
   let maxRank = 1;
   let topRarity = 'common';
   let topCard = null;
-  let godBonusBoxExpand = false;
   let uidSeq = 0;
 
+  const basePackState = getActivePackState();
+  const topPackRank = RARITY_META[getPackTopRarity(activePack)]?.rank || 5;
+  // 本地模拟多包连抽内逐包大小保底推进（实际 profile.pity 在全部翻完后结算，避免翻前剧透）
+  const simPity = {
+    soft: Number(basePackState?.pity?.soft) || 0,
+    hard: Number(basePackState?.pity?.hard) || 0,
+  };
+
   for (let i = 0; i < totalPacks; i++) {
-    const packState = getActivePackState();
+    const simPackState = { ...basePackState, pity: { ...simPity } };
     const consumeGod = i === 0 && useArmedGodFirst;
     const consumeLuck = i === 0 && armedLuckBuff && (profile.buffs.luck || 0) > 0;
 
@@ -2863,7 +2888,7 @@ function executeMultiPackBurst(plan) {
       roll =
         boxSlot && !boxSlot.consumed
           ? boxSlot.roll
-          : generatePackRoll(activePack, packState, {
+          : generatePackRoll(activePack, simPackState, {
               forceGod: false,
               luckBoost: consumeLuck,
               wishCardId: profile.wishes?.[activePack.id] || null,
@@ -2871,7 +2896,7 @@ function executeMultiPackBurst(plan) {
       if (boxSlot) boxSlot.consumed = true;
       packLabel = `卡盒 · 第 ${slotIdx + 1} 包`;
     } else {
-      roll = generatePackRoll(activePack, packState, {
+      roll = generatePackRoll(activePack, simPackState, {
         forceGod: consumeGod,
         luckBoost: consumeLuck,
         wishCardId: profile.wishes?.[activePack.id] || null,
@@ -2879,14 +2904,17 @@ function executeMultiPackBurst(plan) {
       packLabel = `五连 · 第 ${i + 1} 包`;
     }
 
+    simPity.soft = (roll.maxRank || 1) >= 4 ? 0 : simPity.soft + 1;
+    simPity.hard = (roll.maxRank || 1) >= topPackRank ? 0 : simPity.hard + 1;
+
     const burstRes = settlePackBurst(profile, activePack, roll, {
       freeReroll: false,
       consumeLuck,
       consumeGod,
     });
     if (burstRes.firstPullFortune && !firstPullFortune) firstPullFortune = burstRes.firstPullFortune;
-    if (burstRes.godBonusBoxExpand) godBonusBoxExpand = true;
-    for (const a of burstRes.unlockedAchievements || []) unlockedAchMap.set(a.id, a);
+    for (const a of burstRes.unlockedAchievements || []) immediateAchMap.set(a.id, a);
+    packSettlements.push({ roll, packContext: burstRes.packContext });
     if (roll.isGodPack) godCount++;
     if (roll.maxRank > maxRank) {
       maxRank = roll.maxRank;
@@ -2897,37 +2925,63 @@ function executeMultiPackBurst(plan) {
     voice.preloadForCards(roll.entries.map((e) => e.def));
 
     roll.entries.forEach((entry, slotIndex) => {
-      const unlockRes = unlockCardInProfile(profile, activePack.id, entry.def, entry.foilVariant, {
-        copy: entry.copy,
-      });
-      if (unlockRes.isNew) totalNew++;
-      totalDust += unlockRes.stardustGain || 0;
-      for (const a of unlockRes.unlockedAchievements || []) unlockedAchMap.set(a.id, a);
       const rank = RARITY_META[entry.def.rarity]?.rank || 1;
-      // 多包连抽规则：等级 I (COMMON) 与等级 II (RARE) 均直接自动飞入旁侧卡池，
-      // 等级 III (HOLO) 及以上高阶典藏卡以原生 3D WebGL 叠放于主舞台手翻
+      // 多包连抽规则：
+      // - 等级 I/II 直接明牌飞入旁侧卡池 -> 立即入库并计入低阶战利品
+      // - 等级 III 及以上叠放主舞台未翻开 -> 严格延迟至翻开那一刻才入库并触发该卡提醒与成就！
       const autoPool = rank <= 2;
-      const cardRec = {
-        uid: `mp-${++uidSeq}`,
-        packIndex: i,
-        slotIndex,
-        packLabel,
-        def: entry.def,
-        foilVariant: entry.foilVariant,
-        copy: unlockRes.copy,
-        appraisal: unlockRes.appraisal,
-        collectionScoreGain: unlockRes.collectionScoreGain || 0,
-        isNew: unlockRes.isNew,
-        wishFulfilled: Boolean(unlockRes.wishFulfilled),
-        stardustGain: unlockRes.stardustGain || 0,
-        revealed: autoPool,
-        rank,
-      };
+      let cardRec;
+      if (autoPool) {
+        const unlockRes = unlockCardInProfile(profile, activePack.id, entry.def, entry.foilVariant, {
+          copy: entry.copy,
+          packContext: burstRes.packContext,
+        });
+        if (unlockRes.isNew) totalNew++;
+        totalDust += unlockRes.stardustGain || 0;
+        for (const a of unlockRes.unlockedAchievements || []) immediateAchMap.set(a.id, a);
+        cardRec = {
+          uid: `mp-${++uidSeq}`,
+          packIndex: i,
+          slotIndex,
+          packLabel,
+          def: entry.def,
+          foilVariant: entry.foilVariant,
+          copy: unlockRes.copy,
+          appraisal: unlockRes.appraisal,
+          collectionScoreGain: unlockRes.collectionScoreGain || 0,
+          isNew: unlockRes.isNew,
+          wishFulfilled: Boolean(unlockRes.wishFulfilled),
+          stardustGain: unlockRes.stardustGain || 0,
+          packContext: burstRes.packContext,
+          committed: true,
+          revealed: true,
+          rank,
+        };
+        lowCards.push(cardRec);
+      } else {
+        cardRec = {
+          uid: `mp-${++uidSeq}`,
+          packIndex: i,
+          slotIndex,
+          packLabel,
+          def: entry.def,
+          foilVariant: entry.foilVariant,
+          copy: entry.copy || null,
+          appraisal: null,
+          collectionScoreGain: 0,
+          isNew: false,
+          wishFulfilled: false,
+          stardustGain: 0,
+          packContext: burstRes.packContext,
+          committed: false,
+          revealed: false,
+          rank,
+        };
+        stackCards.push(cardRec);
+      }
       if (!topCard || rank > topCard.rank || (rank === topCard.rank && entry.foilVariant && !topCard.foilVariant)) {
         topCard = cardRec;
       }
-      if (autoPool) lowCards.push(cardRec);
-      else stackCards.push(cardRec);
     });
 
     packsMeta.push({
@@ -2968,19 +3022,20 @@ function executeMultiPackBurst(plan) {
 
   persistProfile({ immediate: true });
   updateHud();
-  sound.call('burst', godCount > 0 || maxRank >= 6, activeIp.id);
+  sound.call('burst', godCount > 0, activeIp.id);
   if (godCount > 0) bgm.setGodMode(true);
 
-  // WebGL 舞台同步释放震撼冲击波与彩屑光瀑
+  // WebGL 舞台同步释放 IP 主题冲击波与彩屑（不提前按隐藏 LIVE 稀有度变色剧透）
   if (!prefersReducedMotion && vfxRenderer) {
     const cx = vw * 0.5;
     const cy = vh * 0.45;
-    const accentColor = maxRank >= 6 ? '#00f5d4' : godCount > 0 ? '#ffd454' : '#5ce6ff';
+    const ipBurst = IP_BURST_PALETTES[activeIp.id] || IP_BURST_PALETTES.frieren;
+    const accentColor = godCount > 0 ? '#ffd454' : ipBurst.rings[0];
     vfxRenderer.pushShockRing({ x: cx, y: cy, r0: 44, r1: Math.min(vw, vh) * 0.48, age: 0, life: 0.5, color: accentColor, width: 4.5 });
-    vfxRenderer.pushShockRing({ x: cx, y: cy, r0: 28, r1: Math.min(vw, vh) * 0.58, age: -0.06, life: 0.58, color: '#ff66dc', width: 2.8 });
+    vfxRenderer.pushShockRing({ x: cx, y: cy, r0: 28, r1: Math.min(vw, vh) * 0.58, age: -0.06, life: 0.58, color: ipBurst.rings[1], width: 2.8 });
     vfxRenderer.emitScreenSparks(cx, cy, {
       count: isCoarsePointer ? 32 : 56,
-      colors: ['#00f5d4', '#ffd454', '#ffffff', '#5ce6ff', '#c084fc', '#ff66dc'],
+      colors: godCount > 0 ? ['#ffd454', '#fff4b8', ...ipBurst.sparks] : ipBurst.sparks,
       speedMin: 200,
       speedMax: 680,
       gravity: 520,
@@ -2989,13 +3044,12 @@ function executeMultiPackBurst(plan) {
       scaleMin: 0.8,
       scaleMax: 1.6,
     });
-    backdropRenderer?.triggerImpact(maxRank >= 6 ? 'live' : godCount > 0 ? 'secret' : 'ultra', prefersReducedMotion);
+    backdropRenderer?.triggerImpact(godCount > 0 ? 'secret' : 'ultra', prefersReducedMotion);
   }
 
-  if (godBonusBoxExpand) {
-    showPullBanner('✧ MIRACLE DROP · 稀世秘钥天降 ✧', '欧皇包触发奇迹共鸣 · 额外获得【典藏扩盒令 ×1】！', { durationMs: 4200, tier: 'live' });
-  } else if (godCount > 0) {
-    showPullBanner('✧ GOD PACK INSIDE ✧', `连拆命中欧皇全闪包 ×${godCount} · 稀有高阶卡已叠放主舞台！`, { durationMs: 3200, tier: 'god' });
+  const immediateAchs = [...immediateAchMap.values()];
+  if (immediateAchs.length > 0) {
+    announceNewAchievements(immediateAchs);
   }
 
   pendingMultiPullMeta = {
@@ -3003,7 +3057,8 @@ function executeMultiPackBurst(plan) {
     wasNagged,
     godCount,
     maxRank,
-    unlockedAchievements: [...unlockedAchMap.values()],
+    stackCards,
+    packSettlements,
     finalized: false,
   };
 
@@ -3042,25 +3097,28 @@ const multiStage = createMultiStageController({
   onCancelStaged: () => {
     restoreSinglePackVisuals();
   },
+  onFlipStackCard: (cardRec, { silentBanner = false } = {}) => {
+    if (!cardRec || cardRec.committed) return null;
+    cardRec.committed = true;
+    const unlockRes = unlockCardInProfile(profile, activePack.id, cardRec.def, cardRec.foilVariant, {
+      copy: cardRec.copy,
+      packContext: cardRec.packContext,
+    });
+    persistProfile();
+    updateHud();
+    announceCardFlipNotifications(cardRec.def, cardRec.foilVariant, unlockRes, { silentBanner });
+    syncTopShareButton();
+    return {
+      copy: unlockRes.copy,
+      appraisal: unlockRes.appraisal,
+      collectionScoreGain: unlockRes.collectionScoreGain || 0,
+      isNew: unlockRes.isNew,
+      wishFulfilled: Boolean(unlockRes.wishFulfilled),
+      stardustGain: unlockRes.stardustGain || 0,
+    };
+  },
   onAllCollected: () => {
-    if (!pendingMultiPullMeta || pendingMultiPullMeta.finalized) return;
-    pendingMultiPullMeta.finalized = true;
-    const meta = pendingMultiPullMeta;
-    if (meta.firstPullFortune) {
-      setTimeout(() => showFortuneToast(meta.firstPullFortune), 360);
-    }
-    if (meta.wasNagged) {
-      lastPullShopkeeperNagged = true;
-      setTimeout(() => {
-        triggerShopkeeperPullReaction({
-          isGodPack: meta.godCount > 0,
-          maxRank: meta.maxRank,
-        });
-      }, 520);
-    }
-    if (meta.unlockedAchievements.length > 0) {
-      setTimeout(() => announceNewAchievements(meta.unlockedAchievements), 860);
-    }
+    finalizePendingMultiPull({ silent: false });
   },
   onInspectCard: (cardId) => {
     setAppView('gallery', cardId);
@@ -3070,9 +3128,11 @@ const multiStage = createMultiStageController({
       sound.call('boing');
       return;
     }
+    finalizePendingMultiPull({ silent: true });
     runMultiPackPull({ count: 5, allowFromComplete: true });
   },
   onExitToSingle: () => {
+    finalizePendingMultiPull({ silent: true });
     pendingMultiPullMeta = null;
     document.body.classList.remove('multi-stage-active');
     enterFreshPack();
@@ -3819,14 +3879,14 @@ function transitionSingleMobileToGrid() {
   if (singleMobilePhase === 'grid') return;
   singleMobilePhase = 'grid';
   singleStackSwipe = null;
-  // 确保 5 张卡全部翻开并优雅滑入 3+2 零遮挡总览阵
+  // 确保 5 张卡全部翻开并优雅滑入 3+2 零遮挡总览阵；每张卡翻开瞬间各自触发对应提醒并进入手机叠加通知队列
   const pending = singleStackOrder.filter((c) => !c.revealed);
   pending.forEach((c, idx) => {
     setTimeout(() => {
       if (cards.includes(c) && !c.revealed) {
-        flipCard(c, { silentBanner: idx < pending.length - 1 });
+        flipCard(c, { silentBanner: false });
       }
-    }, idx * 95);
+    }, idx * 105);
   });
   for (const c of cards) {
     c.view.container.visible = true;
@@ -3855,6 +3915,94 @@ function advanceSingleMobileStack() {
   }
 }
 
+function finalizePendingSinglePack({ silent = false } = {}) {
+  if (!activePackContext || activePackContext.finalized) return;
+  const ctx = activePackContext;
+  ctx.finalized = true;
+
+  // 若玩家在未翻完全部 5 张卡时提前退出/切包/关页，静默补录未翻卡，确保已扣券的卡绝不丢失
+  for (const c of cards) {
+    if (c.revealed) continue;
+    c.revealed = true;
+    const res = unlockCardInProfile(profile, activePack.id, c.def, c.foilVariant, {
+      copy: c.copy,
+      packContext: ctx,
+    });
+    c.copy = res.copy;
+    c.appraisal = res.appraisal;
+  }
+
+  const fin = finalizePackSettlement(profile, activePack, currentPackRoll, ctx);
+
+  // 本包全部揭晓完毕后，再记录本包战绩供店老板点评与连黑安慰，防止翻卡前剧透
+  const rollEntries = currentPackRoll?.entries || [];
+  const topPullEntry = rollEntries.reduce(
+    (best, cur) => (!best || (cur?.rank || 0) > (best?.rank || 0) ? cur : best),
+    null
+  );
+  const highCountInPack = rollEntries.filter((e) => (e?.rank || 0) >= 4).length;
+  const pullAffinityRes = recordPullForShopkeeper(profile, {
+    packId: activePack.id,
+    packName: activePack.name,
+    topRarity: currentPackRoll?.topRarity || 'common',
+    topRank: currentPackRoll?.maxRank || 1,
+    topCardCn: topPullEntry?.def ? getCardCnName(topPullEntry.def) : '',
+    isGod: Boolean(currentPackRoll?.isGodPack),
+    isDoubleHigh: highCountInPack >= 2,
+  });
+
+  persistProfile({ immediate: true });
+  updateHud();
+
+  if (silent) return;
+
+  if (pullAffinityRes?.milestoneHit) {
+    const m = pullAffinityRes.milestoneHit;
+    showShopkeeperDialog({
+      mood: 'gift',
+      badge: `抽卡满 ${m.days} 天`,
+      text: `不知不觉你已经来小店拆卡满 ${m.days} 天啦！老板记在心里了，额外送你 +${m.bonus} 好感度【${m.label}】！`,
+      durationMs: 6200,
+    });
+  }
+
+  if (fin.godBonusBoxExpand) {
+    showPullBanner(
+      '✧ MIRACLE DROP · 稀世秘钥天降 ✧',
+      '欧皇全闪包触发 0.8% 奇迹共鸣 · 额外获得【典藏扩盒令 ×1】！',
+      { durationMs: 4200, tier: 'live' }
+    );
+  }
+  if (fin.unlockedAchievements?.length > 0) {
+    announceNewAchievements(fin.unlockedAchievements);
+  }
+
+  if (pendingFortune) {
+    const fortuneToShow = pendingFortune;
+    pendingFortune = null;
+    setTimeout(() => {
+      showFortuneToast(fortuneToShow);
+    }, 620);
+  }
+
+  const isGod = Boolean(currentPackRoll?.isGodPack);
+  const maxRk = currentPackRoll?.maxRank || 1;
+  const topCardCn = topPullEntry?.def ? getCardCnName(topPullEntry.def) : '';
+  const hasSssCard = cards.some((c) => c.appraisal?.conditionGrade === 'SSS');
+  const hasRelicCard = cards.some((c) => Boolean(c.appraisal?.isRelic));
+  if (isPackBoxUnlocked(profile)) {
+    setTimeout(() => {
+      triggerShopkeeperPullReaction({
+        isGodPack: isGod,
+        maxRank: maxRk,
+        topCardCn,
+        hasSssCard,
+        hasRelicCard,
+      });
+    }, 520);
+  }
+}
+
 function emitCardInwardChargeVfx(cardObj) {
   if (!cardObj || !vfxRenderer || prefersReducedMotion) return;
   const p = cardObj.pose;
@@ -3867,6 +4015,8 @@ function startCardPressSink(cardObj) {
   if (!cardObj || cardObj.revealed || cardObj.isAnticipating) return;
   pressedCard = cardObj;
   cardObj.pressState = { active: true, downAt: clockSec };
+  // 按下准备翻卡时才按需拉取当前单卡卡面纹理，撕包与选包阶段零剧透
+  cardObj.view?.ensureTextureLoaded?.();
   sound.call('cardPressCharge', cardObj.slot);
   emitCardInwardChargeVfx(cardObj);
   try {
@@ -3887,6 +4037,7 @@ function triggerChoreographedFlip(
 ) {
   if (!cardObj || cardObj.revealed) return;
   if (pressedCard === cardObj) pressedCard = null;
+  cardObj.view?.ensureTextureLoaded?.();
   runCardFlipChoreography(cardObj, {
     instant,
     prefersReducedMotion,
@@ -3899,39 +4050,45 @@ function triggerChoreographedFlip(
     },
     onRebound: (c) => {
       if (!prefersReducedMotion) {
-        c.pose.z.v += 280;
-        c.pose.s.v += 0.34;
-        c.pose.y.v -= 70;
+        c.pose.z.v += 220;
+        c.pose.s.v += 0.22;
+        c.pose.y.v -= 50;
       }
     },
     onEscalationStart: (c, plan) => {
-      sound.call('cardAnticipateSwell', c.def.rarity, plan.totalMs / 1000, c.slot);
+      return sound.call('startCardEscalation', plan, c.def.rarity, c.slot);
     },
     onStageStep: (c, step, stepIdx) => {
-      sound.call('cardAnticipateStep', step.rarity, stepIdx, c.slot);
       const p = c.pose;
       const [sx, sy, persp] = stageToScreen(p.x.x, p.y.x, p.z.x, vw, vh);
       const cardScreenW = baseCardWidth * p.s.x * persp;
       vfxRenderer?.spawnEscalationPulse(sx, sy, cardScreenW, step.rarity, stepIdx);
       if (!prefersReducedMotion) {
-        c.pose.z.v += 95 + stepIdx * 42;
+        c.pose.z.v += 62 + stepIdx * 24;
       }
     },
-    onCommitFlip: (c) => {
-      flipCard(c, { silentBanner });
+    onCommitFlip: (c, { fromEscalation = false } = {}) => {
+      flipCard(c, { silentBanner, fromEscalation });
     },
   });
 }
 
-function flipCard(cardObj, { silentBanner = false } = {}) {
+function flipCard(cardObj, { silentBanner = false, fromEscalation = false } = {}) {
   if (!cardObj || cardObj.revealed) return;
-  cancelCardChoreography(cardObj);
+  cancelCardChoreography(cardObj, {
+    keepRelease: fromEscalation,
+    resolveAudio: fromEscalation,
+  });
   if (pressedCard === cardObj) pressedCard = null;
   cardObj.revealed = true;
   cardObj.flippedAt = clockSec;
 
   const { def, foilVariant, copy } = cardObj;
   const rank = RARITY_META[def.rarity].rank;
+  const unlockRes = unlockCardInProfile(profile, activePack.id, def, foilVariant, {
+    copy,
+    packContext: activePackContext,
+  });
   const {
     isNew,
     copy: savedCopy,
@@ -3939,8 +4096,7 @@ function flipCard(cardObj, { silentBanner = false } = {}) {
     collectionScoreGain,
     stardustGain,
     wishFulfilled,
-    unlockedAchievements,
-  } = unlockCardInProfile(profile, activePack.id, def, foilVariant, { copy });
+  } = unlockRes;
   cardObj.copy = savedCopy;
   cardObj.appraisal = appraisal;
   persistProfile();
@@ -3968,21 +4124,21 @@ function flipCard(cardObj, { silentBanner = false } = {}) {
   }
   cardObj.view.ensureTextureLoaded();
 
-  cardObj.flip.configure(rank >= 4 ? 0.58 : 0.44, 0.25);
+  cardObj.flip.configure(rank >= 4 ? 0.56 : 0.44, 0.25);
   cardObj.flip.to = 0;
 
   if (!prefersReducedMotion) {
-    cardObj.pose.z.v += rank >= 6 ? 640 : rank >= 4 ? 540 : 280;
-    cardObj.pose.y.v -= rank >= 6 ? 290 : rank >= 4 ? 250 : 135;
+    cardObj.pose.z.v += rank >= 6 ? 600 : rank >= 4 ? 500 : 280;
+    cardObj.pose.y.v -= rank >= 6 ? 260 : rank >= 4 ? 225 : 135;
   } else {
     cardObj.flip.x = 0;
   }
 
-  sound.call('cardFlip', def.rarity, cardObj.slot);
+  sound.call('cardFlip', def.rarity, cardObj.slot, { fromEscalation });
   vfxRenderer.spawnFlipBurst(cardObj, packWidth, vw, vh);
   backdropRenderer.triggerImpact(def.rarity, prefersReducedMotion);
 
-  // Tier III+ (HOLO / ULTRA / SECRET / LIVE) 卡翻面后触发角色台词语音与电影感字幕
+  // Tier III+ (HOLO / ULTRA / SECRET / LIVE) 卡翻面后按需播放角色台词语音与电影感字幕
   if (getCardVoiceEntry(def)) {
     const flippedCardRef = cardObj;
     setTimeout(() => {
@@ -3992,82 +4148,12 @@ function flipCard(cardObj, { silentBanner = false } = {}) {
     }, 240);
   }
 
-  const appraisalSummary = activeAppraisal
-    ? ` · 磨损 ${activeAppraisal.wearPctStr} · 珍稀 ${activeAppraisal.rarityScore.toLocaleString()}分（超越 ${activeAppraisal.beatPctStr}）`
-    : '';
+  // 翻开当前卡的那一刻才触发该卡对应的出货/保底/心愿/品相提醒与成就
+  announceCardFlipNotifications(def, foilVariant, unlockRes, { silentBanner });
 
-  if (wishFulfilled) {
-    showPullBanner(
-      'WISH FULFILLED · 心愿定轨达成',
-      `期盼已久的【${getCardCnName(def)}】回应了你的心愿${appraisalSummary}`,
-      { durationMs: 3200, tier: 'wish' }
-    );
-  } else if (!silentBanner && rank >= 4) {
-    if (def.rarity === 'live') {
-      showPullBanner(
-        '✧ TIER-6 LIVE RARE DISCOVERED ✧',
-        `极光动态 · ${getCardCnName(def)}${foilVariant ? ' (' + foilVariant.label + ')' : ''}${appraisalSummary}`,
-        { durationMs: 3600, tier: 'live' }
-      );
-    } else if (def.rarity === 'secret') {
-      showPullBanner(
-        'SECRET RARE DISCOVERED',
-        `秘藏精装 · ${getCardCnName(def)}${foilVariant ? ' (' + foilVariant.label + ')' : ''}${appraisalSummary}`,
-        { durationMs: 3000, tier: 'secret' }
-      );
-    } else {
-      showPullBanner(
-        'ULTRA RARE HIT',
-        `超稀有金卡 · ${getCardCnName(def)}${foilVariant ? ' (' + foilVariant.label + ')' : ''}${appraisalSummary}`,
-        { durationMs: 2400, tier: 'ultra' }
-      );
-    }
-  } else if (!silentBanner && activeAppraisal && (activeAppraisal.conditionGrade === 'SSS' || activeAppraisal.isRelic || activeAppraisal.isLuckyWear)) {
-    const specialTag =
-      activeAppraisal.conditionGrade === 'SSS'
-        ? 'SSS 黑金无瑕'
-        : activeAppraisal.isRelic
-          ? 'SP 千年遗物'
-          : '吉祥靓号磨损';
-    showPullBanner(
-      `PRISM APPRAISAL · ${specialTag}`,
-      `${getCardCnName(def)} · 磨损 ${activeAppraisal.wearPctStr} · 珍稀 ${activeAppraisal.rarityScore.toLocaleString()}分（超越 ${activeAppraisal.beatPctStr} 卡牌）`,
-      { durationMs: 3000, tier: 'ultra' }
-    );
-  }
-  if (unlockedAchievements.length > 0) {
-    announceNewAchievements(unlockedAchievements);
-  }
-
-  // 当本包所有 5 张卡都翻开后：触发今日首抽签票（自动避让语音与成就）& 老板抽卡反应彩蛋
+  // 当本包所有 5 张卡都翻开后：收口保底/全包成就，并触发今日首签与店老板点评
   if (cards.every((c) => c.revealed)) {
-    if (pendingFortune) {
-      const fortuneToShow = pendingFortune;
-      pendingFortune = null;
-      setTimeout(() => {
-        showFortuneToast(fortuneToShow);
-      }, 620);
-    }
-    const isGod = Boolean(currentPackRoll?.isGodPack);
-    const maxRk = currentPackRoll?.maxRank || 1;
-    const topEntry = (currentPackRoll?.entries || []).reduce(
-      (best, cur) => (!best || (cur?.rank || 0) > (best?.rank || 0) ? cur : best),
-      null
-    );
-    const topCardCn = topEntry?.def ? getCardCnName(topEntry.def) : '';
-    const hasSssCard = cards.some((c) => c.appraisal?.conditionGrade === 'SSS');
-    const hasRelicCard = cards.some((c) => Boolean(c.appraisal?.isRelic));
-    if (isPackBoxUnlocked(profile)) {
-      setTimeout(() => {
-        triggerShopkeeperPullReaction({
-          isGodPack: isGod,
-          maxRank: maxRk,
-          topCardCn,
-          hasSssCard,
-          hasRelicCard,
-        });
-      }, 520);
-    }
+    finalizePendingSinglePack({ silent: false });
   }
 
   cardObj.lastPullMeta = { isNew, stardustGain, wishFulfilled, appraisal, collectionScoreGain };
@@ -4476,16 +4562,14 @@ function openPackModal() {
   syncMobileBottomNav();
 }
 
-function showPackPreloadUi(label, { done = 0, total = 1, pct = 0 } = {}) {
+function showPackPreloadUi(label, { pct = 0 } = {}) {
   if (!packPreloadOverlay) return;
+  const safePct = clamp(Math.round(Number(pct) || 0), 0, 100);
   if (packPreloadTitle) packPreloadTitle.textContent = label;
-  if (packPreloadPct) packPreloadPct.textContent = `${pct}%`;
-  if (packPreloadFill) packPreloadFill.style.width = `${pct}%`;
+  if (packPreloadPct) packPreloadPct.textContent = `${safePct}%`;
+  if (packPreloadFill) packPreloadFill.style.width = `${safePct}%`;
   if (packPreloadStatus) {
-    packPreloadStatus.textContent =
-      total > 0
-        ? `正在缓存 ${done} / ${total} 项素材 · 完成后本地留存，下次免加载`
-        : '正在预热全息着色器与音效...';
+    packPreloadStatus.textContent = '仅首次进入需要加载，完成后再次打开即可秒进';
   }
   packPreloadOverlay.hidden = false;
 }
@@ -4497,7 +4581,7 @@ function hidePackPreloadUi() {
 
 async function runPackPreloadWithOverlay(pack, ipId, { includeSharedSfx = true } = {}) {
   const ipObj = getIpForPack(pack.id);
-  const titleText = `正在载入「${ipObj.name} · ${pack.code}」典藏素材`;
+  const titleText = `正在进入「${ipObj.name} · ${pack.code}」`;
   let showed = false;
   try {
     const res = await ensurePackAssetsCached(pack, ipId, {
@@ -4505,15 +4589,15 @@ async function runPackPreloadWithOverlay(pack, ipId, { includeSharedSfx = true }
       onStart: ({ total, alreadyCached }) => {
         showed = true;
         const initPct = total > 0 ? Math.round((alreadyCached / total) * 100) : 0;
-        showPackPreloadUi(titleText, { done: alreadyCached, total, pct: initPct });
+        showPackPreloadUi(titleText, { pct: initPct });
       },
-      onProgress: ({ done, total, pct }) => {
+      onProgress: ({ pct }) => {
         if (!showed) return;
-        showPackPreloadUi(titleText, { done, total, pct });
+        showPackPreloadUi(titleText, { pct });
       },
-      onComplete: ({ total }) => {
+      onComplete: () => {
         if (!showed) return;
-        showPackPreloadUi(titleText, { done: total, total, pct: 100 });
+        showPackPreloadUi(titleText, { pct: 100 });
       },
     });
     if (showed) {
@@ -4589,6 +4673,10 @@ async function switchActivePack(packId) {
     return;
   }
 
+  // 切换卡包前静默收口当前尚未翻完的已拆卡包，确保保底与已付卡不丢失
+  finalizePendingSinglePack({ silent: true });
+  finalizePendingMultiPull({ silent: true });
+
   activePack = nextPack;
   activeIp = getIpForPack(activePack.id);
   profile.activePackId = activePack.id;
@@ -4610,7 +4698,7 @@ async function switchActivePack(packId) {
   bgm.setIpTheme(activeIp.id);
   enterFreshPack();
 
-  // 切换至尚未缓存的新 IP 卡包时按需短暂预加载，已缓存卡包直接 0ms 秒切
+  // 切换至尚未缓存的新 IP 卡包时全量预加载并本地持久化，已缓存卡包直接 0ms 秒切
   await runPackPreloadWithOverlay(activePack, activeIp.id, { includeSharedSfx: false });
   prefetchIdleThumbs(activePack.cards);
   const cleanPackLabel = String(activePack.name || '').replace(/^[A-Z0-9]+\s*·\s*/, '');
@@ -4646,7 +4734,7 @@ packGrid.addEventListener('click', (e) => {
   switchActivePack(cardBtn.dataset.packId);
 });
 
-/* ---------- 6 阶稀有度、闪膜光学工艺与双保底说明图鉴弹窗 ---------- */
+/* ---------- 概率图鉴弹窗（纯中文标题、去技术描述，聚焦稀有度概率与异画闪膜规则/星尘转化） ---------- */
 function renderCodexModal() {
   const tiersHtml = RARITY_CODEX.map(
     (item) => `<article class="codex-tier-card" style="--tier-color:${item.color}">
@@ -4656,38 +4744,44 @@ function renderCodexModal() {
           <span class="codex-tier-kicker">${item.tierCode}</span>
           <span class="codex-tier-dust">${item.dustDesc}</span>
         </div>
-        <h3 class="codex-tier-name">${item.cnName}<small>${item.enName}</small></h3>
+        <h3 class="codex-tier-name">${item.cnName}</h3>
         <span class="codex-tier-rate">${item.rateDesc}</span>
-        <p class="codex-tier-desc">${item.craftDesc}</p>
       </div>
     </article>`
   ).join('');
 
   const craftsHtml = CRAFT_CODEX.filter(
     (c) => !c.featureFlag || Boolean(GAME_CONFIG.features?.[c.featureFlag])
-  ).map(
-    (c) => {
+  )
+    .map((c) => {
       const iconHtml =
         c.key === 'reverse' || c.key === 'prism'
           ? getFoilCraftSvg(c.key, 30)
           : UI_ICONS.wish;
+      const rulesHtml = Array.isArray(c.rules)
+        ? `<ul class="codex-craft-rules">${c.rules
+            .map(
+              (r) =>
+                `<li class="codex-craft-rule"><strong>${r.label}</strong><span>${r.text}</span></li>`
+            )
+            .join('')}</ul>`
+        : '';
       return `<article class="codex-craft-card">
       <div class="codex-craft-head">
         <div class="codex-craft-icon">${iconHtml}</div>
         <div class="codex-craft-meta">
-          <span class="codex-craft-badge">${c.badge}</span>
           <h4 class="codex-craft-title">${c.title}</h4>
         </div>
       </div>
-      <p class="codex-craft-desc">${c.desc}</p>
+      ${rulesHtml}
     </article>`;
-    }
-  ).join('');
+    })
+    .join('');
 
   codexBody.innerHTML = `
-    <h3 class="codex-sec-title">${UI_ICONS.codex}<span>六阶稀有度宝石纹章、出货概率与重复卡星尘凝结</span></h3>
+    <h3 class="codex-sec-title">${UI_ICONS.codex}<span>六阶稀有度与出货概率</span></h3>
     <div class="codex-tier-grid">${tiersHtml}</div>
-    <h3 class="codex-sec-title">${UI_ICONS.stardust}<span>异画闪膜光学工艺、双档保底与心愿定轨机制</span></h3>
+    <h3 class="codex-sec-title">${UI_ICONS.stardust}<span>异画闪膜与保底规则</span></h3>
     <div class="codex-craft-grid">${craftsHtml}</div>
   `;
 }
@@ -4727,6 +4821,293 @@ closeCodexModalBtn.addEventListener('click', () => {
 });
 codexModalBackdrop.addEventListener('click', () => {
   closeSubModal(codexModal);
+});
+
+/* ---------- 店老板好感度系统弹窗（每日上限 24 点 · 多维成长 · 情报/奖励随等级提升） ---------- */
+let shopkeeperModalFeedback = null;
+
+function escapeSkHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function renderShopkeeperModal() {
+  if (!shopkeeperModalBody || !profile) return;
+  const info = getShopkeeperAffinityInfo(profile);
+  const closedToday = isShopClosedToday(profile);
+  const chatMax = SHOPKEEPER_AFFINITY_SOURCES.chat.maxCount;
+  const chatCount = info.daily.chatCount || 0;
+  const isCapped = info.dailyEarned >= info.dailyCap;
+
+  const progressTextLeft = `累计好感 ${info.points} 点`;
+  const progressTextRight = info.isMax
+    ? '已达最高段位'
+    : `距 Lv.${info.next.level} ${info.next.title} 还差 ${info.toNext} 点`;
+
+  const quoteTag = shopkeeperModalFeedback?.tag || (info.todayIntel ? info.todayIntel.badge : `Lv.${info.level} ${info.current.title}`);
+  const quoteText =
+    shopkeeperModalFeedback?.text ||
+    (closedToday
+      ? buildShopClosedDialogue(profile).text
+      : info.todayIntel?.text ||
+        `欢迎光临呀${info.current.callName}！每天来拆卡、闲聊或分享好运给好友都能慢慢攒交情，交情越深，老板给你的卡盒情报和每日照拂礼遇也越好哦～`);
+
+  const nextMsTxt = info.nextMilestone
+    ? `累计满 ${info.nextMilestone.days} 天额外 +${info.nextMilestone.bonus} 好感`
+    : '已达成全部抽卡天数里程碑';
+
+  const taskRows = [
+    {
+      title: '每日到店问候',
+      sub: '每日进入卡店自动计入',
+      done: Boolean(info.daily.greeted),
+      pill: info.daily.greeted ? '已获得 +4' : '+4 好感',
+    },
+    {
+      title: `每日抽卡打卡（累计 ${info.pullDays} 天）`,
+      sub: nextMsTxt,
+      done: Boolean(info.daily.pulled),
+      pill: info.daily.pulled ? '已获得 +6' : '+6 好感',
+    },
+    {
+      title: '柜台闲聊互动',
+      sub: `每日最多 ${chatMax} 次计入好感（超次仍可畅聊）`,
+      done: chatCount >= chatMax,
+      pill: `${Math.min(chatCount, chatMax)}/${chatMax} · +${SHOPKEEPER_AFFINITY_SOURCES.chat.points}/次`,
+    },
+    {
+      title: `好友好运分享（累计 ${info.shareDays} 天）`,
+      sub: '发出好运口令 +5 · 收到/激活好友口令 +3',
+      done: Boolean(info.daily.shared && info.daily.receivedFriend),
+      pill: info.daily.shared ? (info.daily.receivedFriend ? '已完成' : '已分享 +5') : '+5 / +3',
+    },
+    {
+      title: '打听今日情报',
+      sub: `当前解锁：${info.current.intelTitle}`,
+      done: Boolean(info.daily.intelUsed),
+      pill: info.daily.intelUsed ? '已获得 +2' : '+2 好感',
+    },
+  ];
+
+  const tasksHtml = taskRows
+    .map(
+      (t) => `<div class="sk-task-row${t.done ? ' is-done' : ''}">
+        <div class="sk-task-copy">
+          <strong>${escapeSkHtml(t.title)}</strong>
+          <span>${escapeSkHtml(t.sub)}</span>
+        </div>
+        <span class="sk-task-pill">${escapeSkHtml(t.pill)}</span>
+      </div>`
+    )
+    .join('');
+
+  const tiersHtml = SHOPKEEPER_AFFINITY_LEVELS.map((lv) => {
+    const isCur = lv.level === info.level;
+    const isLocked = lv.level > info.level;
+    return `<div class="sk-tier-item${isCur ? ' is-current' : isLocked ? ' is-locked' : ''}">
+      <div class="sk-tier-top">
+        <strong>Lv.${lv.level} ${lv.title}${isCur ? '（当前）' : ''}</strong>
+        <span>${lv.min === 0 ? '初始解锁' : `${lv.min} 好感`}</span>
+      </div>
+      <div class="sk-tier-perks">
+        <div>情报：${escapeSkHtml(lv.intelSummary)}</div>
+        <div>奖励：${escapeSkHtml(lv.rewardSummary)}</div>
+      </div>
+    </div>`;
+  }).join('');
+
+  const closedActionHtml = closedToday
+    ? `<button type="button" class="dock-btn primary" data-sk-action="reopen" style="margin-top:6px;align-self:flex-start;">${escapeSkHtml(buildShopClosedDialogue(profile).actionLabel)}</button>`
+    : '';
+
+  shopkeeperModalBody.innerHTML = `
+    <section class="sk-hero-card">
+      <div class="sk-hero-top">
+        <span class="sk-avatar" aria-hidden="true">店</span>
+        <div class="sk-hero-meta">
+          <div class="sk-hero-title-row">
+            <span class="sk-lv-pill">Lv.${info.level} ${escapeSkHtml(info.current.title)}</span>
+            <span class="sk-daily-cap-pill${isCapped ? ' is-capped' : ''}">今日好感 ${info.dailyEarned}/${info.dailyCap}</span>
+          </div>
+          <p class="sk-hero-sub">${escapeSkHtml(info.current.intelTitle)} · ${escapeSkHtml(info.current.rewardTitle)}</p>
+        </div>
+      </div>
+      <div class="sk-progress-wrap">
+        <div class="sk-progress-track" aria-hidden="true">
+          <i class="sk-progress-fill" style="width:${info.pct}%"></i>
+        </div>
+        <div class="sk-progress-labels">
+          <span>${escapeSkHtml(progressTextLeft)}</span>
+          <span>${escapeSkHtml(progressTextRight)}</span>
+        </div>
+      </div>
+      <div class="sk-stat-strip">
+        <div class="sk-stat-chip">
+          <strong>${info.pullDays} 天</strong>
+          <span>抽卡天数</span>
+        </div>
+        <div class="sk-stat-chip">
+          <strong>${info.shareDays} 天</strong>
+          <span>好友分享</span>
+        </div>
+        <div class="sk-stat-chip">
+          <strong>${info.totalChats} 次</strong>
+          <span>柜台互动</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="sk-action-grid">
+      <button type="button" class="sk-action-btn${chatCount >= chatMax || isCapped ? ' is-done' : ''}" data-sk-action="chat">
+        <strong>柜台闲聊</strong>
+        <span>${chatCount < chatMax && !isCapped ? `+${SHOPKEEPER_AFFINITY_SOURCES.chat.points} 好感 (${chatCount}/${chatMax})` : '仍可闲聊'}</span>
+      </button>
+      <button type="button" class="sk-action-btn is-intel${info.canConsultIntel ? '' : ' is-done'}" data-sk-action="intel">
+        <strong>打听情报</strong>
+        <span>${info.canConsultIntel ? `Lv.${info.level} 情报` : '今日已打听'}</span>
+      </button>
+      <button type="button" class="sk-action-btn is-gift${info.canClaimDailyGift ? '' : ' is-done'}" data-sk-action="gift">
+        <strong>熟客照拂</strong>
+        <span>${info.canClaimDailyGift ? '领取今日礼' : '今日已领取'}</span>
+      </button>
+    </div>
+
+    <section class="sk-quote-box" aria-live="polite">
+      <div class="sk-quote-head">
+        <span class="sk-quote-tag">${escapeSkHtml(quoteTag)}</span>
+      </div>
+      <p>${escapeSkHtml(quoteText)}</p>
+      ${closedActionHtml}
+    </section>
+
+    <section class="sk-section-card">
+      <div class="sk-sec-head">
+        <h3>每日好感途径</h3>
+        <span>每日上限 ${DAILY_AFFINITY_CAP} 点</span>
+      </div>
+      <div class="sk-task-list">${tasksHtml}</div>
+    </section>
+
+    <section class="sk-section-card">
+      <div class="sk-sec-head">
+        <h3>好感度等级与特权</h3>
+        <span>长线养成 · 共 ${SHOPKEEPER_AFFINITY_LEVELS.length} 阶</span>
+      </div>
+      <div class="sk-tier-list">${tiersHtml}</div>
+    </section>
+  `;
+}
+
+function openShopkeeperModal() {
+  sound.call('click');
+  shopkeeperModalFeedback = null;
+  pushModalReturnContext();
+  closeAllModals({ clearStack: false });
+  renderShopkeeperModal();
+  if (shopkeeperModal) shopkeeperModal.hidden = false;
+  syncMobileBottomNav();
+}
+
+closeShopkeeperModalBtn?.addEventListener('click', () => {
+  sound.call('click');
+  closeSubModal(shopkeeperModal);
+});
+shopkeeperModalBackdrop?.addEventListener('click', () => {
+  closeSubModal(shopkeeperModal);
+});
+
+shopkeeperModalBody?.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-sk-action]');
+  if (!btn || !profile) return;
+  const action = btn.dataset.skAction;
+
+  if (action === 'reopen') {
+    handleReopenShop();
+    shopkeeperModalFeedback = { tag: '重新营业', text: '卷帘门重新拉开咯！今天咱们继续挑好包！' };
+    renderShopkeeperModal();
+    return;
+  }
+
+  if (action === 'chat') {
+    const dlg = chatWithShopkeeper(profile, {
+      boxSession: isPackBoxUnlocked(profile) ? ensureActiveBoxSession() : null,
+      activePack,
+      packState: getActivePackState(),
+      fromAffinityModal: true,
+    });
+    if (!dlg) return;
+    sound.call('click');
+    const gain = dlg.affinityGain;
+    let suffix = '';
+    if (gain?.added > 0) {
+      suffix = `（好感度 +${gain.added}${gain.leveledUp ? ` · 晋升 Lv.${gain.nextLevel} ${gain.levelMeta?.title || ''}！` : ''}）`;
+    } else if (gain?.capped) {
+      suffix =
+        gain.dailyEarned >= gain.dailyCap
+          ? `（今日好感度已达上限 ${gain.dailyCap}/${gain.dailyCap}）`
+          : '（今日闲聊好感次数已满，欢迎随时来唠嗑）';
+    }
+    shopkeeperModalFeedback = {
+      tag: dlg.badge || '柜台闲聊',
+      text: `${dlg.text}${suffix}`,
+    };
+    persistProfile({ immediate: true });
+    updateHud();
+    renderPackBoxTray();
+    renderShopkeeperModal();
+    return;
+  }
+
+  if (action === 'intel') {
+    const res = consultShopkeeperIntel(profile, {
+      boxSession: isPackBoxUnlocked(profile) ? ensureActiveBoxSession() : null,
+      activePack,
+      packState: getActivePackState(),
+    });
+    if (!res.ok) {
+      sound.call('click');
+      shopkeeperModalFeedback = {
+        tag: res.todayIntel?.badge || '今日情报',
+        text: res.todayIntel?.text || res.message,
+      };
+      renderShopkeeperModal();
+      return;
+    }
+    sound.call('cardFlip', 'holo', 2);
+    const gainTxt = res.affinityGain?.added > 0 ? `（好感度 +${res.affinityGain.added}）` : '';
+    shopkeeperModalFeedback = {
+      tag: res.badge || '今日情报',
+      text: `${res.text}${gainTxt}`,
+    };
+    persistProfile({ immediate: true });
+    updateHud();
+    renderPackBoxTray();
+    renderShopkeeperModal();
+    return;
+  }
+
+  if (action === 'gift') {
+    const res = claimShopkeeperDailyGift(profile);
+    if (!res.ok) {
+      sound.call('boing');
+      shopkeeperModalFeedback = { tag: '今日已领取', text: res.message };
+      renderShopkeeperModal();
+      return;
+    }
+    sound.call('cardFlip', 'ultra', 2);
+    shopkeeperModalFeedback = {
+      tag: `${res.badge} · 获得 ${res.rewardLabel}`,
+      text: res.text,
+    };
+    showShopkeeperDialog(res);
+    persistProfile({ immediate: true });
+    updateHud();
+    renderPackBoxTray();
+    renderShopkeeperModal();
+  }
 });
 
 /* ---------- 典藏册弹窗（稀有度筛选 + 心愿单 60% 定轨 + 自选契约收录） ---------- */
@@ -6640,9 +7021,10 @@ paneShare?.addEventListener('click', async (e) => {
       renderAchModal();
       renderPackResultStrip();
       const bName = BUFF_META[res.record.buff]?.name || '好运 Buff';
+      const skGainTxt = res.shopkeeperAffinityGain > 0 ? `（店老板好感 +${res.shopkeeperAffinityGain}）` : '';
       showPullBanner(
         'LUCKY CODE · 好运口令已生成',
-        `已生成【${bName} ×${res.record.amount}】好运口令，复制发给好友在收件箱粘贴即可！`,
+        `已生成【${bName} ×${res.record.amount}】好运口令${skGainTxt}，复制发给好友在收件箱粘贴即可！`,
         { durationMs: 3200, tier: 'ultra' }
       );
       if (res.unlockedAchievements?.length > 0) {
@@ -7105,6 +7487,7 @@ regretBtn.addEventListener('click', (e) => {
 
   canRegretCurrentSpread = false;
   lastPrePullSnapshot = null;
+  activePackContext = null;
   pendingFortune = null;
   lastPullShopkeeperNagged = false;
   if (res.restoredLuck && (profile.buffs.luck || 0) > 0) {
@@ -7145,9 +7528,9 @@ function enterFreshPack() {
   multiStage.reset();
   document.body.classList.remove('multi-stage-active');
   pendingMultiPullMeta = null;
+  activePackContext = null;
   stageState = 'enter';
   clearStageCards();
-  pullBanner.hidden = true;
   isTearing = false;
   isWincing = false;
   isTugging = false;
@@ -7308,28 +7691,13 @@ function triggerPackBurst() {
   });
   canRegretCurrentSpread = !currentPackRoll?.isGodPack && !usingDevFree;
 
+  // 撕包瞬间仅扣券并记录非剧透拆包次数/时段；单卡入库、保底推进、高罕统计与卡片成就全部延后至翻开那一张卡的瞬间
   const burstRes = settlePackBurst(profile, activePack, currentPackRoll, {
     freeReroll: usingDevFree,
     consumeLuck: armedLuckBuff,
     consumeGod: usingGodBuff,
   });
-
-  // 记录本包战绩供卡牌店老板次日/后续动态点评与连黑安慰
-  const rollEntries = currentPackRoll?.entries || [];
-  const topPullEntry = rollEntries.reduce(
-    (best, cur) => (!best || (cur?.rank || 0) > (best?.rank || 0) ? cur : best),
-    null
-  );
-  const highCountInPack = rollEntries.filter((e) => (e?.rank || 0) >= 4).length;
-  recordPullForShopkeeper(profile, {
-    packId: activePack.id,
-    packName: activePack.name,
-    topRarity: currentPackRoll?.topRarity || 'common',
-    topRank: currentPackRoll?.maxRank || 1,
-    topCardCn: topPullEntry?.def?.cnName || topPullEntry?.def?.name || '',
-    isGod: Boolean(currentPackRoll?.isGodPack),
-    isDoubleHigh: highCountInPack >= 2,
-  });
+  activePackContext = burstRes.packContext || null;
 
   armedLuckBuff = false;
   armedGodBuff = false;
@@ -7343,31 +7711,10 @@ function triggerPackBurst() {
   packRenderer.updateTearGeometry(1, tearState.dir, tearVertices);
   packA11yBtn.disabled = true;
 
-  if (burstRes.godBonusBoxExpand) {
-    showPullBanner(
-      '✧ MIRACLE DROP · 稀世秘钥天降 ✧',
-      '欧皇全闪包触发 0.8% 奇迹共鸣 · 额外获得【典藏扩盒令 ×1】！',
-      { durationMs: 4200, tier: 'live' }
-    );
-  } else if (currentPackRoll.isGodPack) {
+  if (currentPackRoll.isGodPack) {
     bgm.setGodMode(true);
-    const hasLive = currentPackRoll.topRarity === 'live';
-    showPullBanner(
-      hasLive ? '✧ GOD PACK · LIVE RARE INSIDE ✧' : 'GOD PACK TRIGGERED',
-      hasLive ? '欧皇全闪包降临 · 含极光动态神迹卡' : '欧皇全闪包降临 · 5 张全高罕悬念卡',
-      { durationMs: 3600, tier: hasLive ? 'live' : 'god' }
-    );
-  } else if (currentPackRoll.triggeredHardPity) {
-    showPullBanner('✧ HARD PITY GUARANTEED ✧', '大保底触发 · 本包必出系列最高阶神迹卡！', {
-      durationMs: 3200,
-      tier: 'live',
-    });
-  } else if (currentPackRoll.triggeredSoftPity) {
-    showPullBanner('★ SOFT PITY GUARANTEED ★', '小保底触发 · 本包必出超稀有金卡及以上！', {
-      durationMs: 2400,
-      tier: 'ultra',
-    });
   }
+  // 仅弹出与卡面内容无关的纯拆包次数/时段/节日成就，绝不提前剧透包内稀有度或保底结果
   if (burstRes.unlockedAchievements.length > 0) {
     announceNewAchievements(burstRes.unlockedAchievements);
   }
@@ -7399,8 +7746,8 @@ function triggerPackBurst() {
     vfxRenderer.launchConfetti(vw, tearVertices);
 
     const [mx, my] = stageToScreen(packPose.x.x, packPose.y.x - packHeight * 0.34, 20, vw, vh);
-    const isLiveRoll = currentPackRoll.topRarity === 'live';
     const ipBurst = IP_BURST_PALETTES[activeIp.id] || IP_BURST_PALETTES.frieren;
+    // 撕包冲击环仅反映 IP 配色与金色欧皇封皮，绝不泄露包内是否藏有 LIVE / SECRET 卡
     vfxRenderer.pushShockRing({
       x: mx,
       y: my,
@@ -7408,7 +7755,7 @@ function triggerPackBurst() {
       r1: packWidth * 1.35,
       age: 0,
       life: 0.46,
-      color: isLiveRoll ? '#00f5d4' : currentPackRoll.isGodPack ? '#ffd454' : ipBurst.rings[0],
+      color: currentPackRoll.isGodPack ? '#ffd454' : ipBurst.rings[0],
       width: 4.2,
     });
     vfxRenderer.pushShockRing({
@@ -7435,7 +7782,7 @@ function triggerPackBurst() {
       scaleMax: 1.5,
     });
     backdropRenderer.triggerImpact(
-      isLiveRoll ? 'live' : currentPackRoll.isGodPack ? 'secret' : 'ultra',
+      currentPackRoll.isGodPack ? 'secret' : 'ultra',
       prefersReducedMotion
     );
   }
@@ -7569,6 +7916,9 @@ mpShareBtn?.addEventListener('click', () => {
   sound.call('click');
   openAchModal('share');
 });
+mpShopkeeperBtn?.addEventListener('click', () => {
+  openShopkeeperModal();
+});
 mpLetterBtn?.addEventListener('click', () => {
   sound.call('click');
   openGiftLetterModal();
@@ -7585,12 +7935,11 @@ mpAudioBtn?.addEventListener('click', () => {
 
 function returnToNextPack() {
   sound.call('click');
+  // 若玩家提前退出尚未翻完全部卡牌，静默补录未翻卡并结算保底，确保已消耗卡包绝不丢失
+  finalizePendingSinglePack({ silent: true });
   deferredFortune = null;
   clearTimeout(deferredFortuneTimer);
-  if (activeTopToast?.type === 'fortune') {
-    dismissActiveTopToast({ pumpNext: true, immediate: true });
-  }
-  fortuneToast.hidden = true;
+  notifyCenter.dismissByKind('fortune', { immediate: true });
   voice?.stop?.();
   clearStageCards();
   if (singleNextBtn) singleNextBtn.hidden = true;
@@ -8315,6 +8664,10 @@ window.addEventListener('keydown', (e) => {
     closeSubModal(codexModal);
     return;
   }
+  if (e.key === 'Escape' && shopkeeperModal && !shopkeeperModal.hidden) {
+    closeSubModal(shopkeeperModal);
+    return;
+  }
   if (e.key === 'Escape' && !authModal.hidden) {
     closeSubModal(authModal);
     return;
@@ -8633,12 +8986,20 @@ function tick() {
       const pressEase = pressProgress > 0 ? 1 - Math.pow(1 - pressProgress, 2.2) : 0;
       const sinkZ = -52 * pressEase * motionScale;
       const sinkScaleMul = 1 - 0.056 * pressEase * motionScale;
-      const chargeLiftZ = c.chargeState?.active ? (22 + (c.chargeState.stepIndex || 0) * 14) * motionScale : 0;
-      const chargeScaleMul = c.chargeState?.active ? 1 + (0.022 + (c.chargeState.stepIndex || 0) * 0.014) * motionScale : 1;
+
+      const escCurve = !c.revealed && c.chargeState?.active
+        ? sampleEscalationCurve(c.chargeState, clockSec)
+        : null;
+      if (c.releaseState && !sampleReleaseTail(c.releaseState, clockSec)) {
+        c.releaseState = null;
+      }
+      const chargeLiftZ = escCurve ? 88 * escCurve.liftNorm * motionScale : 0;
+      const chargeScaleMul = escCurve ? 1 + 0.072 * escCurve.liftNorm * motionScale : 1;
       const suspenseTremor =
-        !c.revealed && c.chargeState?.active && motionScale
-          ? Math.sin(clockSec * 52) * (c.chargeState.tremor || 0.45) * 1.45
+        escCurve && motionScale
+          ? Math.sin(clockSec * 46 + c.idx) * escCurve.tremorAmp * 1.25
           : 0;
+      const windupRy = escCurve && motionScale ? -10 * escCurve.climaxWindow : 0;
 
       if (isZoomed) {
         p.x.to = 0;
@@ -8669,7 +9030,9 @@ function tick() {
           p.s.to = f.s * (isTop ? sinkScaleMul * chargeScaleMul : 1);
           p.rz.to = f.rz + (sw ? clamp(sw.dx * 0.08, -18, 18) : 0) + (isTop ? suspenseTremor : 0);
           p.rx.to = isTop && active ? (0.5 - c.hy) * 20 : 0;
-          p.ry.to = isTop && active ? (c.hx - 0.5) * 24 * tiltSign : isTop ? Math.sin(idleWave) * 5 * motionScale : 0;
+          p.ry.to =
+            (isTop && active ? (c.hx - 0.5) * 24 * tiltSign : isTop ? Math.sin(idleWave) * 5 * motionScale : 0) +
+            (isTop ? windupRy : 0);
           if (f.isDismissed && Math.abs(p.x.x) > vw * 0.88) {
             c.view.container.visible = false;
           }
@@ -8682,7 +9045,7 @@ function tick() {
           p.z.to = f.z + (active ? 48 : 0) + sinkZ + chargeLiftZ;
           p.rz.to = (active ? f.rz * 0.25 : f.rz) + suspenseTremor;
           p.rx.to = active ? (0.5 - c.hy) * 22 : Math.cos(idleWave * 0.9) * 2.5 * motionScale;
-          p.ry.to = active ? (c.hx - 0.5) * 26 * tiltSign : Math.sin(idleWave) * 5 * motionScale;
+          p.ry.to = (active ? (c.hx - 0.5) * 26 * tiltSign : Math.sin(idleWave) * 5 * motionScale) + windupRy;
         } else {
           c.view.container.visible = true;
           const hoverPersp = PERSPECTIVE / Math.max(200, PERSPECTIVE - (f.z + 115));
@@ -8697,7 +9060,7 @@ function tick() {
           p.z.to = f.z + rarityBoostZ + (active ? 115 : 0) + sinkZ + chargeLiftZ;
           p.rz.to = (active ? f.rz * 0.3 : f.rz) + suspenseTremor;
           p.rx.to = active ? (0.5 - c.hy) * 32 : Math.cos(idleWave * 0.9) * 4 * motionScale;
-          p.ry.to = active ? (c.hx - 0.5) * 36 * tiltSign : Math.sin(idleWave) * 8 * motionScale;
+          p.ry.to = (active ? (c.hx - 0.5) * 36 * tiltSign : Math.sin(idleWave) * 8 * motionScale) + windupRy;
         }
       }
     }
@@ -8707,7 +9070,9 @@ function tick() {
     const tiltRy = isFree ? p.ry.x + clamp(p.x.v * 0.008, -12, 12) : packPose.ry.x;
 
     if (isFree) {
-      c.elevated = zoomedCard === c || (!zoomedCard && (c.hovered || c.chargeState?.active || (c.elevated && p.z.x > c.fan.z + 30)));
+      c.elevated =
+        zoomedCard === c ||
+        (!zoomedCard && (c.hovered || c.chargeState?.active || c.releaseState || (c.elevated && p.z.x > c.fan.z + 30)));
     }
 
     const renderPressProg = c.pressState?.active
@@ -8731,6 +9096,7 @@ function tick() {
       stageShakeX,
       stageShakeY,
       chargeState: c.chargeState || null,
+      releaseState: c.releaseState || null,
       pressProgress: renderPressProg,
       compactShadow: inMobileGridView && zoomedCard !== c,
     });
@@ -8761,8 +9127,7 @@ function tick() {
     if (openedByKeyboard) (flipAllBtn.hidden ? spreadStockChip || packA11yBtn : flipAllBtn)?.focus?.();
   }
 
-  // 翻卡阶段为每一张已翻开的高等级卡（Rare 及以上，或带异画闪膜）独立驱动 3D 卡框外缘迷雾光粒子
-  // 同时收集正在连续蓄力跃迁中的未翻卡，驱动丝滑背景光晕无缝渐变
+  // 翻卡阶段收集正在连续蓄力跃迁或释放尾光的单卡，驱动与卡背/音频同源同相位的丝滑光场
   const auraCards = [];
   const escalatingCards = [];
   for (const item of multiAuraCards) {
@@ -8780,16 +9145,21 @@ function tick() {
       const [sx, sy, persp] = stageToScreen(p.x.x, p.y.x, p.z.x, vw, vh);
       const screenW = baseCardWidth * p.s.x * persp;
       if (!c.revealed && c.chargeState?.active && c.chargeState.stages?.length) {
-        const total = Math.max(0.08, c.chargeState.totalSec || 0.45);
-        const progress = clamp((clockSec - (c.chargeState.startedAt || 0)) / total, 0, 1);
         escalatingCards.push({
           sx,
           sy,
           w: screenW,
-          progress,
-          stages: c.chargeState.stages,
+          chargeState: c.chargeState,
         });
         continue;
+      }
+      if (c.releaseState) {
+        escalatingCards.push({
+          sx,
+          sy,
+          w: screenW,
+          releaseState: c.releaseState,
+        });
       }
       if (!c.revealed) continue;
       const rk = RARITY_META[c.def.rarity]?.rank || 1;
@@ -9036,6 +9406,7 @@ async function bootstrap() {
       const target = galleryReturnContext;
       galleryReturnContext = null;
       if (multiStage.isActive()) {
+        finalizePendingMultiPull({ silent: true });
         multiStage.reset();
         document.body.classList.remove('multi-stage-active');
         enterFreshPack();
@@ -9101,6 +9472,14 @@ async function bootstrap() {
   bgm.setIpTheme(activeIp.id);
   enterFreshPack();
   prefetchIdleThumbs(activePack.cards);
+
+  // 页面意外关闭/刷新时静默补录已撕开但尚未翻完的卡牌与保底，确保绝不吞包丢卡
+  const flushPendingPacksOnExit = () => {
+    finalizePendingSinglePack({ silent: true });
+    finalizePendingMultiPull({ silent: true });
+  };
+  window.addEventListener('pagehide', flushPendingPacksOnExit);
+  window.addEventListener('beforeunload', flushPendingPacksOnExit);
 
   // 弹出每日 NFC 首次触碰奖励、首次赠礼纪念信笺或补给横幅
   pendingGiftLetterAfterNfc = Boolean(dailyEvents.shouldOpenGiftLetter);

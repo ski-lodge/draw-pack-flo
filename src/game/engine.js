@@ -503,7 +503,12 @@ export function consumeRegretAndRollback(profile, snapshot) {
   };
 }
 
-/** 撕开卡包瞬间结算：扣减库存、推进大小保底、记录奇遇时段、生成当日鎏金签票并归档至手札 */
+/**
+ * 撕开卡包瞬间结算（零剧透版本）：
+ * - 仅扣减库存/道具、累计拆包次数、记录时段与节日奇遇并生成今日首签（延后展示）
+ * - 单卡稀有度/异画/双黄/大小保底触发计数与对应成就全部延后至【翻开对应卡片的那一刻】逐张入库并弹出提醒
+ * - 大小保底进度与欧皇包整包里程碑在整包翻完（或提前退出补录）时由 finalizePackSettlement 结算
+ */
 export function settlePackBurst(
   profile,
   packDef,
@@ -525,7 +530,7 @@ export function settlePackBurst(
   packState.packsOpened += 1;
   profile.stats.packsOpened = (profile.stats.packsOpened || 0) + 1;
 
-  // 时段奇遇统计（午夜 / 清晨拆包）与节日限定奇遇统计
+  // 时段奇遇统计（午夜 / 清晨拆包）与节日限定奇遇统计（不涉及卡面稀有度，无剧透）
   const hour = currentLocalHour();
   if (hour >= 0 && hour < 5) {
     profile.stats.nightPulls = (profile.stats.nightPulls || 0) + 1;
@@ -547,60 +552,6 @@ export function settlePackBurst(
 
   const topPackRarity = getPackTopRarity(packDef);
   const topPackRank = RARITY_META[topPackRarity]?.rank || 5;
-  const hitSoftTier = packRoll.maxRank >= 4;
-  const hitHardTier = packRoll.maxRank >= topPackRank;
-
-  if (packRoll.triggeredSoftPity) {
-    profile.stats.softPityCount = (profile.stats.softPityCount || 0) + 1;
-  }
-  if (packRoll.triggeredHardPity) {
-    profile.stats.hardPityCount = (profile.stats.hardPityCount || 0) + 1;
-  }
-
-  packState.pity.soft = hitSoftTier ? 0 : (packState.pity.soft || 0) + 1;
-  packState.pity.hard = hitHardTier ? 0 : (packState.pity.hard || 0) + 1;
-
-  let godBonusBoxExpand = false;
-  if (packRoll.isGodPack) {
-    profile.stats.godPacks = (profile.stats.godPacks || 0) + 1;
-    const dropRate = GAME_CONFIG.packBox?.godPackDropChance ?? 0.008;
-    if (Math.random() < dropRate) {
-      profile.buffs.boxExpand = (profile.buffs.boxExpand || 0) + 1;
-      recordDailyBuffObtained(profile, 'boxExpand', 1, '欧皇全闪包天降奇迹');
-      godBonusBoxExpand = true;
-    }
-  }
-
-  let highCountInPack = 0;
-  for (const { def, foilVariant } of packRoll.entries) {
-    if (def.rarity === 'holo') profile.stats.holoHits = (profile.stats.holoHits || 0) + 1;
-    if (def.rarity === 'ultra') profile.stats.ultraHits = (profile.stats.ultraHits || 0) + 1;
-    if (def.rarity === 'secret') profile.stats.secretHits = (profile.stats.secretHits || 0) + 1;
-    if (def.rarity === 'live') profile.stats.liveHits = (profile.stats.liveHits || 0) + 1;
-    if ((RARITY_META[def.rarity]?.rank || 1) >= 4) highCountInPack += 1;
-    if (foilVariant) {
-      profile.stats.foilHits = (profile.stats.foilHits || 0) + 1;
-      if (foilVariant.key === 'prism') {
-        profile.stats.prismHits = (profile.stats.prismHits || 0) + 1;
-      }
-    }
-  }
-  if (highCountInPack >= 2) {
-    profile.stats.doubleHighPacks = (profile.stats.doubleHighPacks || 0) + 1;
-  }
-
-  if (hitSoftTier) {
-    profile.stats.highHits = (profile.stats.highHits || 0) + 1;
-    if (profile.stats.lastHighDate !== today) {
-      const gap = daysBetween(profile.stats.lastHighDate, today);
-      profile.stats.highStreak = gap === 1 ? (profile.stats.highStreak || 0) + 1 : 1;
-      profile.stats.lastHighDate = today;
-      profile.stats.maxHighStreak = Math.max(
-        profile.stats.maxHighStreak || 0,
-        profile.stats.highStreak
-      );
-    }
-  }
 
   let firstPullFortune = null;
   if (profile.daily.lastFortuneDate !== today) {
@@ -624,9 +575,70 @@ export function settlePackBurst(
     ].slice(0, 366);
   }
 
+  const packContext = {
+    packId: packDef.id,
+    topPackRank,
+    maxRank: packRoll.maxRank || 1,
+    isGodPack: Boolean(packRoll.isGodPack),
+    triggeredSoftPity: Boolean(packRoll.triggeredSoftPity),
+    triggeredHardPity: Boolean(packRoll.triggeredHardPity),
+    softPityCredited: false,
+    hardPityCredited: false,
+    highHitCredited: false,
+    doubleHighCredited: false,
+    revealedHighCount: 0,
+    finalized: false,
+  };
+
   profile.updatedAt = Date.now();
   const unlockedAchievements = evaluateAchievements(profile);
-  return { firstPullFortune, unlockedAchievements, godBonusBoxExpand };
+  return { firstPullFortune, unlockedAchievements, godBonusBoxExpand: false, packContext };
+}
+
+/**
+ * 整包卡片翻开完毕（或中途提前返回补录）后，收尾更新大小保底进度与欧皇包整包里程碑
+ */
+export function finalizePackSettlement(profile, packDef, packRoll, packContext) {
+  if (!profile || !packDef || !packRoll) {
+    return { unlockedAchievements: [], godBonusBoxExpand: false };
+  }
+  if (packContext?.finalized) {
+    return { unlockedAchievements: [], godBonusBoxExpand: false };
+  }
+  if (packContext) packContext.finalized = true;
+
+  const packState = getPackState(profile, packDef.id);
+  const topPackRarity = getPackTopRarity(packDef);
+  const topPackRank = packContext?.topPackRank || RARITY_META[topPackRarity]?.rank || 5;
+  const hitSoftTier = (packRoll.maxRank || 1) >= 4;
+  const hitHardTier = (packRoll.maxRank || 1) >= topPackRank;
+
+  packState.pity.soft = hitSoftTier ? 0 : (packState.pity.soft || 0) + 1;
+  packState.pity.hard = hitHardTier ? 0 : (packState.pity.hard || 0) + 1;
+
+  if (packRoll.triggeredSoftPity && (!packContext || !packContext.softPityCredited)) {
+    profile.stats.softPityCount = (profile.stats.softPityCount || 0) + 1;
+    if (packContext) packContext.softPityCredited = true;
+  }
+  if (packRoll.triggeredHardPity && (!packContext || !packContext.hardPityCredited)) {
+    profile.stats.hardPityCount = (profile.stats.hardPityCount || 0) + 1;
+    if (packContext) packContext.hardPityCredited = true;
+  }
+
+  let godBonusBoxExpand = false;
+  if (packRoll.isGodPack) {
+    profile.stats.godPacks = (profile.stats.godPacks || 0) + 1;
+    const dropRate = GAME_CONFIG.packBox?.godPackDropChance ?? 0.008;
+    if (Math.random() < dropRate) {
+      profile.buffs.boxExpand = (profile.buffs.boxExpand || 0) + 1;
+      recordDailyBuffObtained(profile, 'boxExpand', 1, '欧皇全闪包天降奇迹');
+      godBonusBoxExpand = true;
+    }
+  }
+
+  profile.updatedAt = Date.now();
+  const unlockedAchievements = evaluateAchievements(profile);
+  return { unlockedAchievements, godBonusBoxExpand };
 }
 
 /** 典藏卡包盒：是否已达到累计签到解锁条件（或已显式解锁） */
@@ -697,7 +709,7 @@ export function unlockCardInProfile(
   packId,
   def,
   foilVariant = null,
-  { copy = null } = {}
+  { copy = null, packContext = null } = {}
 ) {
   const state = getPackState(profile, packId);
   const prev = state.owned[def.id];
@@ -788,6 +800,54 @@ export function unlockCardInProfile(
   state.owned[def.id] = entry;
   profile.stats.cardsFlipped = (profile.stats.cardsFlipped || 0) + 1;
 
+  // 翻开这一张卡的那一刻才累计该卡触发的稀有度、异画、双黄、保底与高罕连击统计（绝不在撕包时提前剧透）
+  let pityRevealed = null;
+  if (packContext) {
+    const rank = RARITY_META[def.rarity]?.rank || 1;
+    if (def.rarity === 'holo') profile.stats.holoHits = (profile.stats.holoHits || 0) + 1;
+    if (def.rarity === 'ultra') profile.stats.ultraHits = (profile.stats.ultraHits || 0) + 1;
+    if (def.rarity === 'secret') profile.stats.secretHits = (profile.stats.secretHits || 0) + 1;
+    if (def.rarity === 'live') profile.stats.liveHits = (profile.stats.liveHits || 0) + 1;
+
+    if (resolvedVariant) {
+      profile.stats.foilHits = (profile.stats.foilHits || 0) + 1;
+      if (resolvedVariant.key === 'prism') {
+        profile.stats.prismHits = (profile.stats.prismHits || 0) + 1;
+      }
+    }
+
+    if (rank >= 4) {
+      packContext.revealedHighCount = (packContext.revealedHighCount || 0) + 1;
+      if (!packContext.highHitCredited) {
+        packContext.highHitCredited = true;
+        profile.stats.highHits = (profile.stats.highHits || 0) + 1;
+        const today = todayKey();
+        if (profile.stats.lastHighDate !== today) {
+          const gap = daysBetween(profile.stats.lastHighDate, today);
+          profile.stats.highStreak = gap === 1 ? (profile.stats.highStreak || 0) + 1 : 1;
+          profile.stats.lastHighDate = today;
+          profile.stats.maxHighStreak = Math.max(
+            profile.stats.maxHighStreak || 0,
+            profile.stats.highStreak
+          );
+        }
+      }
+      if (packContext.revealedHighCount >= 2 && !packContext.doubleHighCredited) {
+        packContext.doubleHighCredited = true;
+        profile.stats.doubleHighPacks = (profile.stats.doubleHighPacks || 0) + 1;
+      }
+      if (packContext.triggeredHardPity && !packContext.hardPityCredited && rank >= (packContext.topPackRank || 5)) {
+        packContext.hardPityCredited = true;
+        profile.stats.hardPityCount = (profile.stats.hardPityCount || 0) + 1;
+        pityRevealed = 'hard';
+      } else if (packContext.triggeredSoftPity && !packContext.softPityCredited) {
+        packContext.softPityCredited = true;
+        profile.stats.softPityCount = (profile.stats.softPityCount || 0) + 1;
+        pityRevealed = 'soft';
+      }
+    }
+  }
+
   // 心愿单达成判定
   let wishFulfilled = false;
   if (profile.wishes?.[packId] === def.id) {
@@ -810,6 +870,7 @@ export function unlockCardInProfile(
     autoOverflowDismantled,
     stardustGain,
     wishFulfilled,
+    pityRevealed,
     unlockedAchievements,
   };
 }

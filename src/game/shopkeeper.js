@@ -28,7 +28,119 @@ import {
 import { currentLocalHour, detectFestivalToday, todayKey } from './date-utils.js';
 import { evaluateAchievements, isPackBoxUnlocked, recordDailyBuffObtained } from './engine.js';
 
-export function ensureShopkeeperState(profile) {
+export const DAILY_AFFINITY_CAP = 24;
+
+export const SHOPKEEPER_AFFINITY_SOURCES = {
+  greet: { label: '到店问候', points: 4, maxCount: 1 },
+  pull: { label: '抽卡打卡', points: 6, maxCount: 1 },
+  chat: { label: '柜台闲聊', points: 3, maxCount: 2 },
+  share: { label: '好运分享', points: 5, maxCount: 1 },
+  friend: { label: '好友口碑', points: 3, maxCount: 1 },
+  intel: { label: '打听情报', points: 2, maxCount: 1 },
+  reopen: { label: '赔礼复工', points: 4, maxCount: 1 },
+};
+
+/** 累计抽卡天数里程碑（长期游玩的忠实度奖励，受控防暴涨） */
+export const PULL_DAY_MILESTONES = [
+  { days: 7, bonus: 15, label: '七日熟客' },
+  { days: 15, bonus: 25, label: '半月常驻' },
+  { days: 30, bonus: 40, label: '满月藏友' },
+  { days: 60, bonus: 60, label: '双月知交' },
+  { days: 100, bonus: 80, label: '百日挚友' },
+];
+
+/**
+ * 6 阶长线店老板好感度成长曲线（每日上限 24 点，常规日活约 12~18 点，完整满级约 100~150 天）
+ * 等级越高，每日可打听的情报精度越高、每日照拂奖励越丰厚
+ */
+export const SHOPKEEPER_AFFINITY_LEVELS = [
+  {
+    level: 1,
+    min: 0,
+    title: '初识',
+    callName: '客人',
+    intelTitle: '基础账本提示',
+    intelSummary: '保底余量提醒与心愿定轨建议',
+    rewardTitle: '初识茶水礼',
+    rewardSummary: '每日 +10 星尘',
+  },
+  {
+    level: 2,
+    min: 120,
+    title: '熟客',
+    callName: '熟面孔',
+    intelTitle: '手感掂包提示',
+    intelSummary: '指出卡盒中手感最沉的 1 个槽位',
+    rewardTitle: '熟客小礼',
+    rewardSummary: '每日 +15 星尘，小概率加赠幸运加持',
+  },
+  {
+    level: 3,
+    min: 360,
+    title: '常客',
+    callName: '老主顾',
+    intelTitle: '精选槽位 + 秘闻',
+    intelSummary: '锁定卡盒最佳包位并附赠隐藏成就线索',
+    rewardTitle: '常客厚礼',
+    rewardSummary: '每日 +22 星尘，较高概率加赠幸运加持',
+  },
+  {
+    level: 4,
+    min: 780,
+    title: '知交',
+    callName: '知交',
+    intelTitle: '卡盒稀有度透视',
+    intelSummary: '点明最佳包位及确切最高稀有度档位 + 秘闻',
+    rewardTitle: '知交礼遇',
+    rewardSummary: '每日 +30 星尘，概率加赠后悔卡或补充包',
+  },
+  {
+    level: 5,
+    min: 1450,
+    title: '挚友',
+    callName: '老友',
+    intelTitle: '双槽深度透视',
+    intelSummary: '透视卡盒前 2 佳包位档位与保底策略建言',
+    rewardTitle: '挚友厚礼',
+    rewardSummary: '每日 +40 星尘，高概率加赠补充包 / 稀世道具',
+  },
+  {
+    level: 6,
+    min: 2400,
+    title: '镇店贵宾',
+    callName: '贵客',
+    intelTitle: '镇店全盒密报',
+    intelSummary: '公开当前卡盒全部包位稀有度倾向 + 独家秘闻',
+    rewardTitle: '镇店私藏礼',
+    rewardSummary: '每日 +55 星尘，每 3 天保底赠补充包（概率升级欧皇包）',
+  },
+];
+
+const RANK_CN_LABEL = {
+  1: '常驻',
+  2: '稀有',
+  3: '全息',
+  4: '鎏金超稀有',
+  5: '秘藏',
+  6: '极光动态 LIVE',
+};
+
+function createEmptyDailyQuota(dateStr) {
+  return {
+    date: dateStr,
+    earned: 0,
+    greeted: false,
+    pulled: false,
+    chatCount: 0,
+    shared: false,
+    receivedFriend: false,
+    intelUsed: false,
+    dailyGiftClaimed: false,
+    reopened: false,
+  };
+}
+
+export function ensureShopkeeperState(profile, now = new Date()) {
   if (!profile.shopkeeper || typeof profile.shopkeeper !== 'object') {
     profile.shopkeeper = {};
   }
@@ -41,12 +153,116 @@ export function ensureShopkeeperState(profile) {
   if (sk.reopenedDate === undefined) sk.reopenedDate = null;
   sk.reopenCount = Math.max(0, Number(sk.reopenCount) || 0);
   sk.strikeCount = Math.max(0, Number(sk.strikeCount) || 0);
-  sk.affinity = Math.max(0, Number(sk.affinity) || 0);
+  sk.affinity = Math.max(0, Math.round(Number(sk.affinity) || 0));
+  sk.pullDays = Math.max(0, Math.round(Number(sk.pullDays) || 0));
+  if (sk.lastPullDayDate === undefined) sk.lastPullDayDate = null;
+  sk.shareDays = Math.max(0, Math.round(Number(sk.shareDays) || 0));
+  if (sk.lastShareDayDate === undefined) sk.lastShareDayDate = null;
+  sk.totalChats = Math.max(0, Math.round(Number(sk.totalChats) || 0));
+  sk.dailyGiftCount = Math.max(0, Math.round(Number(sk.dailyGiftCount) || 0));
+  if (!Array.isArray(sk.claimedPullDayMilestones)) sk.claimedPullDayMilestones = [];
+  if (sk.todayIntel === undefined) sk.todayIntel = null;
   sk.dryStreak = Math.max(0, Number(sk.dryStreak) || 0);
   if (!Array.isArray(sk.recentLineIds)) sk.recentLineIds = [];
   if (sk.lastPull === undefined) sk.lastPull = null;
   if (sk.todayFriendRef === undefined) sk.todayFriendRef = null;
+
+  const today = todayKey(now);
+  if (!sk.daily || typeof sk.daily !== 'object' || sk.daily.date !== today) {
+    const fresh = createEmptyDailyQuota(today);
+    // 兼容从旧字段同步当日已领取/已问候状态
+    if (sk.lastGreetDate === today) fresh.greeted = true;
+    if (sk.lastMoodGiftDate === today) fresh.dailyGiftClaimed = true;
+    if (sk.lastSecretDate === today) fresh.intelUsed = true;
+    if (sk.lastPullDayDate === today) fresh.pulled = true;
+    if (sk.lastShareDayDate === today) fresh.shared = true;
+    sk.daily = fresh;
+  } else {
+    sk.daily.earned = Math.max(0, Math.min(DAILY_AFFINITY_CAP, Math.round(Number(sk.daily.earned) || 0)));
+    sk.daily.chatCount = Math.max(0, Math.round(Number(sk.daily.chatCount) || 0));
+    sk.daily.greeted = Boolean(sk.daily.greeted || sk.lastGreetDate === today);
+    sk.daily.dailyGiftClaimed = Boolean(sk.daily.dailyGiftClaimed || sk.lastMoodGiftDate === today);
+    sk.daily.intelUsed = Boolean(sk.daily.intelUsed || sk.lastSecretDate === today);
+    sk.daily.pulled = Boolean(sk.daily.pulled || sk.lastPullDayDate === today);
+    sk.daily.shared = Boolean(sk.daily.shared || sk.lastShareDayDate === today);
+    sk.daily.receivedFriend = Boolean(sk.daily.receivedFriend);
+    sk.daily.reopened = Boolean(sk.daily.reopened || sk.reopenedDate === today);
+  }
+  if (sk.todayIntel && sk.todayIntel.date !== today) {
+    sk.todayIntel = null;
+  }
   return sk;
+}
+
+export function getShopkeeperAffinityInfo(profile, now = new Date()) {
+  const sk = ensureShopkeeperState(profile, now);
+  const points = sk.affinity;
+  let curIdx = 0;
+  for (let i = 0; i < SHOPKEEPER_AFFINITY_LEVELS.length; i++) {
+    if (points >= SHOPKEEPER_AFFINITY_LEVELS[i].min) curIdx = i;
+  }
+  const current = SHOPKEEPER_AFFINITY_LEVELS[curIdx];
+  const next = SHOPKEEPER_AFFINITY_LEVELS[curIdx + 1] || null;
+  const span = next ? Math.max(1, next.min - current.min) : 1;
+  const inTier = next ? Math.max(0, points - current.min) : span;
+  const pct = next ? Math.min(100, Math.round((inTier / span) * 100)) : 100;
+  const daily = sk.daily;
+  const remainingToday = Math.max(0, DAILY_AFFINITY_CAP - daily.earned);
+  const nextMilestone =
+    PULL_DAY_MILESTONES.find((m) => !sk.claimedPullDayMilestones.includes(m.days)) || null;
+
+  return {
+    points,
+    level: current.level,
+    current,
+    next,
+    inTier,
+    span,
+    toNext: next ? Math.max(0, next.min - points) : 0,
+    pct,
+    isMax: !next,
+    dailyEarned: daily.earned,
+    dailyCap: DAILY_AFFINITY_CAP,
+    remainingToday,
+    pullDays: sk.pullDays,
+    shareDays: sk.shareDays,
+    totalChats: sk.totalChats,
+    dailyGiftCount: sk.dailyGiftCount,
+    nextMilestone,
+    daily,
+    todayIntel: sk.todayIntel?.date === todayKey(now) ? sk.todayIntel : null,
+    canClaimDailyGift: !daily.dailyGiftClaimed,
+    canConsultIntel: !daily.intelUsed,
+    canChatForAffinity: daily.chatCount < SHOPKEEPER_AFFINITY_SOURCES.chat.maxCount && remainingToday > 0,
+    packBoxUnlocked: isPackBoxUnlocked(profile),
+  };
+}
+
+/** 统一受控好感度发放：严格遵守每日 24 点上限，返回实际入账点数与升级信号 */
+function addDailyCappedAffinity(profile, amount, now = new Date(), { bypassDailyCap = false } = {}) {
+  const sk = ensureShopkeeperState(profile, now);
+  const prevInfo = getShopkeeperAffinityInfo(profile, now);
+  const want = Math.max(0, Math.round(Number(amount) || 0));
+  let added = want;
+  if (!bypassDailyCap) {
+    const rem = Math.max(0, DAILY_AFFINITY_CAP - sk.daily.earned);
+    added = Math.min(rem, want);
+    sk.daily.earned += added;
+  }
+  if (added > 0) {
+    sk.affinity += added;
+  }
+  const nextInfo = getShopkeeperAffinityInfo(profile, now);
+  return {
+    added,
+    capped: !bypassDailyCap && added < want,
+    dailyEarned: sk.daily.earned,
+    dailyCap: DAILY_AFFINITY_CAP,
+    prevLevel: prevInfo.level,
+    nextLevel: nextInfo.level,
+    leveledUp: nextInfo.level > prevInfo.level,
+    levelMeta: nextInfo.current,
+  };
 }
 
 export function isShopClosedToday(profile, now = new Date()) {
@@ -55,22 +271,13 @@ export function isShopClosedToday(profile, now = new Date()) {
 }
 
 export function getCustomerTitle(profile) {
-  const sk = ensureShopkeeperState(profile);
-  const score = (sk.affinity || 0) + (profile.stats?.loginDays || 0) * 3 + Math.min(40, profile.stats?.packsOpened || 0);
-  if (score >= 95) return '老友';
-  if (score >= 48) return '老主顾';
-  if (score >= 22) return '熟面孔';
-  return '客人';
+  return getShopkeeperAffinityInfo(profile).current.callName;
 }
 
 /** 精简好感度段位徽章（2~4 字短签 + 等级，绝不挤压气泡顶栏） */
 export function getAffinityBadge(profile) {
-  const sk = ensureShopkeeperState(profile);
-  const score = (sk.affinity || 0) + (profile.stats?.loginDays || 0) * 3 + Math.min(40, profile.stats?.packsOpened || 0);
-  if (score >= 95) return 'Lv.4 挚友';
-  if (score >= 48) return 'Lv.3 常客';
-  if (score >= 22) return 'Lv.2 熟客';
-  return 'Lv.1 初识';
+  const info = getShopkeeperAffinityInfo(profile);
+  return `Lv.${info.level} ${info.current.title}`;
 }
 
 function fillTemplate(str, vars = {}) {
@@ -100,43 +307,75 @@ function getTimeBucket(hour) {
   return 'night';
 }
 
-function grantShopkeeperReward(profile, rewardSpec, sourceLabel = '卡牌店老板心情赠礼') {
+function grantShopkeeperReward(profile, rewardSpec, sourceLabel = '卡牌店老板照拂礼遇') {
   if (!rewardSpec) return { label: '', unlockedAchievements: [] };
-  let label = '';
-  if (rewardSpec.type === 'ticket') {
-    const amt = Math.max(1, Number(rewardSpec.amount) || 1);
-    profile.tickets = (profile.tickets || 0) + amt;
-    label = `补充包 +${amt}`;
-  } else if (rewardSpec.type === 'stardust') {
-    const amt = Math.max(1, Number(rewardSpec.amount) || 20);
-    profile.stardust = (profile.stardust || 0) + amt;
-    profile.stats.stardustEarned = (profile.stats.stardustEarned || 0) + amt;
-    label = `璀璨星尘 +${amt}`;
-  } else if (rewardSpec.type === 'buff' && BUFF_META[rewardSpec.buff]) {
-    const amt = Math.max(1, Number(rewardSpec.amount) || 1);
-    profile.buffs[rewardSpec.buff] = (profile.buffs[rewardSpec.buff] || 0) + amt;
-    recordDailyBuffObtained(profile, rewardSpec.buff, amt, sourceLabel);
-    label = `${BUFF_META[rewardSpec.buff].name} ×${amt}`;
+  const specs = Array.isArray(rewardSpec) ? rewardSpec : [rewardSpec];
+  const labels = [];
+  for (const spec of specs) {
+    if (!spec) continue;
+    if (spec.type === 'ticket') {
+      const amt = Math.max(1, Number(spec.amount) || 1);
+      profile.tickets = (profile.tickets || 0) + amt;
+      labels.push(`补充包 +${amt}`);
+    } else if (spec.type === 'stardust') {
+      const amt = Math.max(1, Number(spec.amount) || 10);
+      profile.stardust = (profile.stardust || 0) + amt;
+      profile.stats.stardustEarned = (profile.stats.stardustEarned || 0) + amt;
+      labels.push(`璀璨星尘 +${amt}`);
+    } else if (spec.type === 'buff' && BUFF_META[spec.buff]) {
+      const amt = Math.max(1, Number(spec.amount) || 1);
+      profile.buffs[spec.buff] = (profile.buffs[spec.buff] || 0) + amt;
+      recordDailyBuffObtained(profile, spec.buff, amt, sourceLabel);
+      labels.push(`${BUFF_META[spec.buff].name} ×${amt}`);
+    }
   }
   profile.updatedAt = Date.now();
   const unlockedAchievements = evaluateAchievements(profile);
-  return { label, unlockedAchievements };
+  return { label: labels.join(' + '), unlockedAchievements };
 }
 
-function rollMoodGiftSpec() {
-  const pool = [
-    { weight: 38, type: 'buff', buff: 'luck', amount: 1 },
-    { weight: 28, type: 'stardust', amount: 25 },
-    { weight: 20, type: 'buff', buff: 'regret', amount: 1 },
-    { weight: 14, type: 'ticket', amount: 1 },
-  ];
-  const total = pool.reduce((s, p) => s + p.weight, 0);
-  let r = Math.random() * total;
-  for (const item of pool) {
-    r -= item.weight;
-    if (r <= 0) return item;
+/** 按好感度等级发放差异化每日照拂奖励（等级越高越丰厚） */
+function rollLevelScaledGiftSpecs(level = 1, dailyGiftCount = 1) {
+  const lv = Math.max(1, Math.min(6, Number(level) || 1));
+  if (lv === 1) {
+    return [{ type: 'stardust', amount: 10 }];
   }
-  return pool[0];
+  if (lv === 2) {
+    const out = [{ type: 'stardust', amount: 15 }];
+    if (Math.random() < 0.22) out.push({ type: 'buff', buff: 'luck', amount: 1 });
+    return out;
+  }
+  if (lv === 3) {
+    const out = [{ type: 'stardust', amount: 22 }];
+    if (Math.random() < 0.36) out.push({ type: 'buff', buff: 'luck', amount: 1 });
+    return out;
+  }
+  if (lv === 4) {
+    const out = [{ type: 'stardust', amount: 30 }];
+    const r = Math.random();
+    if (r < 0.22) out.push({ type: 'buff', buff: 'regret', amount: 1 });
+    else if (r < 0.42) out.push({ type: 'ticket', amount: 1 });
+    return out;
+  }
+  if (lv === 5) {
+    const out = [{ type: 'stardust', amount: 40 }];
+    const r = Math.random();
+    if (r < 0.24) out.push({ type: 'ticket', amount: 1 });
+    else if (r < 0.42) out.push({ type: 'buff', buff: 'regret', amount: 1 });
+    else if (r < 0.58) out.push({ type: 'buff', buff: 'luck', amount: 1 });
+    return out;
+  }
+  // Lv.6 镇店贵宾：每日 55 星尘 + 每 3 次保底送补充包（20% 惊喜升级欧皇全闪包）
+  const out = [{ type: 'stardust', amount: 55 }];
+  if (dailyGiftCount % 3 === 0) {
+    if (Math.random() < 0.2) out.push({ type: 'buff', buff: 'god', amount: 1 });
+    else out.push({ type: 'ticket', amount: 1 });
+  } else {
+    const r = Math.random();
+    if (r < 0.26) out.push({ type: 'buff', buff: 'regret', amount: 1 });
+    else if (r < 0.5) out.push({ type: 'buff', buff: 'luck', amount: 1 });
+  }
+  return out;
 }
 
 function resolveFriendMoodFallback(senderName = '') {
@@ -145,30 +384,55 @@ function resolveFriendMoodFallback(senderName = '') {
   return hash % 2 === 0 ? 'white' : 'black';
 }
 
-/** 记录好友好运 Buff 引荐上下文（当天收到或激活好友口令时写入） */
+/** 记录玩家主动分享好运给好友（写入分享天数并结算当日分享好感） */
+export function recordShareForShopkeeper(profile, now = new Date()) {
+  if (!profile) return { added: 0 };
+  const sk = ensureShopkeeperState(profile, now);
+  const today = todayKey(now);
+  if (sk.lastShareDayDate !== today) {
+    sk.lastShareDayDate = today;
+    sk.shareDays = (sk.shareDays || 0) + 1;
+  }
+  if (sk.daily.shared) {
+    return { added: 0, alreadyToday: true };
+  }
+  sk.daily.shared = true;
+  return addDailyCappedAffinity(profile, SHOPKEEPER_AFFINITY_SOURCES.share.points, now);
+}
+
+/** 记录好友好运 Buff 引荐上下文（当天收到或激活好友口令时写入并计入好友口碑好感） */
 export function recordFriendReferralForShopkeeper(profile, item, now = new Date()) {
-  if (!profile || !item) return;
-  const sk = ensureShopkeeperState(profile);
+  if (!profile || !item) return { added: 0 };
+  const sk = ensureShopkeeperState(profile, now);
+  const today = todayKey(now);
   sk.todayFriendRef = {
-    date: todayKey(now),
+    date: today,
     senderName: String(item.senderName || '神秘好友').slice(0, 18),
     friendCard: String(item.friendCard || '').slice(0, 20),
     luckMood: item.luckMood || resolveFriendMoodFallback(item.senderName || ''),
     buff: item.buff || 'luck',
     greeted: false,
   };
+  if (!sk.daily.receivedFriend) {
+    sk.daily.receivedFriend = true;
+    return addDailyCappedAffinity(profile, SHOPKEEPER_AFFINITY_SOURCES.friend.points, now);
+  }
+  return { added: 0 };
 }
 
 /** 构造好友引荐八卦对话 */
 export function buildFriendReferralDialogue(profile, now = new Date()) {
   if (!isPackBoxUnlocked(profile)) return null;
-  const sk = ensureShopkeeperState(profile);
+  const sk = ensureShopkeeperState(profile, now);
   const ref = sk.todayFriendRef;
   const today = todayKey(now);
   if (!ref || ref.date !== today || ref.greeted) return null;
 
   ref.greeted = true;
-  sk.affinity += 2;
+  if (!sk.daily.receivedFriend) {
+    sk.daily.receivedFriend = true;
+    addDailyCappedAffinity(profile, SHOPKEEPER_AFFINITY_SOURCES.friend.points, now);
+  }
 
   let pool = FRIEND_GOSSIP_LINES.white;
   if (ref.friendCard) {
@@ -189,11 +453,16 @@ export function buildFriendReferralDialogue(profile, now = new Date()) {
   };
 }
 
-/** 记录每一包的抽卡战绩供老板后续动态点评 */
-export function recordPullForShopkeeper(profile, { packId, packName, topRarity, topRank, topCardCn, isGod, isDoubleHigh }) {
-  const sk = ensureShopkeeperState(profile);
+/** 记录每一包的抽卡战绩、每日抽卡天数打卡及长期里程碑好感 */
+export function recordPullForShopkeeper(
+  profile,
+  { packId, packName, topRarity, topRank, topCardCn, isGod, isDoubleHigh },
+  now = new Date()
+) {
+  const sk = ensureShopkeeperState(profile, now);
+  const today = todayKey(now);
   sk.lastPull = {
-    date: todayKey(),
+    date: today,
     packId,
     packName,
     topRarity,
@@ -207,7 +476,27 @@ export function recordPullForShopkeeper(profile, { packId, packName, topRarity, 
   } else {
     sk.dryStreak = (sk.dryStreak || 0) + 1;
   }
-  sk.affinity += 1;
+
+  let affinityGain = 0;
+  let milestoneHit = null;
+  if (sk.lastPullDayDate !== today) {
+    sk.lastPullDayDate = today;
+    sk.pullDays = (sk.pullDays || 0) + 1;
+    // 检测累计抽卡天数里程碑（防暴涨的一次性长期忠实度嘉奖）
+    for (const m of PULL_DAY_MILESTONES) {
+      if (sk.pullDays >= m.days && !sk.claimedPullDayMilestones.includes(m.days)) {
+        sk.claimedPullDayMilestones.push(m.days);
+        addDailyCappedAffinity(profile, m.bonus, now, { bypassDailyCap: true });
+        milestoneHit = m;
+      }
+    }
+  }
+  if (!sk.daily.pulled) {
+    sk.daily.pulled = true;
+    const res = addDailyCappedAffinity(profile, SHOPKEEPER_AFFINITY_SOURCES.pull.points, now);
+    affinityGain = res.added;
+  }
+  return { affinityGain, milestoneHit, pullDays: sk.pullDays };
 }
 
 /** 计算当日进入抽卡台时的动态老板问候（含第 3 天初解锁送包彩蛋、好友引荐、断签、节日、战绩与时段） */
@@ -220,9 +509,19 @@ export function evaluateShopkeeperArrival(
     now = new Date(),
   } = {}
 ) {
-  if (!profile || !isPackBoxUnlocked(profile)) return null;
-  const sk = ensureShopkeeperState(profile);
+  if (!profile) return null;
+  const sk = ensureShopkeeperState(profile, now);
   const today = todayKey(now);
+
+  // 未满 3 天前也自动计入每日到店问候好感（静默累积，不打扰新手前两天引导）
+  if (!isPackBoxUnlocked(profile)) {
+    if (!sk.daily.greeted) {
+      sk.daily.greeted = true;
+      sk.lastGreetDate = today;
+      addDailyCappedAffinity(profile, SHOPKEEPER_AFFINITY_SOURCES.greet.points, now);
+    }
+    return null;
+  }
 
   // 0. 若当日已因过度摇包被老板打烊，直接提示打烊状态
   if (isShopClosedToday(profile, now)) {
@@ -237,7 +536,12 @@ export function evaluateShopkeeperArrival(
   if (!sk.day3GiftClaimed) {
     sk.day3GiftClaimed = true;
     sk.lastGreetDate = today;
-    sk.affinity += 8;
+    if (!sk.daily.greeted) {
+      sk.daily.greeted = true;
+      addDailyCappedAffinity(profile, SHOPKEEPER_AFFINITY_SOURCES.greet.points, now);
+    }
+    // 首次开柜见面礼额外赠送 12 点好感（一次性里程碑）
+    addDailyCappedAffinity(profile, 12, now, { bypassDailyCap: true });
     if (!profile.unlocks.shake) {
       profile.unlocks.shake = true;
       newlyUnlockedFeatures.push('packBox', 'shake', 'soundChallenge');
@@ -260,6 +564,11 @@ export function evaluateShopkeeperArrival(
   // 1b. 兼容已解锁卡盒但尚未解锁摇包听声的老存档：老板补发提示并触发引导
   if (!profile.unlocks.shake) {
     profile.unlocks.shake = true;
+    sk.lastGreetDate = today;
+    if (!sk.daily.greeted) {
+      sk.daily.greeted = true;
+      addDailyCappedAffinity(profile, SHOPKEEPER_AFFINITY_SOURCES.greet.points, now);
+    }
     newlyUnlockedFeatures.push('shake', 'soundChallenge');
     return {
       mood: 'gift',
@@ -283,7 +592,10 @@ export function evaluateShopkeeperArrival(
   // 3. 当日首次上线问候（每天自动弹出 1 次，避免切界面反复刷屏）
   if (sk.lastGreetDate === today) return null;
   sk.lastGreetDate = today;
-  sk.affinity += 2;
+  if (!sk.daily.greeted) {
+    sk.daily.greeted = true;
+    addDailyCappedAffinity(profile, SHOPKEEPER_AFFINITY_SOURCES.greet.points, now);
+  }
 
   const title = getCustomerTitle(profile);
 
@@ -333,6 +645,8 @@ export function evaluateShopkeeperArrival(
     let unlockedAchievements = [];
     if (sk.lastMoodGiftDate !== today) {
       sk.lastMoodGiftDate = today;
+      sk.daily.dailyGiftClaimed = true;
+      sk.dailyGiftCount += 1;
       const grant = grantShopkeeperReward(profile, { type: 'stardust', amount: 15 }, `${fest.name}老板心意`);
       rewardLabel = grant.label;
       unlockedAchievements = grant.unlockedAchievements;
@@ -371,6 +685,8 @@ export function evaluateShopkeeperArrival(
     let unlockedAchievements = [];
     if (sk.lastMoodGiftDate !== today) {
       sk.lastMoodGiftDate = today;
+      sk.daily.dailyGiftClaimed = true;
+      sk.dailyGiftCount += 1;
       const grant = grantShopkeeperReward(profile, { type: 'buff', buff: 'luck', amount: 1 }, '老板非酋安慰礼');
       rewardLabel = grant.label;
       unlockedAchievements = grant.unlockedAchievements;
@@ -428,20 +744,26 @@ export function evaluateShopkeeperArrival(
   };
 }
 
-/** 触发一次「老板今天心情好，送你 XX」随机福利（每日限 1 次） */
-export function triggerShopkeeperMoodGift(profile, now = new Date(), { force = false } = {}) {
-  const sk = ensureShopkeeperState(profile);
+/** 领取/触发每日「熟客照拂」等级奖励（每日限 1 次，好感度越高奖励越丰厚） */
+export function claimShopkeeperDailyGift(profile, now = new Date(), { force = false } = {}) {
+  const sk = ensureShopkeeperState(profile, now);
   const today = todayKey(now);
-  if (!force && sk.lastMoodGiftDate === today) return null;
+  if (!force && (sk.lastMoodGiftDate === today || sk.daily.dailyGiftClaimed)) {
+    return { ok: false, reason: 'already_claimed', message: '今日熟客照拂已经领取过啦，明天再来找老板喝茶吧！' };
+  }
   sk.lastMoodGiftDate = today;
-  sk.affinity += 3;
-  const spec = rollMoodGiftSpec();
-  const grant = grantShopkeeperReward(profile, spec, '老板心情好赠礼');
+  sk.daily.dailyGiftClaimed = true;
+  sk.dailyGiftCount = (sk.dailyGiftCount || 0) + 1;
+
+  const info = getShopkeeperAffinityInfo(profile, now);
+  const specs = rollLevelScaledGiftSpecs(info.level, sk.dailyGiftCount);
+  const grant = grantShopkeeperReward(profile, specs, `老板 ${info.current.rewardTitle}`);
   const line = pickFreshLine(profile, MOOD_GIFT_LINES);
-  const title = getCustomerTitle(profile);
+  const title = info.current.callName;
   return {
+    ok: true,
     mood: 'gift',
-    badge: '老板请客',
+    badge: `Lv.${info.level} ${info.current.rewardTitle}`,
     rewardLabel: grant.label,
     text: fillTemplate(line.text, { title, reward: grant.label }),
     voiceText: `老板我今天心情好，送你${grant.label}！`,
@@ -452,96 +774,167 @@ export function triggerShopkeeperMoodGift(profile, now = new Date(), { force = f
   };
 }
 
-/** 触发一次「偷偷告诉你，XXXXX」秘密内幕（读取真实卡盒槽位或隐藏线索） */
-export function triggerShopkeeperSecretTip(profile, { boxSession = null, now = new Date(), force = false } = {}) {
-  const sk = ensureShopkeeperState(profile);
-  const today = todayKey(now);
-  if (!force && sk.lastSecretDate === today) return null;
-  sk.lastSecretDate = today;
-  sk.affinity += 2;
+/** 兼容原有随机触发接口（与每日熟客照拂共享每日 1 次冷却） */
+export function triggerShopkeeperMoodGift(profile, now = new Date(), { force = false } = {}) {
+  const res = claimShopkeeperDailyGift(profile, now, { force });
+  return res?.ok ? res : null;
+}
 
-  // 1. 若当前卡盒有 >= 2 包，真实透视哪一包最高稀有度最亮眼！
-  if (boxSession?.slots?.length >= 2) {
-    let bestIdx = 0;
-    let bestScore = -1;
-    let bestIsGod = false;
-    boxSession.slots.forEach((slot, idx) => {
-      const roll = slot?.roll;
-      if (!roll) return;
-      const sc = (roll.isGodPack ? 100 : 0) + (roll.maxRank || 1) * 10 + (slot.consumed ? -200 : 0);
-      if (sc > bestScore) {
-        bestScore = sc;
-        bestIdx = idx;
-        bestIsGod = Boolean(roll.isGodPack);
-      }
-    });
-    const bestSlot = boxSession.slots[bestIdx];
-    const bestRank = bestSlot?.roll?.maxRank || 1;
-    if (bestIsGod) {
-      const line = pickFreshLine(profile, SECRET_TIP_LINES.boxGod);
-      return {
-        mood: 'secret',
-        badge: '悄悄话',
-        text: fillTemplate(line.text, { slot: bestIdx + 1 }),
-        sfx: 'shopBell',
-        durationMs: 6800,
-        dirty: true,
-      };
-    }
-    if (bestRank >= 3) {
-      const line = pickFreshLine(profile, SECRET_TIP_LINES.boxHigh);
-      return {
-        mood: 'secret',
-        badge: '悄悄话',
-        text: fillTemplate(line.text, { slot: bestIdx + 1 }),
-        sfx: 'shopBell',
-        durationMs: 6600,
-        dirty: true,
-      };
-    }
-    if (Math.random() < 0.55) {
-      const line = pickFreshLine(profile, SECRET_TIP_LINES.boxMild);
-      return {
-        mood: 'secret',
-        badge: '悄悄话',
-        text: fillTemplate(line.text, { slot: bestIdx + 1 }),
-        sfx: 'shopBell',
-        durationMs: 6200,
-        dirty: true,
-      };
-    }
-  }
-
-  // 2. 否则随机悄悄透露一条未解锁隐藏成就的线索（自动排除未启用功能开关的成就）
+function getHiddenAchievementClue(profile) {
   const hiddenPool = ACHIEVEMENTS.filter(
     (a) =>
       !a.visible &&
       !profile.achievements?.[a.id] &&
       !(a.featureFlag && !GAME_CONFIG.features?.[a.featureFlag])
   );
-  if (hiddenPool.length && Math.random() < 0.65) {
-    const ach = hiddenPool[Math.floor(Math.random() * hiddenPool.length)];
-    const line = pickFreshLine(profile, SECRET_TIP_LINES.clueSecret);
-    return {
-      mood: 'secret',
-      badge: '秘闻',
-      text: fillTemplate(line.text, { hint: getAchievementHint(ach) }),
-      sfx: 'shopBell',
-      durationMs: 7000,
-      dirty: true,
-    };
+  if (!hiddenPool.length) return '';
+  const ach = hiddenPool[Math.floor(Math.random() * hiddenPool.length)];
+  return getAchievementHint(ach);
+}
+
+/** 按好感度等级生成差异化情报（Lv.1~Lv.6 逐级解锁更高精度透视与秘闻） */
+function buildTieredIntelPayload(profile, { boxSession = null, activePack = null, packState = null, now = new Date() } = {}) {
+  const info = getShopkeeperAffinityInfo(profile, now);
+  const lv = info.level;
+  const hardLeft = Math.max(1, (GAME_CONFIG.pity?.hard?.threshold || 15) - (packState?.pity?.hard || 0));
+  const softLeft = Math.max(1, (GAME_CONFIG.pity?.soft?.threshold || 5) - (packState?.pity?.soft || 0));
+  const packLabel = activePack?.name || '当前系列';
+  const slots = Array.isArray(boxSession?.slots) ? boxSession.slots : [];
+  const rankedSlots = slots
+    .map((slot, idx) => ({
+      idx,
+      slotNo: idx + 1,
+      consumed: Boolean(slot?.consumed),
+      isGod: Boolean(slot?.roll?.isGodPack),
+      maxRank: Number(slot?.roll?.maxRank) || 1,
+      score: (slot?.roll?.isGodPack ? 100 : 0) + (Number(slot?.roll?.maxRank) || 1) * 10 + (slot?.consumed ? -200 : 0),
+    }))
+    .filter((s) => !s.consumed)
+    .sort((a, b) => b.score - a.score);
+
+  const clue = getHiddenAchievementClue(profile);
+  const boxReady = info.packBoxUnlocked && rankedSlots.length > 0;
+  const top1 = rankedSlots[0] || null;
+  const top2 = rankedSlots[1] || null;
+
+  let text = '';
+  if (lv === 1) {
+    text = `【账本提示】「${packLabel}」距小保底还差 ${softLeft} 包、大保底还差 ${hardLeft} 包。拆前记得在图鉴给心仪未收录卡点亮「心愿」，同阶有 60% 概率优先出她哦！`;
+    if (!info.packBoxUnlocked) {
+      text += '（签到满 3 天解锁卡包盒，升到 Lv.2 熟客后老板还能帮你掂量卡盒手感！）';
+    }
+  } else if (lv === 2) {
+    if (boxReady && top1) {
+      text = top1.isGod
+        ? `【手感掂包】嘘——刚码盒时我摸着第 ${top1.slotNo} 包微微发烫，手感非同寻常，强烈建议先看看它！`
+        : `【手感掂包】刚替你掂了掂这一盒，第 ${top1.slotNo} 包分量最沉、手感最顺，不妨优先试试这一包！`;
+    } else {
+      text = `【熟客小道】「${packLabel}」距小保底 ${softLeft} 包、大保底 ${hardLeft} 包。${clue ? `顺便透个小线索：「${clue}」` : '解锁卡包盒后，每天都能找我帮你掂量哪一包更有分量！'}`;
+    }
+  } else if (lv === 3) {
+    const parts = [];
+    if (boxReady && top1) {
+      parts.push(
+        top1.isGod
+          ? `这盒里第 ${top1.slotNo} 包藏着罕见的整包全闪气场，千万别错过！`
+          : `这盒里最有看头的是第 ${top1.slotNo} 包，反光和分量都明显压过其他包位。`
+      );
+    } else {
+      parts.push(`「${packLabel}」距小保底仅 ${softLeft} 包、大保底 ${hardLeft} 包。`);
+    }
+    if (clue) parts.push(`另送你条隐藏秘闻：「${clue}」`);
+    text = `【常客密信】${parts.join(' ')}`;
+  } else if (lv === 4) {
+    const parts = [];
+    if (boxReady && top1) {
+      const tierTxt = top1.isGod ? '传说级【欧皇全闪包】' : `【${RANK_CN_LABEL[top1.maxRank] || '高阶'}】级别`;
+      parts.push(`我悄悄替你验了货：当前卡盒最佳是第 ${top1.slotNo} 包，里面藏着 ${tierTxt} 的强光！`);
+    } else {
+      parts.push(`「${packLabel}」距小保底 ${softLeft} 包、大保底 ${hardLeft} 包。`);
+    }
+    if (clue) parts.push(`再附一条秘闻线索：「${clue}」`);
+    text = `【知交透视】${parts.join(' ')}`;
+  } else if (lv === 5) {
+    const parts = [];
+    if (boxReady && top1) {
+      const t1 = top1.isGod ? '欧皇全闪包' : `${RANK_CN_LABEL[top1.maxRank] || '常驻'}档`;
+      if (top2) {
+        const t2 = top2.isGod ? '欧皇全闪包' : `${RANK_CN_LABEL[top2.maxRank] || '常驻'}档`;
+        parts.push(`双槽透视：最佳为第 ${top1.slotNo} 包（${t1}），其次第 ${top2.slotNo} 包（${t2}）。`);
+      } else {
+        parts.push(`当前槽位第 ${top1.slotNo} 包为（${t1}）。`);
+      }
+    }
+    parts.push(`账本核算：「${packLabel}」小保底余 ${softLeft} 包 / 大保底余 ${hardLeft} 包，${softLeft <= 2 || hardLeft <= 3 ? '保底在即，建议现在锁定心愿卡再撕！' : '可按双槽透视优先挑高档位出手。'}`);
+    text = `【挚友深报】${parts.join(' ')}`;
+  } else {
+    // Lv.6 镇店贵宾：全盒简报 + 独家秘闻
+    const parts = [];
+    if (boxReady) {
+      const summary = slots
+        .map((s, idx) => {
+          if (s?.consumed) return `第${idx + 1}包:已拆`;
+          const lbl = s?.roll?.isGodPack ? '欧皇全闪!' : RANK_CN_LABEL[Number(s?.roll?.maxRank) || 1] || '常驻';
+          return `第${idx + 1}包:${lbl}`;
+        })
+        .join(' · ');
+      parts.push(`全盒清单：${summary}。`);
+    } else {
+      parts.push(`「${packLabel}」小保底余 ${softLeft} 包、大保底余 ${hardLeft} 包。`);
+    }
+    if (clue) parts.push(`镇店秘闻：「${clue}」`);
+    text = `【镇店密报】${parts.join(' ')}`;
   }
 
-  // 3. 玩法实用小贴士
-  const line = pickFreshLine(profile, SECRET_TIP_LINES.craftTip);
   return {
+    level: lv,
+    title: info.current.intelTitle,
+    badge: `Lv.${lv} ${info.current.intelTitle}`,
+    text,
+    date: todayKey(now),
+  };
+}
+
+/** 主动向老板打听今日情报（每日限 1 次，好感度等级越高情报越精准） */
+export function consultShopkeeperIntel(
+  profile,
+  { boxSession = null, activePack = null, packState = null, now = new Date(), force = false } = {}
+) {
+  const sk = ensureShopkeeperState(profile, now);
+  const today = todayKey(now);
+  if (!force && (sk.lastSecretDate === today || sk.daily.intelUsed)) {
+    return {
+      ok: false,
+      reason: 'already_used',
+      todayIntel: sk.todayIntel?.date === today ? sk.todayIntel : null,
+      message: sk.todayIntel?.text || '今日情报已经打听过啦，明天老板再给你透新消息！',
+    };
+  }
+  sk.lastSecretDate = today;
+  sk.daily.intelUsed = true;
+  const gain = addDailyCappedAffinity(profile, SHOPKEEPER_AFFINITY_SOURCES.intel.points, now);
+  const intel = buildTieredIntelPayload(profile, { boxSession, activePack, packState, now });
+  sk.todayIntel = intel;
+  profile.updatedAt = Date.now();
+  return {
+    ok: true,
     mood: 'secret',
-    badge: '悄悄话',
-    text: line.text,
+    badge: intel.badge,
+    text: intel.text,
+    affinityGain: gain,
     sfx: 'shopBell',
-    durationMs: 6400,
+    durationMs: 7600,
     dirty: true,
   };
+}
+
+/** 兼容原有抽卡台悄悄话接口（复用分阶情报系统） */
+export function triggerShopkeeperSecretTip(
+  profile,
+  { boxSession = null, activePack = null, packState = null, now = new Date(), force = false } = {}
+) {
+  const res = consultShopkeeperIntel(profile, { boxSession, activePack, packState, now, force });
+  return res?.ok ? res : null;
 }
 
 /** 构造「今日打烊歇业」拒绝气泡 + 赔礼重开按钮元数据 */
@@ -570,7 +963,7 @@ export function buildShopClosedDialogue(profile, customLine = null) {
 /** 摇包 / 换包累计折腾时的递进催促与「气到打烊」惩罚判定 */
 export function evaluateShopkeeperFuss(profile, sess, now = new Date()) {
   if (!sess || !isPackBoxUnlocked(profile)) return null;
-  const sk = ensureShopkeeperState(profile);
+  const sk = ensureShopkeeperState(profile, now);
   const today = todayKey(now);
 
   if (isShopClosedToday(profile, now)) {
@@ -618,7 +1011,6 @@ export function evaluateShopkeeperFuss(profile, sess, now = new Date()) {
   if (!chosen) return null;
 
   sess.wasNaggedThisRound = true;
-  // 若已到第 14 次，给一句略带危险预警的角标提示（再摇老板真要关门了！）
   const badge = sess.fussCount >= 14 && !alreadyReopenedToday ? '老板耐心告急' : '老板探头';
   return {
     mood: sess.fussCount >= 14 && !alreadyReopenedToday ? 'warn' : 'normal',
@@ -632,7 +1024,7 @@ export function evaluateShopkeeperFuss(profile, sess, now = new Date()) {
 
 /** 消耗星尘向老板赔礼道歉，立即重新营业并触发新语音与傲娇复工彩蛋 */
 export function reopenShopWithStardust(profile, now = new Date()) {
-  const sk = ensureShopkeeperState(profile);
+  const sk = ensureShopkeeperState(profile, now);
   const today = todayKey(now);
   const stdCost = SHOPKEEPER_CONFIG.reopenDustCost;
   const dust = Math.max(0, Number(profile.stardust) || 0);
@@ -642,7 +1034,10 @@ export function reopenShopWithStardust(profile, now = new Date()) {
   sk.closedDate = null;
   sk.reopenedDate = today;
   sk.reopenCount = (sk.reopenCount || 0) + 1;
-  sk.affinity += 4;
+  if (!sk.daily.reopened) {
+    sk.daily.reopened = true;
+    addDailyCappedAffinity(profile, SHOPKEEPER_AFFINITY_SOURCES.reopen.points, now);
+  }
   profile.stats.shopkeeperReopens = (profile.stats.shopkeeperReopens || 0) + 1;
   profile.updatedAt = Date.now();
 
@@ -652,6 +1047,8 @@ export function reopenShopWithStardust(profile, now = new Date()) {
   // 首次哄好老板或 28% 概率嘴硬心软塞一杯「幸运加持」
   if ((sk.reopenCount === 1 || Math.random() < 0.28) && sk.lastMoodGiftDate !== today) {
     sk.lastMoodGiftDate = today;
+    sk.daily.dailyGiftClaimed = true;
+    sk.dailyGiftCount += 1;
     const grant = grantShopkeeperReward(profile, { type: 'buff', buff: 'luck', amount: 1 }, '老板冰释前嫌赠礼');
     bonusLabel = grant.label;
     unlockedAchievements = [...unlockedAchievements, ...grant.unlockedAchievements];
@@ -674,13 +1071,14 @@ export function reopenShopWithStardust(profile, now = new Date()) {
   };
 }
 
-/** 主动点击柜台呼唤铃和老板聊两句 */
+/** 主动和老板闲聊（支持卡盒柜台铃与好感度面板调用；每日最多 2 次计入好感度且受每日总上限约束） */
 export function chatWithShopkeeper(
   profile,
-  { boxSession = null, activePack = null, packState = null, now = new Date() } = {}
+  { boxSession = null, activePack = null, packState = null, now = new Date(), fromAffinityModal = false } = {}
 ) {
-  if (!profile || !isPackBoxUnlocked(profile)) return null;
-  const sk = ensureShopkeeperState(profile);
+  if (!profile) return null;
+  if (!fromAffinityModal && !isPackBoxUnlocked(profile)) return null;
+  const sk = ensureShopkeeperState(profile, now);
   const today = todayKey(now);
 
   if (isShopClosedToday(profile, now)) {
@@ -688,26 +1086,26 @@ export function chatWithShopkeeper(
   }
 
   // 1. 优先消化今日好友引荐彩蛋
-  const friendDlg = buildFriendReferralDialogue(profile, now);
-  if (friendDlg) return { ...friendDlg, sfx: 'shopBell' };
-
-  // 2. 连黑 >=4 包且今日未送过心情礼 -> 直接送暖心福利
-  if (sk.dryStreak >= SHOPKEEPER_CONFIG.dryStreakComfortAt && sk.lastMoodGiftDate !== today) {
-    return triggerShopkeeperMoodGift(profile, now);
+  if (!fromAffinityModal) {
+    const friendDlg = buildFriendReferralDialogue(profile, now);
+    if (friendDlg) return { ...friendDlg, sfx: 'shopBell' };
   }
 
-  // 3. 26% 概率触发「老板今天心情好，送你 XX」（每日限 1 次）
-  if (sk.lastMoodGiftDate !== today && Math.random() < 0.26) {
-    return triggerShopkeeperMoodGift(profile, now);
+  // 2. 卡盒铃快捷点击时允许偶发触发每日照拂/情报；在好感面板内点击「柜台闲聊」则专注闲聊+好感，不抢占情报/领礼按钮
+  if (!fromAffinityModal) {
+    if (sk.dryStreak >= SHOPKEEPER_CONFIG.dryStreakComfortAt && sk.lastMoodGiftDate !== today) {
+      return triggerShopkeeperMoodGift(profile, now);
+    }
+    if (sk.lastMoodGiftDate !== today && Math.random() < 0.22) {
+      return triggerShopkeeperMoodGift(profile, now);
+    }
+    if (sk.lastSecretDate !== today && Math.random() < 0.32) {
+      const tip = triggerShopkeeperSecretTip(profile, { boxSession, activePack, packState, now });
+      if (tip) return tip;
+    }
   }
 
-  // 4. 36% 概率触发「偷偷告诉你」（每日限 1 次）
-  if (sk.lastSecretDate !== today && Math.random() < 0.36) {
-    const tip = triggerShopkeeperSecretTip(profile, { boxSession, now });
-    if (tip) return tip;
-  }
-
-  // 5. 情境化动态聊天池（融合历史战绩、收集度、过去气跑经历、时段与日常）
+  // 3. 情境化动态聊天池（融合历史战绩、收集度、过去气跑经历、好感等级与日常）
   const title = getCustomerTitle(profile);
   const contextualPool = [];
   if (sk.strikeCount > 0) {
@@ -733,11 +1131,28 @@ export function chatWithShopkeeper(
 
   const combined = contextualPool.length && Math.random() < 0.5 ? contextualPool : CASUAL_CHAT_LINES;
   const picked = pickFreshLine(profile, combined);
-  sk.affinity += 1;
+
+  sk.totalChats = (sk.totalChats || 0) + 1;
+  let affinityGain = { added: 0, capped: false, leveledUp: false };
+  if (sk.daily.chatCount < SHOPKEEPER_AFFINITY_SOURCES.chat.maxCount) {
+    sk.daily.chatCount += 1;
+    affinityGain = addDailyCappedAffinity(profile, SHOPKEEPER_AFFINITY_SOURCES.chat.points, now);
+  } else {
+    affinityGain = {
+      added: 0,
+      capped: true,
+      dailyEarned: sk.daily.earned,
+      dailyCap: DAILY_AFFINITY_CAP,
+      leveledUp: false,
+    };
+  }
+  profile.updatedAt = Date.now();
+
   return {
     mood: 'normal',
     badge: getAffinityBadge(profile),
     text: fillTemplate(picked.text, { title, ...(picked._vars || {}) }),
+    affinityGain,
     sfx: 'shopBell',
     durationMs: 5800,
     dirty: true,

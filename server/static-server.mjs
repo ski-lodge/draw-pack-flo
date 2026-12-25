@@ -38,19 +38,48 @@ const MIME_TYPES = {
 
 const RANGE_EXTS = new Set(['.mp4', '.webm', '.mp3', '.wav', '.ogg', '.m4a']);
 const NO_CACHE_NAMES = new Set(['index.html', 'sw.js', 'registerSW.js', 'manifest.webmanifest']);
+const PROTECTED_MEDIA_PREFIXES = ['assets/cards/', 'assets/thumbs/', 'assets/audio/voices/'];
+
+function isProtectedMediaPath(relPath) {
+  return PROTECTED_MEDIA_PREFIXES.some((prefix) => relPath.startsWith(prefix));
+}
+
+function isBlockedDirectMediaRequest(req, relPath) {
+  if (!isProtectedMediaPath(relPath)) return false;
+  const fetchMode = String(req.headers['sec-fetch-mode'] || '').toLowerCase();
+  const fetchDest = String(req.headers['sec-fetch-dest'] || '').toLowerCase();
+  const fetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+  // 拦截地址栏直接打开原图/语音（navigate/document）与第三方站点盗链（cross-site），正常应用内请求放行
+  if (fetchMode === 'navigate' || fetchDest === 'document') return true;
+  if (fetchSite === 'cross-site') return true;
+  return false;
+}
 
 function getCacheControl(relPath, ext) {
   const base = path.basename(relPath);
   if (NO_CACHE_NAMES.has(base) || ext === '.html') {
     return 'no-cache';
   }
+  if (relPath.startsWith('assets/') && (ext === '.js' || ext === '.css')) {
+    return 'public, max-age=31536000, immutable';
+  }
   if (relPath.startsWith('assets/')) {
-    return 'public, max-age=86400';
+    return 'public, max-age=604800';
   }
   return 'public, max-age=3600';
 }
 
 function sendFile(req, res, filePath, relPath) {
+  if (isBlockedDirectMediaRequest(req, relPath)) {
+    res.writeHead(403, {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'no-store',
+    });
+    res.end('Direct media access is restricted');
+    return;
+  }
+
   fs.stat(filePath, (err, stat) => {
     if (err || !stat.isFile()) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -63,6 +92,13 @@ function sendFile(req, res, filePath, relPath) {
     const cacheControl = getCacheControl(relPath, ext);
     const total = stat.size;
     const rangeHeader = req.headers.range;
+    const baseHeaders = {
+      'Content-Type': contentType,
+      'Accept-Ranges': 'bytes',
+      'Cache-Control': cacheControl,
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'same-origin',
+    };
 
     if (rangeHeader && (RANGE_EXTS.has(ext) || total > 0)) {
       const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
@@ -86,11 +122,9 @@ function sendFile(req, res, filePath, relPath) {
       end = Math.min(end, total - 1);
       const chunkSize = end - start + 1;
       res.writeHead(206, {
-        'Content-Type': contentType,
+        ...baseHeaders,
         'Content-Range': `bytes ${start}-${end}/${total}`,
-        'Accept-Ranges': 'bytes',
         'Content-Length': String(chunkSize),
-        'Cache-Control': cacheControl,
       });
       if (req.method === 'HEAD') {
         res.end();
@@ -106,10 +140,8 @@ function sendFile(req, res, filePath, relPath) {
     }
 
     res.writeHead(200, {
-      'Content-Type': contentType,
+      ...baseHeaders,
       'Content-Length': String(total),
-      'Accept-Ranges': 'bytes',
-      'Cache-Control': cacheControl,
     });
     if (req.method === 'HEAD') {
       res.end();

@@ -12,7 +12,10 @@ import { BUFF_META } from '../config/game-config.js';
 import { getAllPacks } from '../packs-registry.js';
 import { formatDurationCn, msUntilNextMonday, todayKey, weekKey } from './date-utils.js';
 import { evaluateAchievements, getTodayObtainedBuffs, recordDailyBuffObtained } from './engine.js';
-import { recordFriendReferralForShopkeeper } from './shopkeeper.js';
+import {
+  recordFriendReferralForShopkeeper,
+  recordShareForShopkeeper,
+} from './shopkeeper.js';
 
 export const LUCKY_REDEEM_COOLDOWN_MS = 48 * 60 * 60 * 1000; // 48 小时
 export const LUCKY_DB_PREFIX = 'PR#';
@@ -573,10 +576,17 @@ export async function createWeeklyLuckyShare(
   profile.share.lastSharedCard = record;
   profile.share.sentHistory = [record, ...(profile.share.sentHistory || [])].slice(0, 20);
   profile.stats.luckShared = (profile.stats.luckShared || 0) + 1;
+  const shopkeeperShareRes = recordShareForShopkeeper(profile, new Date(nowMs));
   profile.updatedAt = nowMs;
 
   const unlockedAchievements = evaluateAchievements(profile);
-  return { ok: true, record, storedInDb, unlockedAchievements };
+  return {
+    ok: true,
+    record,
+    storedInDb,
+    shopkeeperAffinityGain: shopkeeperShareRes?.added || 0,
+    unlockedAchievements,
+  };
 }
 
 /** 接收好友好运 Buff 口令（仅支持在收件箱手动粘贴，支持数据库短口令与密文口令） */

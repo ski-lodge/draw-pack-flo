@@ -35,9 +35,10 @@ export default defineConfig({
       workbox: {
         // 仅预缓存核心代码与艺术字体，避免首次打开强行下载全套卡图
         globPatterns: ['**/*.{js,css,html,woff2,svg}'],
+        cleanupOutdatedCaches: true,
         // 放行 PocketBase 云存档接口与管理后台，绝不被前端路由拦截
-        navigateFallbackDenylist: [/^\/api\//, /^\/_\//],
-        // 卡图、缩略图、GIF、MP4 与 BGM/语音/SFX MP3 统一采用「缓存优先 + Range 206 支持」：下载一次本地长期秒开
+        navigateFallbackDenylist: [/^\/api\//, /^\/_\//, /^\/assets\//],
+        // 卡图、缩略图、GIF、MP4 与 BGM/语音/SFX MP3 统一采用「缓存优先 + Range 206 支持」：按 IP 全量加载一次后本地长期秒开
         runtimeCaching: [
           {
             urlPattern: /\/assets\/.*\.(?:webp|png|jpg|jpeg|gif|mp4|webm|mp3|wav|ogg|m4a)$/i,

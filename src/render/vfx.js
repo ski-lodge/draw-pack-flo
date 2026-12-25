@@ -10,6 +10,7 @@ import { Container, Graphics } from 'pixi.js';
 import { RARITY_META } from '../cards-config.js';
 import { clamp, DEG2RAD, PERSPECTIVE, pickOne, rand, stageToScreen, tearYAt } from '../physics.js';
 import { RAINBOW_PALETTE } from './light-jet.js';
+import { sampleEscalationCurve, sampleReleaseTail } from '../game/reveal-choreography.js';
 
 function hexStrToInt(hex) {
   return parseInt(hex.replace('#', ''), 16);
@@ -92,11 +93,12 @@ export class VfxRenderer {
     this.solidGfx = new Graphics();
     this.container.addChild(this.glowGfx, this.solidGfx);
 
-    // 每张高等级卡专属 3D 边框迷雾光粒子层（置于卡牌图层后方，无全屏大光束，每张高阶卡各自环绕独立迷雾粒子）
+    // 翻卡跃迁连续背景光场层（置于卡牌后方，暗房加色柔光 + 白昼宝石色双层）
     this.bgContainer = new Container();
+    this.bgSolidGfx = new Graphics();
     this.bgGlowGfx = new Graphics();
     this.bgGlowGfx.blendMode = 'add';
-    this.bgContainer.addChild(this.bgGlowGfx);
+    this.bgContainer.addChild(this.bgSolidGfx, this.bgGlowGfx);
     this.cardMistParticles = [];
     this._mistSpawnAcc = 0;
 
@@ -233,7 +235,7 @@ export class VfxRenderer {
     }
   }
 
-  /** 翻开前丝滑跃迁节点：叠入柔和扩张同心流光波纹（不闪断、与背景连续蓄能光场无缝融合） */
+  /** 翻开前丝滑跃迁节点：叠入双环折射扩张光波与轻盈向上星尘（与连续蓄能光场完美合一，绝不闪断） */
   spawnEscalationPulse(sx, sy, cardW = 200, stageRarity = 'rare', stepIdx = 0) {
     if (this.prefersReducedMotion) return;
     const paletteMap = {
@@ -244,28 +246,41 @@ export class VfxRenderer {
       live: { main: '#00f5d4', sub: '#ff66dc' },
     };
     const pal = paletteMap[stageRarity] || paletteMap.rare;
-    const baseR = Math.max(70, cardW * (0.68 + stepIdx * 0.14));
+    const baseR = Math.max(72, cardW * (0.64 + stepIdx * 0.13));
 
+    // 主折射光环 + 延迟 55ms 的细丝余波环，营造波澜层叠的破阶跃迁感
     this.pushShockRing({
       x: sx,
       y: sy,
-      r0: baseR * 0.36,
-      r1: baseR * (1.35 + stepIdx * 0.16),
+      r0: baseR * 0.34,
+      r1: baseR * (1.36 + stepIdx * 0.18),
       age: 0,
-      life: 0.34,
+      life: 0.38,
       color: pal.main,
-      width: 2.2 + stepIdx * 0.45,
+      width: 2.3 + stepIdx * 0.42,
     });
+    if (stepIdx >= 1 || stageRarity === 'ultra' || stageRarity === 'secret' || stageRarity === 'live') {
+      this.pushShockRing({
+        x: sx,
+        y: sy,
+        r0: baseR * 0.24,
+        r1: baseR * (1.58 + stepIdx * 0.2),
+        age: -0.055,
+        life: 0.42,
+        color: pal.sub,
+        width: 1.5 + stepIdx * 0.25,
+      });
+    }
     this.emitScreenSparks(sx, sy, {
-      count: this.isCoarsePointer ? 6 + stepIdx * 2 : 10 + stepIdx * 3,
+      count: this.isCoarsePointer ? 7 + stepIdx * 2 : 11 + stepIdx * 3,
       colors: [pal.main, pal.sub, '#ffffff'],
-      speedMin: 70,
-      speedMax: 210 + stepIdx * 45,
-      gravity: -40,
-      lifeMin: 0.24,
-      lifeMax: 0.44,
+      speedMin: 68,
+      speedMax: 205 + stepIdx * 48,
+      gravity: -55,
+      lifeMin: 0.26,
+      lifeMax: 0.48,
       scaleMin: 0.42,
-      scaleMax: 0.82 + stepIdx * 0.12,
+      scaleMax: 0.84 + stepIdx * 0.11,
     });
   }
 
@@ -564,62 +579,121 @@ export class VfxRenderer {
 
   clearCardMist() {
     this.cardMistParticles.length = 0;
+    this.bgSolidGfx.clear();
     this.bgGlowGfx.clear();
   }
 
-  _stepCardBorderMist(escalatingCards = [], clockSec = 0) {
+  _stepCardBorderMist(escalatingCards = [], clockSec = 0, dayMix = 0) {
     this.cardMistParticles.length = 0;
+    this.bgSolidGfx.clear();
     this.bgGlowGfx.clear();
     if (this.prefersReducedMotion || !escalatingCards || !escalatingCards.length) return;
+    const dMix = clamp(dayMix, 0, 1);
 
-    // 连续丝滑多阶跃迁背景光场：每帧按平滑进度在蓝->紫->金->玫->极光间无缝过渡并单调膨胀
+    // 连续丝滑多阶跃迁背景光场 + 翻面释放余辉（与卡背/音频严格共用同一时间曲线，零断档零跳色）
     for (const ec of escalatingCards) {
-      const stages = ec.stages?.length ? ec.stages : ['rare'];
-      const u = clamp(ec.progress || 0, 0, 1);
-      let idx0 = 0;
-      let idx1 = 0;
-      let blend = 0;
-      if (stages.length > 1) {
-        const seg = u * (stages.length - 1);
-        idx0 = Math.min(stages.length - 2, Math.floor(seg));
-        idx1 = idx0 + 1;
-        const t = seg - idx0;
-        blend = t * t * (3 - 2 * t);
+      let mainCol = 0x38bdf8;
+      let subCol = 0xbae6fd;
+      let baseR = Math.max(76, (ec.w || 200) * 0.78);
+      let alpha = 0;
+      let rayStrength = 0;
+      let orbitStrength = 0;
+      let u = 0;
+
+      if (ec.chargeState) {
+        const esc = sampleEscalationCurve(ec.chargeState, clockSec);
+        if (!esc) continue;
+        u = esc.u;
+        mainCol = lerpColorInt(esc.p0.mainInt, esc.p1.mainInt, esc.blend);
+        subCol = lerpColorInt(esc.p0.subInt, esc.p1.subInt, esc.blend);
+        const growth = 0.64 + 0.86 * Math.pow(u, 0.72) + esc.breakPulse * 0.22 + esc.climaxWindow * 0.18;
+        const breath = 0.96 + 0.04 * Math.sin(clockSec * 14);
+        baseR *= growth * breath;
+        alpha = clamp(esc.surge * 0.56, 0, 0.84);
+        rayStrength = clamp((u - 0.14) / 0.86, 0, 1) * (0.65 + esc.breakPulse * 0.5 + esc.climaxWindow * 0.4);
+        orbitStrength = clamp(esc.surge * 0.85, 0, 1);
+      } else if (ec.releaseState) {
+        const rel = sampleReleaseTail(ec.releaseState, clockSec);
+        if (!rel) continue;
+        u = 1;
+        mainCol = rel.pal.mainInt;
+        subCol = rel.pal.subInt;
+        baseR *= 1.52 * rel.expand;
+        alpha = rel.fade * 0.74;
+        rayStrength = rel.fade * 0.95;
+        orbitStrength = rel.fade * 0.55;
+      } else {
+        // 兼容降级路径
+        const stages = ec.stages?.length ? ec.stages : ['rare'];
+        u = clamp(ec.progress || 0, 0, 1);
+        const p0 = ESCALATION_RING_COLORS[stages[0]] || ESCALATION_RING_COLORS.rare;
+        mainCol = p0.main;
+        subCol = p0.sub;
+        baseR *= 0.66 + 0.8 * u;
+        alpha = 0.35 + 0.35 * u;
+        rayStrength = u;
       }
-      const p0 = ESCALATION_RING_COLORS[stages[idx0]] || ESCALATION_RING_COLORS.rare;
-      const p1 = ESCALATION_RING_COLORS[stages[idx1]] || p0;
-      const mainCol = lerpColorInt(p0.main, p1.main, blend);
-      const subCol = lerpColorInt(p0.sub, p1.sub, blend);
 
-      const easeIn = Math.min(1, u / 0.14);
-      const smoothIn = easeIn * easeIn * (3 - 2 * easeIn);
-      const growth = 0.62 + 0.88 * Math.pow(u, 0.72);
-      const breath = 0.95 + 0.05 * Math.sin(clockSec * 15);
-      const baseR = Math.max(76, (ec.w || 200) * 0.78) * growth * breath;
-      const alpha = smoothIn * (0.28 + 0.42 * Math.pow(u, 0.8));
+      if (alpha <= 0.006) continue;
 
-      // 三层柔羽径向光核 + 平滑旋转星芒，全程零闪烁零断档
-      this.bgGlowGfx.circle(ec.sx, ec.sy, baseR * 1.45).fill({ color: mainCol, alpha: alpha * 0.22 });
-      this.bgGlowGfx.circle(ec.sx, ec.sy, baseR * 0.96).fill({ color: mainCol, alpha: alpha * 0.42 });
-      this.bgGlowGfx.circle(ec.sx, ec.sy, baseR * 0.56).fill({ color: subCol, alpha: alpha * 0.54 });
-      this.bgGlowGfx.circle(ec.sx, ec.sy, baseR * 0.26).fill({ color: 0xffffff, alpha: Math.min(0.85, alpha * 0.78) });
+      // 白昼展厅额外铺一层柔和宝石色光晕底（避免加色模式在浅底发白）
+      if (dMix > 0.08) {
+        const dayMain = lerpColorInt(mainCol, 0x0f172a, 0.22);
+        this.bgSolidGfx.circle(ec.sx, ec.sy, baseR * 1.24).fill({ color: dayMain, alpha: alpha * 0.16 * dMix });
+        this.bgSolidGfx.circle(ec.sx, ec.sy, baseR * 0.82).fill({ color: dayMain, alpha: alpha * 0.24 * dMix });
+        this.bgSolidGfx.circle(ec.sx, ec.sy, baseR * 0.98).stroke({ color: dayMain, alpha: alpha * 0.42 * dMix, width: 2.2 });
+      }
 
-      if (u > 0.28) {
-        const rayAlpha = clamp((u - 0.28) / 0.72, 0, 1) * alpha * 0.72;
-        const rot = clockSec * 0.85;
-        const arm = baseR * 1.38;
-        const thin = Math.max(2.4, baseR * 0.085);
-        this._drawTransformedStar(this.bgGlowGfx, STAR_BASE, ec.sx, ec.sy, arm / 7, thin / 1.4, Math.cos(rot), Math.sin(rot), subCol, rayAlpha);
-        this._drawTransformedStar(this.bgGlowGfx, STAR_BASE, ec.sx, ec.sy, thin / 1.4, arm / 7, Math.cos(rot), Math.sin(rot), mainCol, rayAlpha * 0.88);
+      // 四层柔羽径向光场（从外羽化雾光平滑过渡至白热核心）
+      const glowScale = 1 - dMix * 0.45;
+      this.bgGlowGfx.circle(ec.sx, ec.sy, baseR * 1.55).fill({ color: mainCol, alpha: alpha * 0.16 * glowScale });
+      this.bgGlowGfx.circle(ec.sx, ec.sy, baseR * 1.06).fill({ color: mainCol, alpha: alpha * 0.34 * glowScale });
+      this.bgGlowGfx.circle(ec.sx, ec.sy, baseR * 0.62).fill({ color: subCol, alpha: alpha * 0.48 * glowScale });
+      this.bgGlowGfx.circle(ec.sx, ec.sy, baseR * 0.28).fill({ color: 0xffffff, alpha: Math.min(0.88, alpha * 0.72 * glowScale) });
+
+      // 细密折射能量环
+      this.bgGlowGfx
+        .circle(ec.sx, ec.sy, baseR * 0.92)
+        .stroke({ color: subCol, alpha: alpha * 0.48 * glowScale, width: 1.8 });
+
+      // 双层反向慢旋棱镜星芒（更修长通透）
+      if (rayStrength > 0.02) {
+        const rayAlpha = rayStrength * alpha * 0.72 * glowScale;
+        const rotA = clockSec * 0.72;
+        const rotB = -clockSec * 0.46 + 0.785;
+        const arm = baseR * 1.46;
+        const thin = Math.max(2.2, baseR * 0.072);
+        this._drawTransformedStar(this.bgGlowGfx, STAR_BASE, ec.sx, ec.sy, arm / 7, thin / 1.4, Math.cos(rotA), Math.sin(rotA), subCol, rayAlpha);
+        this._drawTransformedStar(this.bgGlowGfx, STAR_BASE, ec.sx, ec.sy, thin / 1.4, arm / 7, Math.cos(rotA), Math.sin(rotA), mainCol, rayAlpha * 0.9);
+        this._drawTransformedStar(this.bgGlowGfx, STAR_BASE, ec.sx, ec.sy, (arm * 0.76) / 7, (thin * 0.75) / 1.4, Math.cos(rotB), Math.sin(rotB), 0xffffff, rayAlpha * 0.52);
+      }
+
+      // 环绕卡缘向心旋卷的流光星尘微粒
+      if (orbitStrength > 0.08) {
+        const moteCount = this.isCoarsePointer ? 6 : 10;
+        for (let m = 0; m < moteCount; m++) {
+          const ang = clockSec * (1.85 + (m % 3) * 0.45) + (m * Math.PI * 2) / moteCount;
+          const rad = baseR * (0.72 + 0.34 * Math.sin(clockSec * 3.2 + m * 1.7)) * (1.06 - u * 0.24);
+          const mx = ec.sx + Math.cos(ang) * rad * 0.88;
+          const my = ec.sy + Math.sin(ang) * rad * 1.08;
+          const mr = 2.0 + (m % 3) * 0.9;
+          const mAlpha = orbitStrength * alpha * (0.65 + 0.35 * Math.sin(clockSec * 5 + m));
+          const col = m % 2 === 0 ? subCol : mainCol;
+          this.bgGlowGfx.circle(mx, my, mr * 2.2).fill({ color: col, alpha: mAlpha * 0.36 * glowScale });
+          this.bgGlowGfx.circle(mx, my, mr * 0.9).fill({ color: 0xffffff, alpha: Math.min(0.95, mAlpha * 0.92 * glowScale) });
+          if (dMix > 0.15) {
+            this.bgSolidGfx.circle(mx, my, mr * 1.15).fill({ color: lerpColorInt(col, 0x0f172a, 0.25), alpha: mAlpha * 0.65 * dMix });
+          }
+        }
       }
     }
   }
 
   step({ dt, vw, vh, packH, tearVertices, packLocalToStage, clockSec = 0, escalatingCards = [], dayMix = 0 }) {
-    this._stepCardBorderMist(escalatingCards, clockSec);
+    const dMix = clamp(dayMix, 0, 1);
+    this._stepCardBorderMist(escalatingCards, clockSec, dMix);
     this.glowGfx.clear();
     this.solidGfx.clear();
-    const dMix = clamp(dayMix, 0, 1);
 
     // 0.5 瞬爆并快速收住的高阶光闪（出卡瞬间爆亮 -> 急收归零不挡画）
     if (this.flashBursts.length) {

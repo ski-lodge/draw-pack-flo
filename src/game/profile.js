@@ -135,6 +135,15 @@ export function createEmptyProfile() {
       reopenCount: 0,
       strikeCount: 0,
       affinity: 0,
+      pullDays: 0,
+      lastPullDayDate: null,
+      shareDays: 0,
+      lastShareDayDate: null,
+      totalChats: 0,
+      dailyGiftCount: 0,
+      claimedPullDayMilestones: [],
+      todayIntel: null,
+      daily: null,
       dryStreak: 0,
       lastPull: null,
       todayFriendRef: null,
@@ -241,7 +250,18 @@ export function normalizeProfile(raw) {
       day3GiftClaimed: Boolean(raw.shopkeeper?.day3GiftClaimed),
       reopenCount: Math.max(0, Number(raw.shopkeeper?.reopenCount) || 0),
       strikeCount: Math.max(0, Number(raw.shopkeeper?.strikeCount) || 0),
-      affinity: Math.max(0, Number(raw.shopkeeper?.affinity) || 0),
+      affinity: Math.max(0, Math.round(Number(raw.shopkeeper?.affinity) || 0)),
+      pullDays: Math.max(0, Math.round(Number(raw.shopkeeper?.pullDays) || 0)),
+      lastPullDayDate: raw.shopkeeper?.lastPullDayDate || null,
+      shareDays: Math.max(0, Math.round(Number(raw.shopkeeper?.shareDays) || 0)),
+      lastShareDayDate: raw.shopkeeper?.lastShareDayDate || null,
+      totalChats: Math.max(0, Math.round(Number(raw.shopkeeper?.totalChats) || 0)),
+      dailyGiftCount: Math.max(0, Math.round(Number(raw.shopkeeper?.dailyGiftCount) || 0)),
+      claimedPullDayMilestones: Array.isArray(raw.shopkeeper?.claimedPullDayMilestones)
+        ? [...new Set(raw.shopkeeper.claimedPullDayMilestones.map((n) => Number(n)).filter((n) => n > 0))]
+        : [],
+      todayIntel: raw.shopkeeper?.todayIntel && typeof raw.shopkeeper.todayIntel === 'object' ? raw.shopkeeper.todayIntel : null,
+      daily: raw.shopkeeper?.daily && typeof raw.shopkeeper.daily === 'object' ? { ...raw.shopkeeper.daily } : null,
       dryStreak: Math.max(0, Number(raw.shopkeeper?.dryStreak) || 0),
       recentLineIds: Array.isArray(raw.shopkeeper?.recentLineIds)
         ? raw.shopkeeper.recentLineIds.filter(Boolean).slice(0, 18)
@@ -596,6 +616,26 @@ export function mergeProfiles(a, b) {
   // 合并卡牌店老板互动状态（避免重复领第 3 天见面礼或丢好感度/打烊记录）
   const skNew = newer.shopkeeper || {};
   const skOld = older.shopkeeper || {};
+  const dailyNew = skNew.daily && typeof skNew.daily === 'object' ? skNew.daily : null;
+  const dailyOld = skOld.daily && typeof skOld.daily === 'object' ? skOld.daily : null;
+  let mergedDaily = dailyNew || dailyOld || null;
+  if (dailyNew && dailyOld && dailyNew.date && dailyNew.date === dailyOld.date) {
+    mergedDaily = {
+      date: dailyNew.date,
+      earned: Math.min(24, Math.max(Number(dailyNew.earned) || 0, Number(dailyOld.earned) || 0)),
+      greeted: Boolean(dailyNew.greeted || dailyOld.greeted),
+      pulled: Boolean(dailyNew.pulled || dailyOld.pulled),
+      chatCount: Math.max(Number(dailyNew.chatCount) || 0, Number(dailyOld.chatCount) || 0),
+      shared: Boolean(dailyNew.shared || dailyOld.shared),
+      receivedFriend: Boolean(dailyNew.receivedFriend || dailyOld.receivedFriend),
+      intelUsed: Boolean(dailyNew.intelUsed || dailyOld.intelUsed),
+      dailyGiftClaimed: Boolean(dailyNew.dailyGiftClaimed || dailyOld.dailyGiftClaimed),
+      reopened: Boolean(dailyNew.reopened || dailyOld.reopened),
+    };
+  } else if (dailyNew && dailyOld && dailyOld.date > (dailyNew.date || '')) {
+    mergedDaily = dailyOld;
+  }
+
   out.shopkeeper = {
     ...out.shopkeeper,
     day3GiftClaimed: Boolean(skNew.day3GiftClaimed || skOld.day3GiftClaimed),
@@ -607,6 +647,20 @@ export function mergeProfiles(a, b) {
     reopenCount: Math.max(Number(skNew.reopenCount) || 0, Number(skOld.reopenCount) || 0),
     strikeCount: Math.max(Number(skNew.strikeCount) || 0, Number(skOld.strikeCount) || 0),
     affinity: Math.max(Number(skNew.affinity) || 0, Number(skOld.affinity) || 0),
+    pullDays: Math.max(Number(skNew.pullDays) || 0, Number(skOld.pullDays) || 0),
+    lastPullDayDate: [skNew.lastPullDayDate, skOld.lastPullDayDate].filter(Boolean).sort().pop() || null,
+    shareDays: Math.max(Number(skNew.shareDays) || 0, Number(skOld.shareDays) || 0),
+    lastShareDayDate: [skNew.lastShareDayDate, skOld.lastShareDayDate].filter(Boolean).sort().pop() || null,
+    totalChats: Math.max(Number(skNew.totalChats) || 0, Number(skOld.totalChats) || 0),
+    dailyGiftCount: Math.max(Number(skNew.dailyGiftCount) || 0, Number(skOld.dailyGiftCount) || 0),
+    claimedPullDayMilestones: [
+      ...new Set([
+        ...(Array.isArray(skNew.claimedPullDayMilestones) ? skNew.claimedPullDayMilestones : []),
+        ...(Array.isArray(skOld.claimedPullDayMilestones) ? skOld.claimedPullDayMilestones : []),
+      ]),
+    ],
+    todayIntel: skNew.todayIntel || skOld.todayIntel || null,
+    daily: mergedDaily,
     dryStreak: Number(skNew.dryStreak) || 0,
     lastPull: skNew.lastPull || skOld.lastPull || null,
     todayFriendRef: skNew.todayFriendRef || skOld.todayFriendRef || null,
@@ -843,7 +897,29 @@ export function createAdminFullUnlockProfile() {
     ...p.shopkeeper,
     day3GiftClaimed: true,
     lastGreetDate: today,
-    affinity: 56,
+    lastMoodGiftDate: null,
+    lastSecretDate: null,
+    affinity: 860,
+    pullDays: 38,
+    lastPullDayDate: null,
+    shareDays: 14,
+    lastShareDayDate: null,
+    totalChats: 64,
+    dailyGiftCount: 18,
+    claimedPullDayMilestones: [7, 15, 30],
+    todayIntel: null,
+    daily: {
+      date: today,
+      earned: 4,
+      greeted: true,
+      pulled: false,
+      chatCount: 0,
+      shared: false,
+      receivedFriend: false,
+      intelUsed: false,
+      dailyGiftClaimed: false,
+      reopened: false,
+    },
     dryStreak: 0,
     lastPull: {
       date: today,

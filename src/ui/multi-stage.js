@@ -30,6 +30,8 @@ import {
   cancelCardChoreography,
   PRESS_SINK_SEC,
   runCardFlipChoreography,
+  sampleEscalationCurve,
+  sampleReleaseTail,
 } from '../game/reveal-choreography.js';
 import { FoilPackRenderer, PACK_ASPECT } from '../render/stage-pack.js';
 import { getRarityCrestSvg, getFoilCraftSvg } from './icons.js';
@@ -58,6 +60,7 @@ export function createMultiStageController({
   getTicketCount = () => 0,
   onBurstStaged = null,
   onCancelStaged = null,
+  onFlipStackCard = null,
   onAllCollected = null,
   onInspectCard = null,
   onPullFiveAgain = null,
@@ -763,6 +766,9 @@ export function createMultiStageController({
     if (!cardObj || cardObj.revealed) return;
     const targetUid = cardObj.rec?.uid;
 
+    // 仅在按下/开始翻开该卡时才按需拉取其高清卡面与 LIVE 媒体（翻开前零网络剧透）
+    cardObj.view.ensureTextureLoaded();
+
     runCardFlipChoreography(cardObj, {
       instant,
       prefersReducedMotion,
@@ -776,40 +782,46 @@ export function createMultiStageController({
       },
       onRebound: (c) => {
         if (!prefersReducedMotion) {
-          c.pose.z.v += 260;
-          c.pose.s.v += 0.32;
-          c.pose.y.v -= 65;
+          c.pose.z.v += 220;
+          c.pose.s.v += 0.22;
+          c.pose.y.v -= 50;
         }
       },
       onEscalationStart: (c, plan) => {
-        sound.call('cardAnticipateSwell', c.def.rarity, plan.totalMs / 1000, c.slot);
+        return sound.call('startCardEscalation', plan, c.def.rarity, c.slot);
       },
       onStageStep: (c, step, stepIdx) => {
-        sound.call('cardAnticipateStep', step.rarity, stepIdx, c.slot);
         const [sx, sy, persp] = stageToScreen(c.pose.x.x, c.pose.y.x, c.pose.z.x, vw, vh);
         vfxRenderer?.spawnEscalationPulse(sx, sy, baseCardWidth * c.pose.s.x * persp, step.rarity, stepIdx);
         if (!prefersReducedMotion) {
-          c.pose.z.v += 95 + stepIdx * 40;
+          c.pose.z.v += 62 + stepIdx * 24;
         }
       },
-      onCommitFlip: () => {
-        flipTopStackCard();
+      onCommitFlip: (_c, { fromEscalation = false } = {}) => {
+        flipTopStackCard({ fromEscalation });
       },
     });
   }
 
-  function flipTopStackCard() {
+  function flipTopStackCard({ fromEscalation = false } = {}) {
     if (phase !== 'reveal' || !session || isAdvancing) return;
     const cardObj = getCurrentTopCardObj();
     if (!cardObj || cardObj.revealed) return;
-    cancelCardChoreography(cardObj);
+    cancelCardChoreography(cardObj, { keepRelease: fromEscalation, resolveAudio: fromEscalation });
 
     cardObj.revealed = true;
     cardObj.rec.revealed = true;
     cardObj.flippedAt = lastClockSec;
 
-    const { def, foilVariant, rec } = cardObj;
+    const { def, rec } = cardObj;
     const rank = RARITY_META[def.rarity]?.rank || 3;
+
+    // 翻开这一张卡的那一刻才正式入库并触发该卡的提醒与成就
+    const commitMeta = onFlipStackCard?.(rec, { silentBanner: false });
+    if (commitMeta && typeof commitMeta === 'object') {
+      Object.assign(rec, commitMeta);
+      if (commitMeta.copy) cardObj.view.setCardCopy(commitMeta.copy);
+    }
 
     const gradingOn = isGradingAlchemyEnabled();
     const app = gradingOn ? rec.appraisal || null : null;
@@ -833,17 +845,17 @@ export function createMultiStageController({
     }
     cardObj.view.ensureTextureLoaded();
 
-    cardObj.flip.configure(rank >= 4 ? 0.58 : 0.44, 0.25);
+    cardObj.flip.configure(rank >= 4 ? 0.56 : 0.44, 0.25);
     cardObj.flip.to = 0;
 
     if (!prefersReducedMotion) {
-      cardObj.pose.z.v += rank >= 6 ? 620 : rank >= 4 ? 520 : 300;
-      cardObj.pose.y.v -= rank >= 6 ? 260 : rank >= 4 ? 220 : 140;
+      cardObj.pose.z.v += rank >= 6 ? 560 : rank >= 4 ? 460 : 280;
+      cardObj.pose.y.v -= rank >= 6 ? 220 : rank >= 4 ? 190 : 125;
     } else {
       cardObj.flip.x = 0;
     }
 
-    sound.call('cardFlip', def.rarity, cardObj.slot);
+    sound.call('cardFlip', def.rarity, cardObj.slot, { fromEscalation });
     vfxRenderer?.spawnFlipBurst(cardObj, packWidth, vw, vh);
     backdropRenderer?.triggerImpact(def.rarity, prefersReducedMotion);
 
@@ -956,9 +968,15 @@ export function createMultiStageController({
 
     const stepMs = prefersReducedMotion ? 0 : Math.min(82, Math.max(42, Math.floor(560 / rest.length)));
     rest.forEach((cardRec, idx) => {
-      cardRec.revealed = true;
       scheduleTimer(() => {
         if (phase !== 'reveal' && phase !== 'complete') return;
+        if (!cardRec.revealed) {
+          cardRec.revealed = true;
+          const commitMeta = onFlipStackCard?.(cardRec, { silentBanner: idx < rest.length - 1 });
+          if (commitMeta && typeof commitMeta === 'object') {
+            Object.assign(cardRec, commitMeta);
+          }
+        }
         if (idx < 5) sound.call('cardFlip', cardRec.def.rarity, cardRec.slotIndex ?? 2);
         flyCardToPool(cardRec, {
           fromRect: {
@@ -1327,6 +1345,7 @@ export function createMultiStageController({
       };
       if (!hit.revealed && !hit.isAnticipating) {
         hit.pressState = { active: true, downAt: lastClockSec };
+        hit.view.ensureTextureLoaded();
         sound.call('cardPressCharge', hit.slot);
         const [sx, sy, persp] = stageToScreen(hit.pose.x.x, hit.pose.y.x, hit.pose.z.x, vw, vh);
         vfxRenderer?.emitInwardCharge(sx, sy, baseCardWidth * hit.pose.s.x * persp);
@@ -1699,12 +1718,18 @@ export function createMultiStageController({
             const pressEase = pressProg > 0 ? 1 - Math.pow(1 - pressProg, 2.2) : 0;
             const sinkZ = -52 * pressEase * motionScale;
             const sinkScale = 1 - 0.056 * pressEase * motionScale;
-            const chargeZ = c.chargeState?.active ? (22 + (c.chargeState.stepIndex || 0) * 14) * motionScale : 0;
-            const chargeScale = c.chargeState?.active ? 1 + (0.022 + (c.chargeState.stepIndex || 0) * 0.014) * motionScale : 1;
+
+            const esc = !c.revealed && c.chargeState?.active ? sampleEscalationCurve(c.chargeState, clockSec) : null;
+            const rel = !esc && c.releaseState ? sampleReleaseTail(c.releaseState, clockSec) : null;
+            if (c.releaseState && !rel) c.releaseState = null;
+
+            const chargeZ = esc ? (18 + esc.liftNorm * 46) * motionScale : 0;
+            const chargeScale = esc ? 1 + (0.018 + esc.liftNorm * 0.048) * motionScale : 1;
             const suspenseTremor =
-              !c.revealed && c.chargeState?.active && motionScale
-                ? Math.sin(clockSec * 52) * (c.chargeState.tremor || 0.45) * 1.45
+              esc && motionScale
+                ? Math.sin(clockSec * (44 + esc.u * 18)) * esc.tremorAmp * 1.18
                 : 0;
+            const windupRy = esc && motionScale ? -esc.climaxWindow * 16 : 0;
 
             p.x.to = tPose.x;
             p.y.to = tPose.y + (active ? -14 : Math.sin(idleWave * 1.2) * 4.5 * motionScale);
@@ -1712,10 +1737,10 @@ export function createMultiStageController({
             p.s.to = tPose.s * (active && c.revealed ? 1.04 : 1.0) * sinkScale * chargeScale;
             p.rz.to = suspenseTremor;
             p.rx.to = active ? (0.5 - c.hy) * 30 : Math.cos(idleWave * 0.9) * 3.5 * motionScale;
-            p.ry.to = active ? (c.hx - 0.5) * 34 * tiltSign : Math.sin(idleWave) * 7 * motionScale;
+            p.ry.to = (active ? (c.hx - 0.5) * 34 * tiltSign : Math.sin(idleWave) * 7 * motionScale) + windupRy;
           }
         } else {
-          // 底层叠放卡：自然静置微呼吸，清晰透出原版动态卡背与高罕彩光晕
+          // 底层叠放卡：自然静置微呼吸，清晰透出原版动态卡背
           const wave = clockSec * 0.65 + depth * 1.1;
           c.hovered = false;
           p.x.to = tPose.x;
@@ -1758,19 +1783,27 @@ export function createMultiStageController({
           stageShakeX,
           stageShakeY,
           chargeState: depth === 0 ? c.chargeState || null : null,
+          releaseState: depth === 0 ? c.releaseState || null : null,
           pressProgress: renderPressProg,
         });
 
         if (depth === 0 && !c.revealed && c.chargeState?.active) {
           const [sx, sy, persp] = stageToScreen(p.x.x, p.y.x, p.z.x, vw, vh);
-          const totalSec = Math.max(0.14, c.chargeState.totalSec || 0.4);
           auraCards.push({
             isEscalating: true,
             sx,
             sy,
             w: baseCardWidth * p.s.x * persp,
-            progress: clamp((clockSec - (c.chargeState.startedAt || 0)) / totalSec, 0, 1),
-            stages: c.chargeState.stages || [c.chargeState.stageRarity || 'rare'],
+            chargeState: c.chargeState,
+          });
+        } else if (depth === 0 && c.releaseState) {
+          const [sx, sy, persp] = stageToScreen(p.x.x, p.y.x, p.z.x, vw, vh);
+          auraCards.push({
+            isEscalating: true,
+            sx,
+            sy,
+            w: baseCardWidth * p.s.x * persp,
+            releaseState: c.releaseState,
           });
         } else if (depth === 0 && c.revealed) {
           const [sx, sy, persp] = stageToScreen(p.x.x, p.y.x, p.z.x, vw, vh);
