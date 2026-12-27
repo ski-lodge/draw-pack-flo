@@ -41,6 +41,12 @@ export function shiftCalendarMonth(year, month, delta) {
   return { year: y, month: m };
 }
 
+export function shiftDateKey(dateKey, deltaDays) {
+  const { year, month, day } = parseDateKey(dateKey);
+  const d = new Date(year, month - 1, day + deltaDays);
+  return formatDateKey(d.getFullYear(), d.getMonth() + 1, d.getDate());
+}
+
 function buildMonthGrid(year, month) {
   const firstDow = new Date(year, month - 1, 1).getDay(); // 0=Sun..6=Sat
   const leadingBlanks = (firstDow + 6) % 7; // 周一为首列
@@ -238,10 +244,12 @@ export function renderFortuneCalendarHtml({
             <h3 class="fcal-month-title">${viewYear}年 ${String(viewMonth).padStart(2, '0')}月</h3>
             <span class="fcal-stats-pill">本月收录 <b>${monthCollected}</b> 天 · 累计 <b>${fortuneByDate.size}</b> 日 · 签库 ${uniqueIds.size}/${TOTAL_FORTUNE_COUNT}</span>
           </div>
-          <div class="fcal-nav">
-            <button type="button" class="fcal-nav-btn" data-cal-action="prev" aria-label="上一个月">‹</button>
+          <div class="fcal-nav" role="group" aria-label="日期与月份切换">
+            <button type="button" class="fcal-nav-btn is-month" data-cal-action="prev-month" aria-label="上一个月" title="上一个月">«</button>
+            <button type="button" class="fcal-nav-btn is-day" data-cal-action="prev-day" aria-label="前一天" title="前一天">‹</button>
             <button type="button" class="fcal-nav-today${isCurrentMonth && activeDate === todayDate ? ' active' : ''}" data-cal-action="today">今日</button>
-            <button type="button" class="fcal-nav-btn" data-cal-action="next" aria-label="下一个月">›</button>
+            <button type="button" class="fcal-nav-btn is-day" data-cal-action="next-day" aria-label="后一天" title="后一天"${activeDate >= todayDate ? ' disabled' : ''}>›</button>
+            <button type="button" class="fcal-nav-btn is-month" data-cal-action="next-month" aria-label="下一个月" title="下一个月">»</button>
           </div>
         </div>
 

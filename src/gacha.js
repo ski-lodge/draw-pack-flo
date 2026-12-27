@@ -35,6 +35,14 @@ export function getPackTopRarity(packDef) {
   return top;
 }
 
+export function getPackHardPityRarity(packDef) {
+  const target = GAME_CONFIG.pity?.hard?.minRarity || 'secret';
+  if (packDef?.cards?.some((c) => c.rarity === target)) {
+    return target;
+  }
+  return getPackTopRarity(packDef);
+}
+
 export function generatePackRoll(
   packDef,
   packState,
@@ -62,7 +70,7 @@ export function generatePackRoll(
     ? Math.min(0.18, GAME_CONFIG.naturalGodPackChance * 3)
     : GAME_CONFIG.naturalGodPackChance;
   const isGodPack = forceGod || Math.random() < godChance;
-  const topAvailableRarity = getPackTopRarity(packDef);
+  const hardPityRarity = getPackHardPityRarity(packDef);
 
   const usedIds = new Set();
   const wishRate = GAME_CONFIG.wish?.rateUpChance ?? 0.6;
@@ -94,9 +102,7 @@ export function generatePackRoll(
       rollRarityByWeights([['holo', 40], ['ultra', 60]], buckets),
       rollRarityByWeights([['ultra', 72], ['secret', 28]], buckets),
       rollRarityByWeights([['secret', 72], ['ultra', 28]], buckets),
-      hitHardPity
-        ? topAvailableRarity
-        : rollRarityByWeights([['live', 72], ['secret', 28]], buckets),
+      rollRarityByWeights([['live', 72], ['secret', 28]], buckets),
     ];
     defs = rarities.map(pickFromRarity);
   } else {
@@ -122,7 +128,7 @@ export function generatePackRoll(
 
     let hitRarity;
     if (hitHardPity) {
-      hitRarity = topAvailableRarity;
+      hitRarity = hardPityRarity;
     } else if (hitSoftPity) {
       hitRarity = rollRarityByWeights(
         [

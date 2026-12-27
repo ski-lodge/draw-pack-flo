@@ -2524,8 +2524,7 @@ html[data-studio-light="day"] .pity-meter.pity-ready .console-val {
     gap: 5px;
     flex-wrap: nowrap;
   }
-  .gallery-nav-left .ghost,
-  .gallery-card-trait {
+  .gallery-nav-left .ghost {
     display: none;
   }
   .gallery-card-head {
@@ -17966,6 +17965,533 @@ html[data-studio-light="day"] #shopkeeperModal .binder-close {
   border-color: rgba(18, 46, 32, 0.24) !important;
   background: rgba(18, 46, 32, 0.08) !important;
   color: #102219 !important;
+}
+
+/* =========================================================================
+ * Section 24 · 展馆顶栏重排 / 白昼 II 阶徽章高对比 / 图鉴与概率图鉴精简 /
+ *              手札单日切换 / 成就折叠归档与四阶卡片重构 / 卡盒防双边框 / 总览底栏防遮挡
+ * ========================================================================= */
+
+/* 24.1 3D 展台顶栏：中文主标题 + 英文副标题 + 精简元信息（徽章 + NO.XXX + ×数量 + 异画徽章） */
+.gallery-card-name {
+  font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", var(--font-ui);
+  letter-spacing: 0.04em;
+  line-height: 1.18;
+}
+
+.gallery-card-trait {
+  display: block;
+  font-family: var(--font-art);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  line-height: 1.2;
+  color: rgba(232, 240, 236, 0.72);
+}
+
+.gallery-card-trait[hidden] {
+  display: none;
+}
+
+html[data-studio-light="day"] .gallery-card-trait {
+  color: rgba(18, 44, 34, 0.7);
+}
+
+.gallery-card-meta {
+  gap: 5px;
+  padding: 3px 10px 3px 7px;
+}
+
+.gallery-meta-serial,
+.gallery-meta-count {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.gallery-meta-sep {
+  opacity: 0.45;
+  flex-shrink: 0;
+}
+
+.gallery-meta-foils {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 2px;
+  padding-left: 5px;
+  border-left: 1px solid rgba(255, 255, 255, 0.16);
+  flex-shrink: 0;
+}
+
+.gallery-meta-foil-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
+html[data-studio-light="day"] .gallery-meta-foils {
+  border-left-color: rgba(16, 36, 26, 0.16);
+}
+
+/* 24.2 白昼主题下等级 II（稀有 / rare）徽章防融背景高对比修复 */
+html[data-studio-light="day"] .crest-rare {
+  filter: drop-shadow(0 1px 1.5px rgba(12, 74, 110, 0.24));
+}
+
+html[data-studio-light="day"] .crest-rare .crest-rare-frame {
+  fill: rgba(14, 165, 233, 0.2);
+  fill-opacity: 1;
+  stroke: #0284c7;
+  stroke-width: 1.8;
+}
+
+html[data-studio-light="day"] .crest-rare .crest-rare-facet-main {
+  fill: #0284c7;
+}
+
+html[data-studio-light="day"] .crest-rare .crest-rare-facet-light {
+  fill: #38bdf8;
+  fill-opacity: 0.96;
+  stroke: #0369a1;
+  stroke-opacity: 0.85;
+  stroke-width: 1.1;
+}
+
+html[data-studio-light="day"] .gallery-card-meta[data-rarity="rare"] {
+  background: rgba(236, 248, 255, 0.96);
+  border-color: rgba(2, 132, 199, 0.42);
+  color: #0c3b5e;
+}
+
+/* 24.3 概率图鉴：双异画共用规则卡片双徽章图标 */
+.codex-craft-icon.is-pair {
+  width: auto;
+  min-width: 62px;
+  padding: 0 7px;
+  gap: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 24.4 手札日历：月切换（« »）+ 单日切换（‹ ›）+ 今日紧凑按钮组 */
+.fcal-nav {
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.fcal-nav-btn {
+  width: 28px;
+  height: 28px;
+  font-size: 14px;
+}
+
+.fcal-nav-btn.is-month {
+  font-size: 13px;
+  opacity: 0.86;
+}
+
+.fcal-nav-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.fcal-nav-today {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 11.5px;
+}
+
+/* 24.5 卡盒：杜绝双选中边框（屏蔽移动端粘性 hover、弱化未选中的 is-god 边框、移除非键盘点击聚焦框） */
+.pbox-slot:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.pbox-slot.is-god:not(.active) {
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+html[data-studio-light="day"] .pbox-slot.is-god:not(.active) {
+  border-color: rgba(16, 28, 22, 0.12);
+}
+
+@media (hover: none), (pointer: coarse) {
+  .pbox-slot:hover:not(.active) {
+    transform: none;
+    border-color: rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.04);
+  }
+  html[data-studio-light="day"] .pbox-slot:hover:not(.active) {
+    border-color: rgba(16, 28, 22, 0.1);
+    background: rgba(16, 28, 22, 0.04);
+  }
+}
+
+/* 24.6 抽卡后 5 卡总览底部保底栏：上下双行居中排布，彻底杜绝卡包余量遮挡保底文案 */
+.spread-result-footer {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 11px;
+  width: min(440px, calc(100vw - 18px));
+}
+
+.spread-pity-summary {
+  width: 100%;
+  flex: none;
+  justify-content: center;
+  overflow: visible;
+  text-overflow: clip;
+  font-size: clamp(10px, 2.7vw, 11.5px);
+  gap: 3px;
+}
+
+.spread-stock-chip {
+  padding: 3px 10px;
+  font-size: 11px;
+}
+
+/* 24.7 成就页面优化（已领取默认折叠归档）+ 四阶勋章卡片 UI 重构（暗房 & 白昼双主题） */
+.ach-card-v2 {
+  position: relative;
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 11px 12px 11px 11px;
+  border-radius: 15px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.035);
+  transition: transform 0.16s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ach-card-v2::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--ach-tier-accent, #c9874f);
+  opacity: 0.9;
+}
+
+.ach-card-medallion {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: var(--ach-medallion-bg, rgba(255, 255, 255, 0.06));
+  border: 1px solid var(--ach-medallion-border, rgba(255, 255, 255, 0.14));
+  flex-shrink: 0;
+}
+
+.ach-card-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ach-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ach-card-title-wrap {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ach-card-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #f4f7f9;
+  line-height: 1.25;
+}
+
+.ach-card-tags {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ach-card-v2 .ach-tier-badge {
+  margin-right: 0;
+  padding: 1.5px 7px;
+  font-size: 9.5px;
+  font-weight: 800;
+  border: 1px solid transparent;
+}
+
+.ach-card-v2 .ach-item-group {
+  margin-right: 0;
+  padding: 1.5px 6px;
+  font-size: 9.5px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(226, 236, 242, 0.78);
+}
+
+.ach-card-v2 .ach-item-desc {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: rgba(224, 234, 238, 0.76);
+}
+
+.ach-card-prog {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.ach-card-v2 .ach-prog-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+
+.ach-card-v2 .ach-prog-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ach-prog-fill, linear-gradient(90deg, #c9874f, #f2cba5));
+}
+
+/* 四阶勋章暗房视觉差异化 */
+.ach-card-v2.tier-bronze {
+  --ach-tier-accent: #d8965d;
+  --ach-medallion-bg: linear-gradient(145deg, rgba(216, 150, 93, 0.2), rgba(124, 71, 31, 0.14));
+  --ach-medallion-border: rgba(216, 150, 93, 0.42);
+  --ach-prog-fill: linear-gradient(90deg, #b8733d, #f0c296);
+  border-color: rgba(216, 150, 93, 0.34);
+  background: linear-gradient(135deg, rgba(216, 150, 93, 0.09), rgba(20, 24, 28, 0.78));
+}
+.ach-card-v2.tier-bronze .ach-tier-badge {
+  background: rgba(216, 150, 93, 0.2);
+  border-color: rgba(216, 150, 93, 0.36);
+  color: #f3caa2;
+}
+
+.ach-card-v2.tier-silver {
+  --ach-tier-accent: #8fc0f0;
+  --ach-medallion-bg: linear-gradient(145deg, rgba(162, 206, 248, 0.22), rgba(59, 105, 152, 0.16));
+  --ach-medallion-border: rgba(162, 206, 248, 0.46);
+  --ach-prog-fill: linear-gradient(90deg, #5b93cc, #d6ecff);
+  border-color: rgba(162, 206, 248, 0.4);
+  background: linear-gradient(135deg, rgba(143, 192, 240, 0.11), rgba(18, 25, 34, 0.82));
+}
+.ach-card-v2.tier-silver .ach-tier-badge {
+  background: rgba(143, 192, 240, 0.2);
+  border-color: rgba(143, 192, 240, 0.4);
+  color: #dceeff;
+}
+
+.ach-card-v2.tier-gold {
+  --ach-tier-accent: #ffd15c;
+  --ach-medallion-bg: linear-gradient(145deg, rgba(255, 212, 84, 0.26), rgba(180, 105, 14, 0.18));
+  --ach-medallion-border: rgba(255, 212, 84, 0.56);
+  --ach-prog-fill: linear-gradient(90deg, #e09b14, #ffe792);
+  border-color: rgba(255, 209, 92, 0.52);
+  background:
+    radial-gradient(90% 100% at 100% 0%, rgba(255, 209, 92, 0.14), transparent 62%),
+    linear-gradient(135deg, rgba(255, 209, 92, 0.12), rgba(26, 22, 14, 0.86));
+  box-shadow: 0 8px 20px -14px rgba(255, 200, 56, 0.36);
+}
+.ach-card-v2.tier-gold .ach-tier-badge {
+  background: rgba(255, 209, 92, 0.24);
+  border-color: rgba(255, 209, 92, 0.48);
+  color: #ffe699;
+}
+
+.ach-card-v2.tier-aurora {
+  --ach-tier-accent: #00f5d4;
+  --ach-medallion-bg: linear-gradient(135deg, rgba(0, 245, 212, 0.24), rgba(167, 139, 250, 0.22), rgba(255, 102, 220, 0.2));
+  --ach-medallion-border: rgba(0, 245, 212, 0.62);
+  --ach-prog-fill: linear-gradient(90deg, #00f5d4, #a78bfa, #ff66dc);
+  border-color: rgba(0, 245, 212, 0.6);
+  background:
+    radial-gradient(95% 110% at 100% 0%, rgba(255, 102, 220, 0.16), transparent 60%),
+    linear-gradient(135deg, rgba(0, 245, 212, 0.15), rgba(16, 24, 34, 0.9));
+  box-shadow: 0 10px 24px -14px rgba(0, 245, 212, 0.42);
+}
+.ach-card-v2.tier-aurora::before {
+  background: linear-gradient(180deg, #00f5d4, #a78bfa, #ff66dc);
+}
+.ach-card-v2.tier-aurora .ach-tier-badge {
+  background: linear-gradient(110deg, #00f5d4, #c084fc, #ff66dc);
+  border-color: transparent;
+  color: #071214;
+}
+
+.ach-card-v2.is-archived {
+  opacity: 0.9;
+}
+
+/* 可折叠「已领取档案」抽屉按钮 */
+.ach-claimed-drawer {
+  margin-top: 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.03);
+  overflow: hidden;
+}
+
+.ach-claimed-toggle {
+  width: 100%;
+  padding: 11px 13px;
+  border: 0;
+  background: transparent;
+  color: #e8f1ee;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.ach-claimed-toggle-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.ach-claimed-count-pill {
+  padding: 1.5px 7px;
+  border-radius: 999px;
+  background: rgba(52, 211, 153, 0.16);
+  color: #84f7b8;
+  font-size: 10.5px;
+  font-family: var(--font-mono);
+}
+
+.ach-claimed-toggle-hint {
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(210, 224, 218, 0.72);
+}
+
+.ach-claimed-drawer-body {
+  padding: 0 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ach-claimed-drawer-body[hidden] {
+  display: none;
+}
+
+/* 白昼主题：重构四阶成就卡片与折叠归档高对比适配 */
+html[data-studio-light="day"] .ach-card-v2 {
+  background: #ffffff;
+  border-color: rgba(16, 36, 26, 0.14);
+}
+
+html[data-studio-light="day"] .ach-card-title {
+  color: #13251d;
+}
+
+html[data-studio-light="day"] .ach-card-v2 .ach-item-group {
+  background: rgba(16, 36, 26, 0.07);
+  color: #3a5247;
+}
+
+html[data-studio-light="day"] .ach-card-v2 .ach-item-desc {
+  color: #465d52;
+}
+
+html[data-studio-light="day"] .ach-card-v2 .ach-prog-bar {
+  background: rgba(16, 36, 26, 0.09);
+}
+
+html[data-studio-light="day"] .ach-card-v2.tier-bronze {
+  --ach-tier-accent: #b56c2c;
+  --ach-medallion-bg: linear-gradient(145deg, #fdf3e7, #f5dec6);
+  --ach-medallion-border: rgba(181, 108, 44, 0.36);
+  border-color: rgba(181, 108, 44, 0.34);
+  background: linear-gradient(135deg, #fffaf4, #ffffff);
+}
+html[data-studio-light="day"] .ach-card-v2.tier-bronze .ach-tier-badge {
+  background: rgba(181, 108, 44, 0.14);
+  border-color: rgba(181, 108, 44, 0.32);
+  color: #8a4b14;
+}
+
+html[data-studio-light="day"] .ach-card-v2.tier-silver {
+  --ach-tier-accent: #3b74ad;
+  --ach-medallion-bg: linear-gradient(145deg, #eef6ff, #d8e9fa);
+  --ach-medallion-border: rgba(59, 116, 173, 0.38);
+  border-color: rgba(59, 116, 173, 0.36);
+  background: linear-gradient(135deg, #f5faff, #ffffff);
+}
+html[data-studio-light="day"] .ach-card-v2.tier-silver .ach-tier-badge {
+  background: rgba(59, 116, 173, 0.14);
+  border-color: rgba(59, 116, 173, 0.34);
+  color: #1f4f7f;
+}
+
+html[data-studio-light="day"] .ach-card-v2.tier-gold {
+  --ach-tier-accent: #c7860a;
+  --ach-medallion-bg: linear-gradient(145deg, #fff8dc, #fae39c);
+  --ach-medallion-border: rgba(199, 134, 10, 0.45);
+  border-color: rgba(199, 134, 10, 0.44);
+  background: linear-gradient(135deg, #fffcf0, #ffffff);
+  box-shadow: 0 8px 20px -14px rgba(180, 120, 10, 0.25);
+}
+html[data-studio-light="day"] .ach-card-v2.tier-gold .ach-tier-badge {
+  background: rgba(217, 154, 16, 0.18);
+  border-color: rgba(180, 118, 12, 0.4);
+  color: #8a5200;
+}
+
+html[data-studio-light="day"] .ach-card-v2.tier-aurora {
+  --ach-tier-accent: #0d9488;
+  --ach-medallion-bg: linear-gradient(135deg, rgba(13, 148, 136, 0.16), rgba(124, 58, 237, 0.14), rgba(219, 39, 119, 0.14));
+  --ach-medallion-border: rgba(13, 148, 136, 0.46);
+  border-color: rgba(13, 148, 136, 0.44);
+  background: linear-gradient(135deg, #f0fdfb, #faf5ff 58%, #ffffff);
+  box-shadow: 0 8px 20px -14px rgba(13, 148, 136, 0.24);
+}
+html[data-studio-light="day"] .ach-card-v2.tier-aurora .ach-tier-badge {
+  background: linear-gradient(110deg, #0d9488, #7c3aed, #db2777);
+  color: #ffffff;
+}
+
+html[data-studio-light="day"] .ach-claimed-drawer {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: rgba(16, 36, 26, 0.14);
+}
+
+html[data-studio-light="day"] .ach-claimed-toggle {
+  color: #163024;
+}
+
+html[data-studio-light="day"] .ach-claimed-count-pill {
+  background: rgba(14, 124, 66, 0.12);
+  color: #0e6f3d;
+}
+
+html[data-studio-light="day"] .ach-claimed-toggle-hint {
+  color: #4f695d;
 }
 
 

@@ -826,6 +826,7 @@ export class GalleryStudioController {
       vw: this.vw,
       vh: this.vh,
       showBorderMist: false,
+      showFloatingText: false,
       animateReveal: false,
     });
     this.cardView.setMaterialTuning({ holo: this.holo, glitter: this.glitter, glare: this.glare });
@@ -879,16 +880,36 @@ export class GalleryStudioController {
     if (activeCopy) this.activeCopyId = activeCopy.i;
     const curCopyIdx = Math.max(0, copies.findIndex((c) => c.i === activeCopy?.i));
 
-    this.titleEl.textContent = def.name;
+    const cnName = getCardCnName(def);
+    this.titleEl.textContent = cnName;
     this.titleEl.dataset.rarity = def.rarity;
-    this.traitEl.textContent = def.trait;
+    if (this.traitEl) {
+      const enSub = def.name && def.name !== cnName ? def.name : '';
+      this.traitEl.textContent = enSub;
+      this.traitEl.hidden = !enSub;
+    }
 
     const gradingOn = Boolean(GAME_CONFIG.features?.gradingAndAlchemy);
     const holdCount = gradingOn ? copies.length || rec?.count || 1 : rec?.count || copies.length || 1;
-    const countLabel = gradingOn ? `持有 ${holdCount} 张` : `已收录 ×${holdCount}`;
-    const foilsLabel = rec?.foils?.length ? ` · ${rec.foils.join('/')}` : '';
-    const liveSuffix = def.isLive ? ' · LIVE 实况' : '';
-    this.metaEl.innerHTML = `${getRarityCrestSvg(def.rarity, 15)}<span>NO. ${def.serial} · ${def.rarityLabel}${liveSuffix}${foilsLabel} · ${countLabel}</span>`;
+    const serialShort = String(def.serial || '').split('/')[0];
+    const unlockedFoils = Array.isArray(rec?.foils) ? rec.foils : [];
+    const unlockedFoilKeys = [];
+    if (unlockedFoils.some((f) => String(f).includes('逆闪') || f === 'reverse')) {
+      unlockedFoilKeys.push({ key: 'reverse', label: '逆闪异画' });
+    }
+    if (unlockedFoils.some((f) => String(f).includes('棱镜') || f === 'prism')) {
+      unlockedFoilKeys.push({ key: 'prism', label: '棱镜星尘' });
+    }
+    const foilBadgesHtml = unlockedFoilKeys.length
+      ? `<span class="gallery-meta-foils">${unlockedFoilKeys
+          .map(
+            (item) =>
+              `<span class="gallery-meta-foil-icon" title="${item.label}">${getFoilCraftSvg(item.key, 15)}</span>`
+          )
+          .join('')}</span>`
+      : '';
+
+    this.metaEl.innerHTML = `${getRarityCrestSvg(def.rarity, 16)}<span class="gallery-meta-serial">NO. ${serialShort}</span><span class="gallery-meta-sep" aria-hidden="true">·</span><span class="gallery-meta-count">×${holdCount}</span>${foilBadgesHtml}`;
     this.metaEl.dataset.rarity = def.rarity;
 
     if (this.appraisalBarEl) {

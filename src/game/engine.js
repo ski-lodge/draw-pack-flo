@@ -36,7 +36,7 @@ import {
 } from './card-grading.js';
 import { currentLocalHour, daysBetween, detectFestivalToday, todayKey, weekKey } from './date-utils.js';
 import { getPackState } from './profile.js';
-import { getPackTopRarity } from '../gacha.js';
+import { getPackHardPityRarity } from '../gacha.js';
 
 /** 解析当前 URL 是否来自实体 NFC 贴纸触碰 */
 export function detectAndConsumeNfcUrl() {
@@ -550,8 +550,8 @@ export function settlePackBurst(
     profile.stats.distinctFestivals = profile.festivalKeys.length;
   }
 
-  const topPackRarity = getPackTopRarity(packDef);
-  const topPackRank = RARITY_META[topPackRarity]?.rank || 5;
+  const hardPityRarity = getPackHardPityRarity(packDef);
+  const topPackRank = RARITY_META[hardPityRarity]?.rank || 5;
 
   let firstPullFortune = null;
   if (profile.daily.lastFortuneDate !== today) {
@@ -608,8 +608,8 @@ export function finalizePackSettlement(profile, packDef, packRoll, packContext) 
   if (packContext) packContext.finalized = true;
 
   const packState = getPackState(profile, packDef.id);
-  const topPackRarity = getPackTopRarity(packDef);
-  const topPackRank = packContext?.topPackRank || RARITY_META[topPackRarity]?.rank || 5;
+  const hardPityRarity = getPackHardPityRarity(packDef);
+  const topPackRank = packContext?.topPackRank || RARITY_META[hardPityRarity]?.rank || 5;
   const hitSoftTier = (packRoll.maxRank || 1) >= 4;
   const hitHardTier = (packRoll.maxRank || 1) >= topPackRank;
 

@@ -385,20 +385,78 @@ export function getRarityCrestSvg(rarity, size = 28) {
       return `<svg class="rarity-crest crest-rare" viewBox="0 0 36 36" width="${size}" height="${size}" aria-hidden="true">
         <defs>
           <linearGradient id="rg-${uid}" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#aef7ff"/>
-            <stop offset="55%" stop-color="#3ad8ff"/>
-            <stop offset="100%" stop-color="#2563eb"/>
+            <stop offset="0%" stop-color="#7ee8ff"/>
+            <stop offset="52%" stop-color="#1cb8ff"/>
+            <stop offset="100%" stop-color="#1d4ed8"/>
           </linearGradient>
         </defs>
-        <rect x="6.5" y="6.5" width="23" height="23" rx="6" fill="url(#rg-${uid})" fill-opacity="0.16" stroke="url(#rg-${uid})" stroke-width="1.5"/>
-        <polygon points="14.5,10.5 20,18 14.5,25.5 9,18" fill="url(#rg-${uid})"/>
-        <polygon points="21.5,10.5 27,18 21.5,25.5 16,18" fill="#e0f9ff" fill-opacity="0.88"/>
+        <rect class="crest-rare-frame" x="6.5" y="6.5" width="23" height="23" rx="6" fill="url(#rg-${uid})" fill-opacity="0.2" stroke="url(#rg-${uid})" stroke-width="1.6"/>
+        <polygon class="crest-rare-facet-main" points="14.5,10.5 20,18 14.5,25.5 9,18" fill="url(#rg-${uid})"/>
+        <polygon class="crest-rare-facet-light" points="21.5,10.5 27,18 21.5,25.5 16,18" fill="#bceeff" fill-opacity="0.92" stroke="#1d8fe1" stroke-opacity="0.58" stroke-width="0.9"/>
       </svg>`;
 
     default:
       return `<svg class="rarity-crest crest-common" viewBox="0 0 36 36" width="${size}" height="${size}" aria-hidden="true">
         <circle cx="18" cy="18" r="13.5" fill="#b4c3dc" fill-opacity="0.12" stroke="#b4c3dc" stroke-opacity="0.65" stroke-width="1.4"/>
         <polygon points="18,10 25,18 18,26 11,18" fill="#d0dae8"/>
+      </svg>`;
+  }
+}
+
+/**
+ * 成就四阶徽章 SVG（铜章 / 银章 / 金章 / 极光），用于重构后成就卡片左侧纹章
+ */
+export function getAchievementTierCrestSvg(tier = 'bronze', size = 26) {
+  const uid = `ach-${tier}-${size}-${++iconUidSeq}`;
+  switch (tier) {
+    case 'aurora':
+      return `<svg class="ach-tier-svg is-aurora" viewBox="0 0 32 32" width="${size}" height="${size}" aria-hidden="true">
+        <defs>
+          <linearGradient id="${uid}" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#00f5d4"/>
+            <stop offset="50%" stop-color="#a78bfa"/>
+            <stop offset="100%" stop-color="#ff66dc"/>
+          </linearGradient>
+        </defs>
+        <circle cx="16" cy="16" r="13" fill="url(#${uid})" fill-opacity="0.18" stroke="url(#${uid})" stroke-width="1.7"/>
+        <path d="M16 5.2 18.8 13.2 26.8 16 18.8 18.8 16 26.8 13.2 18.8 5.2 16 13.2 13.2Z" fill="url(#${uid})"/>
+        <circle cx="16" cy="16" r="2.4" fill="#ffffff"/>
+      </svg>`;
+    case 'gold':
+      return `<svg class="ach-tier-svg is-gold" viewBox="0 0 32 32" width="${size}" height="${size}" aria-hidden="true">
+        <defs>
+          <linearGradient id="${uid}" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#fff1b3"/>
+            <stop offset="52%" stop-color="#f7b924"/>
+            <stop offset="100%" stop-color="#b4690e"/>
+          </linearGradient>
+        </defs>
+        <polygon points="16,3.2 28.2,16 16,28.8 3.8,16" fill="url(#${uid})" fill-opacity="0.2" stroke="url(#${uid})" stroke-width="1.7"/>
+        <path d="M16 7.4 18.4 13.4 24.8 13.9 19.9 18 21.4 24.3 16 20.8 10.6 24.3 12.1 18 7.2 13.9 13.6 13.4Z" fill="url(#${uid})"/>
+      </svg>`;
+    case 'silver':
+      return `<svg class="ach-tier-svg is-silver" viewBox="0 0 32 32" width="${size}" height="${size}" aria-hidden="true">
+        <defs>
+          <linearGradient id="${uid}" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#e8f3ff"/>
+            <stop offset="55%" stop-color="#8ab8e6"/>
+            <stop offset="100%" stop-color="#3e6a9c"/>
+          </linearGradient>
+        </defs>
+        <path d="M16 3.8 26.2 7.8v7.6c0 5.9-4.3 10.4-10.2 12.8C10.1 25.8 5.8 21.3 5.8 15.4V7.8L16 3.8Z" fill="url(#${uid})" fill-opacity="0.2" stroke="url(#${uid})" stroke-width="1.65" stroke-linejoin="round"/>
+        <polygon points="16,9.2 21.6,15.6 16,22.2 10.4,15.6" fill="url(#${uid})"/>
+      </svg>`;
+    default:
+      return `<svg class="ach-tier-svg is-bronze" viewBox="0 0 32 32" width="${size}" height="${size}" aria-hidden="true">
+        <defs>
+          <linearGradient id="${uid}" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#f2cba5"/>
+            <stop offset="55%" stop-color="#c9874f"/>
+            <stop offset="100%" stop-color="#7c471f"/>
+          </linearGradient>
+        </defs>
+        <polygon points="16,4.2 26.5,10.2 26.5,21.8 16,27.8 5.5,21.8 5.5,10.2" fill="url(#${uid})" fill-opacity="0.18" stroke="url(#${uid})" stroke-width="1.65" stroke-linejoin="round"/>
+        <polygon points="16,10 21.8,16 16,22 10.2,16" fill="url(#${uid})"/>
       </svg>`;
   }
 }

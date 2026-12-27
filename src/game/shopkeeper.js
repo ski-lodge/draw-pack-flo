@@ -965,14 +965,38 @@ export function buildShopClosedDialogue(profile, customLine = null) {
   };
 }
 
+/** 检查卡盒中是否所有槽位都已至少切换到第二遍（每个卡包访问次数 >= 2） */
+export function hasCompletedSecondPassAllSlots(sess) {
+  const total = sess?.slots?.length || 0;
+  if (total <= 0) return false;
+  const visits = sess?.slotVisitCounts;
+  if (!Array.isArray(visits) || visits.length < total) return false;
+  for (let i = 0; i < total; i++) {
+    if ((Number(visits[i]) || 0) < 2) return false;
+  }
+  return true;
+}
+
 /** 摇包 / 换包累计折腾时的递进催促与「气到打烊」惩罚判定 */
-export function evaluateShopkeeperFuss(profile, sess, now = new Date()) {
+export function evaluateShopkeeperFuss(profile, sess, now = new Date(), { source = 'shake' } = {}) {
   if (!sess || !isPackBoxUnlocked(profile)) return null;
   const sk = ensureShopkeeperState(profile, now);
   const today = todayKey(now);
 
   if (isShopClosedToday(profile, now)) {
     return buildShopClosedDialogue(profile);
+  }
+
+  // 切换卡包：至少全部卡包都切换到第二遍后才开始计入折腾度并触发对话，且触发频率大幅降低（每 3 次切换计 1 次）；摇包频率保持不变
+  if (source === 'switch') {
+    if (!hasCompletedSecondPassAllSlots(sess)) {
+      return null;
+    }
+    sess.postPassSwitchTicks = (sess.postPassSwitchTicks || 0) + 1;
+    if (sess.postPassSwitchTicks % 3 !== 1) {
+      return null;
+    }
+    sess.fussCount = (sess.fussCount || 0) + 1;
   }
 
   // 当日尚未重开过，且折腾次数达到老板极限 -> 发火打烊！

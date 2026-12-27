@@ -38,6 +38,7 @@ import {
   parseDateKey,
   renderFortuneCalendarHtml,
   shiftCalendarMonth,
+  shiftDateKey,
 } from './ui/fortune-calendar.js';
 import {
   getAllIps,
@@ -72,7 +73,7 @@ import {
   steerRemainingTear,
   tearYAt,
 } from './physics.js';
-import { generatePackRoll, getPackTopRarity } from './gacha.js';
+import { generatePackRoll, getPackHardPityRarity } from './gacha.js';
 import { getPackState, loadLocalProfile } from './game/profile.js';
 import {
   computeTotalCollectionRarityScore,
@@ -174,6 +175,7 @@ import { IP_BURST_PALETTES, PEEK_PIXEL_PALETTE, VfxRenderer } from './render/vfx
 import { GalleryStudioController } from './render/gallery-stage.js';
 import { createFeatureGuideController } from './ui/feature-guide.js';
 import {
+  getAchievementTierCrestSvg,
   getBuffIconSvg,
   getFoilCraftSvg,
   getRankCrestSvg,
@@ -825,6 +827,7 @@ themeModeBtn.addEventListener('click', () => {
 /* ---------- 玩家存档、云同步与当前卡包状态 ---------- */
 const nfcEntryInfo = detectAndConsumeNfcUrl();
 let activeAchCategory = 'all';
+let achClaimedExpanded = false;
 let shareDraftTarget = null; // { packId, cardId, foilKey }
 let profile = loadLocalProfile(null);
 let activePack = getPackById(nfcEntryInfo.packParam || profile.activePackId);
@@ -2239,6 +2242,8 @@ function ensureActiveBoxSession() {
       fussCount: 0,
       lastNagLevel: 0,
       wasNaggedThisRound: false,
+      slotVisitCounts: [],
+      postPassSwitchTicks: 0,
       multiMode: false,
       selectedIndices: new Set(),
     };
@@ -2257,6 +2262,16 @@ function ensureActiveBoxSession() {
   }
   syncBoxSlotsWithPityAndWish(sess);
   if (sess.activeIdx >= sess.slots.length) sess.activeIdx = 0;
+  if (!Array.isArray(sess.slotVisitCounts)) sess.slotVisitCounts = [];
+  while (sess.slotVisitCounts.length < sess.slots.length) {
+    sess.slotVisitCounts.push(0);
+  }
+  if (sess.slotVisitCounts.length > sess.slots.length) {
+    sess.slotVisitCounts.length = sess.slots.length;
+  }
+  if ((sess.slotVisitCounts[sess.activeIdx] || 0) < 1) {
+    sess.slotVisitCounts[sess.activeIdx] = 1;
+  }
   for (const idx of [...sess.selectedIndices]) {
     if (idx >= sess.slots.length) sess.selectedIndices.delete(idx);
   }
@@ -2265,6 +2280,16 @@ function ensureActiveBoxSession() {
     sess.selectedIndices.clear();
   }
   return sess;
+}
+
+function resetBoxSessionFuss(sess) {
+  if (!sess) return;
+  sess.fussCount = 0;
+  sess.lastNagLevel = 0;
+  sess.wasNaggedThisRound = false;
+  sess.postPassSwitchTicks = 0;
+  const len = sess.slots?.length || 0;
+  sess.slotVisitCounts = Array.from({ length: len }, (_, i) => (i === sess.activeIdx ? 1 : 0));
 }
 
 let shopkeeperVoiceWaveTimer = null;
@@ -2368,9 +2393,7 @@ function handleReopenShop() {
   const res = reopenShopWithStardust(profile);
   const sess = ipBoxSessions.get(activePack.id);
   if (sess) {
-    sess.fussCount = 0;
-    sess.lastNagLevel = 0;
-    sess.wasNaggedThisRound = false;
+    resetBoxSessionFuss(sess);
   }
   persistProfile({ immediate: true });
   updateHud();
@@ -2414,9 +2437,9 @@ function triggerShopkeeperPullReaction({
   }
 }
 
-function maybeTriggerShopkeeperNag(sess) {
+function maybeTriggerShopkeeperNag(sess, { source = 'shake' } = {}) {
   if (!sess || !isPackBoxUnlocked(profile)) return;
-  const dlg = evaluateShopkeeperFuss(profile, sess);
+  const dlg = evaluateShopkeeperFuss(profile, sess, new Date(), { source });
   if (!dlg) return;
 
   if (dlg.recordNagStat) {
@@ -2466,6 +2489,12 @@ function renderPackBoxTray() {
     syncShopClosedUi();
     return;
   }
+
+  // 同 IP 卡盒内重绘前记录横向/纵向滚动位置，防止点击靠后的卡包后弹回第 1 包
+  const sameIpBox = packBoxTray.dataset.ip === activeIp.id;
+  const prevListEl = sameIpBox ? packBoxTray.querySelector('.pbox-list') : null;
+  const prevScrollLeft = prevListEl ? prevListEl.scrollLeft : 0;
+  const prevScrollTop = prevListEl ? prevListEl.scrollTop : 0;
 
   packBoxTray.classList.remove('is-locked');
   const sess = ensureActiveBoxSession();
@@ -2548,6 +2577,11 @@ function renderPackBoxTray() {
   `;
   packBoxTray.dataset.ip = activeIp.id;
   packBoxTray.hidden = false;
+  const nextListEl = packBoxTray.querySelector('.pbox-list');
+  if (nextListEl && sameIpBox) {
+    nextListEl.scrollLeft = prevScrollLeft;
+    nextListEl.scrollTop = prevScrollTop;
+  }
   syncShopClosedUi();
 }
 
@@ -2598,7 +2632,7 @@ function selectPackBoxSlot(idx) {
 
   const dir = idx > sess.activeIdx ? 1 : -1;
   sess.activeIdx = idx;
-  sess.fussCount += 1;
+  sess.slotVisitCounts[idx] = (sess.slotVisitCounts[idx] || 0) + 1;
   const slot = sess.slots[idx];
   currentTheme = slot.theme;
   currentPackRoll = slot.roll;
@@ -2616,7 +2650,7 @@ function selectPackBoxSlot(idx) {
   }
   renderPackBoxTray();
   renderDevShakeInspector();
-  maybeTriggerShopkeeperNag(sess);
+  maybeTriggerShopkeeperNag(sess, { source: 'switch' });
 }
 
 function renderBoxExpandModal() {
@@ -2953,7 +2987,7 @@ function executeMultiPackBurst(plan) {
   let uidSeq = 0;
 
   const basePackState = getActivePackState();
-  const topPackRank = RARITY_META[getPackTopRarity(activePack)]?.rank || 5;
+  const topPackRank = RARITY_META[getPackHardPityRarity(activePack)]?.rank || 5;
   // 本地模拟多包连抽内逐包大小保底推进（实际 profile.pity 在全部翻完后结算，避免翻前剧透）
   const simPity = {
     soft: Number(basePackState?.pity?.soft) || 0,
@@ -3092,9 +3126,7 @@ function executeMultiPackBurst(plan) {
   if (sess) {
     sess.multiMode = false;
     sess.selectedIndices.clear();
-    sess.fussCount = 0;
-    sess.lastNagLevel = 0;
-    sess.wasNaggedThisRound = false;
+    resetBoxSessionFuss(sess);
     const usedThemes = sess.slots.filter((s) => !s.consumed).map((s) => s.theme);
     for (let idx = 0; idx < sess.slots.length; idx++) {
       if (sess.slots[idx]?.consumed) {
@@ -3518,7 +3550,7 @@ function updateHud() {
   const hardCur = clamp(packState.pity.hard || 0, 0, hardMax - 1);
   const softRem = Math.max(1, softMax - softCur);
   const hardRem = Math.max(1, hardMax - hardCur);
-  const topRar = getPackTopRarity(activePack);
+  const topRar = getPackHardPityRarity(activePack);
   const topShort = topRar === 'live' ? 'LIVE' : '秘藏';
 
   const isGodReady = armedGodBuff || devForceGodOnce || Boolean(currentPackRoll?.isGodPack && (stageState === 'enter' || stageState === 'idle') && armedGodBuff);
@@ -3742,14 +3774,14 @@ function shakePackPeek() {
     vfxRenderer.emitTearEndPixelParticles(entries, tearVertices);
   }
 
-  // 卡包盒计数与老板催促彩蛋检测
+  // 卡包盒计数与老板催促彩蛋检测（摇包频率保持不变）
   if (isPackBoxUnlocked(profile)) {
     const sess = ensureActiveBoxSession();
     const activeSlot = sess.slots[sess.activeIdx];
     if (activeSlot) activeSlot.shakes = (activeSlot.shakes || 0) + 1;
     sess.fussCount += 1;
     renderPackBoxTray();
-    maybeTriggerShopkeeperNag(sess);
+    maybeTriggerShopkeeperNag(sess, { source: 'shake' });
   }
   renderDevShakeInspector();
 
@@ -4863,10 +4895,12 @@ function renderCodexModal() {
     (c) => !c.featureFlag || Boolean(GAME_CONFIG.features?.[c.featureFlag])
   )
     .map((c) => {
-      const iconHtml =
-        c.key === 'reverse' || c.key === 'prism'
+      const iconHtml = Array.isArray(c.foilKeys)
+        ? c.foilKeys.map((k) => getFoilCraftSvg(k, 24)).join('')
+        : c.key === 'reverse' || c.key === 'prism'
           ? getFoilCraftSvg(c.key, 30)
           : UI_ICONS.wish;
+      const iconClass = Array.isArray(c.foilKeys) ? 'codex-craft-icon is-pair' : 'codex-craft-icon';
       const rulesHtml = Array.isArray(c.rules)
         ? `<ul class="codex-craft-rules">${c.rules
             .map(
@@ -4877,7 +4911,7 @@ function renderCodexModal() {
         : '';
       return `<article class="codex-craft-card">
       <div class="codex-craft-head">
-        <div class="codex-craft-icon">${iconHtml}</div>
+        <div class="${iconClass}">${iconHtml}</div>
         <div class="codex-craft-meta">
           <h4 class="codex-craft-title">${c.title}</h4>
         </div>
@@ -5281,27 +5315,9 @@ function renderBinderGrid() {
     binderWishHint.innerHTML = '';
   }
 
-  if (selectorCount > 0 || wishCount > 0) {
-    const parts = [];
-    if (selectorCount > 0) {
-      parts.push(
-        wishCount > 0
-          ? `${UI_ICONS.selector} 自选契约 ×${selectorCount}`
-          : `${UI_ICONS.selector} 自选契约 ×${selectorCount} · 点击未收录卡确认收录`
-      );
-    }
-    if (wishCount > 0) {
-      parts.push(
-        selectorCount > 0
-          ? `${UI_ICONS.wish} 定轨符 ×${wishCount}`
-          : `${UI_ICONS.wish} 心愿定轨符 ×${wishCount} · 点击「心愿」锁定目标`
-      );
-    }
-    selectorBanner.hidden = false;
-    selectorBanner.innerHTML = parts.join(' &nbsp;·&nbsp; ');
-  } else {
-    selectorBanner.hidden = true;
-  }
+  // 图鉴中隐藏自选契约与定轨符顶部横幅提示（点击未收录卡/心愿按钮时的二次确认交互照常生效）
+  selectorBanner.hidden = true;
+  selectorBanner.innerHTML = '';
 
   const gradingOn = isGradingAlchemyEnabled();
   if (!gradingOn) binderSortMode = 'serial';
@@ -5411,10 +5427,11 @@ function renderBinderGrid() {
           : '';
       const cropPct = `${Math.round((def.cropY ?? 0.35) * 100)}%`;
       const cnTitle = getCardCnName(def);
+      const serialShort = String(def.serial || '').split('/')[0];
       const subTextHtml =
         gradingOn && unlocked && bestApp
-          ? `<span class="binder-rscore-txt" title="NO. ${def.serial} · 超越 ${bestApp.beatPctStr} 卡牌">珍稀 <b>${bestApp.rarityScore.toLocaleString()}</b></span>`
-          : `<span>NO. ${def.serial}</span>`;
+          ? `<span class="binder-rscore-txt" title="NO. ${serialShort} · 超越 ${bestApp.beatPctStr} 卡牌">珍稀 <b>${bestApp.rarityScore.toLocaleString()}</b></span>`
+          : `<span>NO. ${serialShort}</span>`;
 
       return `<div
         class="binder-slot ${unlocked ? 'unlocked' : 'locked'}${canSelect ? ' selectable-locked' : ''}${canForge ? ' forgeable-locked' : ''}${isWished ? ' is-wished-slot' : ''} rarity-${def.rarity}${def.fullArt ? ' full-art-slot' : ''}"
@@ -6436,44 +6453,105 @@ function renderAchModal() {
   ).join('');
 
   const activeAchs = getActiveAchievements();
+  const tierWeight = { aurora: 4, gold: 3, silver: 2, bronze: 1 };
   const isAchClaimable = (ach) => Boolean(profile.achievements[ach.id]) && !claimedMap[ach.id];
+  const isAchClaimed = (ach) => Boolean(profile.achievements[ach.id]) && Boolean(claimedMap[ach.id]);
+
   const visibleAchs = activeAchs.filter((a) => Boolean(a.visible));
-  const sortedVisibleAchs = [...visibleAchs].sort((a, b) => {
-    const ca = isAchClaimable(a) ? 0 : profile.achievements[a.id] ? 2 : 1;
-    const cb = isAchClaimable(b) ? 0 : profile.achievements[b.id] ? 2 : 1;
-    return ca - cb;
-  });
   const hiddenAchs = activeAchs.filter((a) => !a.visible);
   const unlockedVisibleCount = visibleAchs.filter((a) => Boolean(profile.achievements[a.id])).length;
-  const unlockedHiddenAchs = hiddenAchs
-    .filter((a) => Boolean(profile.achievements[a.id]))
+  const unlockedHiddenCount = hiddenAchs.filter((a) => Boolean(profile.achievements[a.id])).length;
+
+  // 1. 待领取（里程碑 + 隐藏成就合并置顶，按品阶高到低排序）
+  const claimableAllAchs = activeAchs
+    .filter((a) => isAchClaimable(a))
+    .sort((a, b) => (tierWeight[b.tier] || 0) - (tierWeight[a.tier] || 0));
+
+  // 2. 进行中常驻里程碑（按完成度降序，最接近达成的排在最前面）
+  const inProgressVisibleAchs = visibleAchs
+    .filter((a) => !profile.achievements[a.id])
     .sort((a, b) => {
-      const ca = isAchClaimable(a) ? 0 : 1;
-      const cb = isAchClaimable(b) ? 0 : 1;
-      if (ca !== cb) return ca - cb;
-      return (Number(profile.achievements[b.id]) || 0) - (Number(profile.achievements[a.id]) || 0);
+      const pctA = Math.min(1, (Number(profile.stats[a.stat]) || 0) / Math.max(1, a.goal));
+      const pctB = Math.min(1, (Number(profile.stats[b.stat]) || 0) / Math.max(1, b.goal));
+      if (pctB !== pctA) return pctB - pctA;
+      return (tierWeight[b.tier] || 0) - (tierWeight[a.tier] || 0);
     });
 
-  const hiddenGroups = Array.from(new Set(unlockedHiddenAchs.map((a) => a.group)));
-  if (activeAchCategory !== 'all' && !hiddenGroups.includes(activeAchCategory)) {
+  // 3. 已领取档案（默认折叠收起，玩家有需要时再展开并按分类查看）
+  const claimedAllAchs = activeAchs
+    .filter((a) => isAchClaimed(a))
+    .sort((a, b) => {
+      const tsDiff = (Number(profile.achievements[b.id]) || 0) - (Number(profile.achievements[a.id]) || 0);
+      if (tsDiff !== 0) return tsDiff;
+      return (tierWeight[b.tier] || 0) - (tierWeight[a.tier] || 0);
+    });
+
+  const claimedGroups = Array.from(new Set(claimedAllAchs.map((a) => a.group)));
+  if (activeAchCategory !== 'all' && !claimedGroups.includes(activeAchCategory)) {
     activeAchCategory = 'all';
   }
-  const filteredHiddenAchs =
+  const filteredClaimedAchs =
     activeAchCategory === 'all'
-      ? unlockedHiddenAchs
-      : unlockedHiddenAchs.filter((a) => a.group === activeAchCategory);
+      ? claimedAllAchs
+      : claimedAllAchs.filter((a) => a.group === activeAchCategory);
 
-  const hiddenFilterHtml = hiddenGroups.length
-    ? `<div class="ach-filter-row">
-        <button type="button" class="ach-filter-pill${activeAchCategory === 'all' ? ' active' : ''}" data-ach-cat="all">全部 (${unlockedHiddenAchs.length})</button>
-        ${hiddenGroups
-          .map((g) => {
-            const cnt = unlockedHiddenAchs.filter((a) => a.group === g).length;
-            return `<button type="button" class="ach-filter-pill${activeAchCategory === g ? ' active' : ''}" data-ach-cat="${g}">${g} (${cnt})</button>`;
-          })
-          .join('')}
-      </div>`
-    : '';
+  const renderAchCardV2 = (ach, mode) => {
+    const tierKey = ach.tier || 'bronze';
+    const tierMeta = ACHIEVEMENT_TIERS[tierKey] || ACHIEVEMENT_TIERS.bronze;
+    const rewardLabel = formatRewardText(ach.reward);
+    const isHidden = !ach.visible;
+    const curVal = Math.min(ach.goal, Number(profile.stats[ach.stat]) || 0);
+    const pct = Math.min(100, Math.round((curVal / Math.max(1, ach.goal)) * 100));
+    const ts = Number(profile.achievements[ach.id]) || 0;
+    const dateStr = ts ? new Date(ts).toLocaleDateString('zh-CN') : '';
+
+    const rightSlot =
+      mode === 'claimable'
+        ? `<button type="button" class="ach-claim-btn" data-claim-ach="${ach.id}">领取奖励</button>`
+        : mode === 'claimed'
+          ? `<span class="ach-item-claimed-tag">${dateStr || '已领取'} ✓</span>`
+          : `<span class="ach-item-reward">${rewardLabel}</span>`;
+
+    const stateCls =
+      mode === 'claimable'
+        ? 'done is-claimable'
+        : mode === 'claimed'
+          ? 'done is-archived'
+          : 'visible-locked';
+
+    const descExtra =
+      mode === 'claimable' && rewardLabel
+        ? ` · 奖励：${rewardLabel}`
+        : mode === 'claimed' && rewardLabel
+          ? ` · ${rewardLabel}`
+          : '';
+
+    const progHtml =
+      mode === 'progress'
+        ? `<div class="ach-card-prog">
+            <div class="ach-visible-prog-row"><span>${curVal} / ${ach.goal}</span><span>${pct}%</span></div>
+            <div class="ach-prog-bar"><i style="width:${pct}%"></i></div>
+          </div>`
+        : '';
+
+    return `<article class="ach-item ach-card-v2 ${stateCls} tier-${tierKey}">
+      <div class="ach-card-medallion" aria-hidden="true">${getAchievementTierCrestSvg(tierKey, 24)}</div>
+      <div class="ach-card-body">
+        <div class="ach-card-head">
+          <div class="ach-card-title-wrap">
+            <strong class="ach-card-title">${ach.title}</strong>
+            <div class="ach-card-tags">
+              <span class="ach-tier-badge">${tierMeta.label}</span>
+              <i class="ach-item-group">${isHidden ? `隐藏 · ${ach.group}` : ach.group}</i>
+            </div>
+          </div>
+          ${rightSlot}
+        </div>
+        <p class="ach-item-desc">${ach.desc}${descExtra}</p>
+        ${progHtml}
+      </div>
+    </article>`;
+  };
 
   const revealedHintIds = Array.isArray(profile.revealedHints) ? profile.revealedHints : [];
   const activeClues = revealedHintIds
@@ -6494,6 +6572,13 @@ function renderAchModal() {
         </div>`
       : '';
 
+  const claimableSectionHtml = claimableAllAchs.length
+    ? `<div class="ach-section-head">
+        <span class="ach-section-title">${UI_ICONS.trophy}<span>待领取奖励 · ${claimableAllAchs.length}</span></span>
+      </div>
+      <div class="ach-grid-inner">${claimableAllAchs.map((a) => renderAchCardV2(a, 'claimable')).join('')}</div>`
+    : '';
+
   const cluesHtml = activeClues.length
     ? `<div class="ach-section-head">
         <span class="ach-section-title">${UI_ICONS.oracle}<span>占卜线索 (${activeClues.length})</span></span>
@@ -6512,66 +6597,47 @@ function renderAchModal() {
         .join('')}</div>`
     : '';
 
-  const visibleMilestoneHtml = `
+  const inProgressMilestoneHtml = `
     <div class="ach-section-head">
-      <span class="ach-section-title">${UI_ICONS.trophy}<span>累计里程碑 · ${unlockedVisibleCount}/${visibleAchs.length}</span></span>
+      <span class="ach-section-title">${UI_ICONS.trophy}<span>进行中里程碑 · 已完成 ${unlockedVisibleCount}/${visibleAchs.length}</span></span>
     </div>
-    <div class="ach-grid-inner">${sortedVisibleAchs
-      .map((ach) => {
-        const done = Boolean(profile.achievements[ach.id]);
-        const claimable = done && !claimedMap[ach.id];
-        const curVal = Math.min(ach.goal, Number(profile.stats[ach.stat]) || 0);
-        const pct = Math.min(100, Math.round((curVal / Math.max(1, ach.goal)) * 100));
-        const rewardLabel = formatRewardText(ach.reward);
-        const tierMeta = ACHIEVEMENT_TIERS[ach.tier] || ACHIEVEMENT_TIERS.bronze;
-        const rightSlot = claimable
-          ? `<button type="button" class="ach-claim-btn" data-claim-ach="${ach.id}">领取奖励</button>`
-          : done
-            ? `<span class="ach-item-claimed-tag">已领取 ✓</span>`
-            : `<span class="ach-item-reward">${rewardLabel}</span>`;
-        return `<div class="ach-item ${claimable ? 'done is-claimable' : done ? 'done' : 'visible-locked'} tier-${ach.tier || 'bronze'}">
-          <div class="ach-item-top">
-            <span class="ach-item-title"><span class="ach-tier-badge">${tierMeta.label}</span><i class="ach-item-group">${ach.group}</i>${ach.title}</span>
-            ${rightSlot}
-          </div>
-          <p class="ach-item-desc">${ach.desc}${claimable && rewardLabel ? ` · 奖励：${rewardLabel}` : ''}</p>
-          ${
-            done
-              ? ''
-              : `<div class="ach-visible-prog-row"><span>${curVal} / ${ach.goal}</span><span>${pct}%</span></div>
-                 <div class="ach-prog-bar"><i style="width:${pct}%"></i></div>`
-          }
-        </div>`;
-      })
-      .join('')}</div>`;
+    ${
+      inProgressVisibleAchs.length
+        ? `<div class="ach-grid-inner">${inProgressVisibleAchs.map((a) => renderAchCardV2(a, 'progress')).join('')}</div>`
+        : `<div class="ach-mystery-empty ach-mystery-compact"><span>全部常驻里程碑已达成，继续探索隐藏成就吧！</span></div>`
+    }`;
 
-  const hiddenBodyHtml =
-    unlockedHiddenAchs.length === 0
-      ? `<div class="ach-mystery-empty ach-mystery-compact">
-          <span>尚未发现隐藏成就 (0 / ${hiddenAchs.length})</span>
-        </div>`
-      : `<div class="ach-grid-inner">${filteredHiddenAchs
-          .map((ach) => {
-            const claimable = !claimedMap[ach.id];
-            const rewardLabel = formatRewardText(ach.reward);
-            const tierMeta = ACHIEVEMENT_TIERS[ach.tier] || ACHIEVEMENT_TIERS.bronze;
-            const ts = Number(profile.achievements[ach.id]) || 0;
-            const dateStr = ts ? new Date(ts).toLocaleDateString('zh-CN') : '';
-            const rightSlot = claimable
-              ? `<button type="button" class="ach-claim-btn" data-claim-ach="${ach.id}">领取奖励</button>`
-              : `<span class="ach-item-claimed-tag">${dateStr || '已领取'} ✓</span>`;
-            return `<div class="ach-item done${claimable ? ' is-claimable' : ''} tier-${ach.tier || 'bronze'}">
-              <div class="ach-item-top">
-                <span class="ach-item-title"><span class="ach-tier-badge">${tierMeta.label}</span><i class="ach-item-group">${ach.group}</i>${ach.title}</span>
-                ${rightSlot}
-              </div>
-              <p class="ach-item-desc">${ach.desc}${rewardLabel ? ` · ${rewardLabel}` : ''}</p>
-            </div>`;
+  const claimedFilterHtml = claimedGroups.length > 1
+    ? `<div class="ach-filter-row">
+        <button type="button" class="ach-filter-pill${activeAchCategory === 'all' ? ' active' : ''}" data-ach-cat="all">全部 (${claimedAllAchs.length})</button>
+        ${claimedGroups
+          .map((g) => {
+            const cnt = claimedAllAchs.filter((a) => a.group === g).length;
+            return `<button type="button" class="ach-filter-pill${activeAchCategory === g ? ' active' : ''}" data-ach-cat="${g}">${g} (${cnt})</button>`;
           })
-          .join('')}</div>`;
+          .join('')}
+      </div>`
+    : '';
 
-  const hiddenPct = Math.round((unlockedHiddenAchs.length / Math.max(1, hiddenAchs.length)) * 100);
-  const totalUnlockedActiveAch = unlockedVisibleCount + unlockedHiddenAchs.length;
+  const claimedArchiveHtml = claimedAllAchs.length
+    ? `<section class="ach-claimed-drawer${achClaimedExpanded ? ' is-open' : ''}">
+        <button type="button" class="ach-claimed-toggle" data-toggle-claimed-ach="1" aria-expanded="${String(achClaimedExpanded)}">
+          <span class="ach-claimed-toggle-left">
+            ${UI_ICONS.stardust}
+            <span>已领取成就档案</span>
+            <em class="ach-claimed-count-pill">${claimedAllAchs.length}</em>
+          </span>
+          <span class="ach-claimed-toggle-hint">${achClaimedExpanded ? '收起 ▴' : '展开查看 ▾'}</span>
+        </button>
+        <div class="ach-claimed-drawer-body"${achClaimedExpanded ? '' : ' hidden'}>
+          ${claimedFilterHtml}
+          <div class="ach-grid-inner">${filteredClaimedAchs.map((a) => renderAchCardV2(a, 'claimed')).join('')}</div>
+        </div>
+      </section>`
+    : '';
+
+  const hiddenPct = Math.round((unlockedHiddenCount / Math.max(1, hiddenAchs.length)) * 100);
+  const totalUnlockedActiveAch = unlockedVisibleCount + unlockedHiddenCount;
   const statStripHtml = gradingOn
     ? `<span class="ach-mini-pill">总珍稀 <b>${(rankInfo.totalRarityScore || 0).toLocaleString()}</b>分</span>
       <span class="ach-mini-pill">SSS无瑕 <b>${rankInfo.sssCount || 0}</b></span>
@@ -6593,7 +6659,7 @@ function renderAchModal() {
       <div class="ach-discovery-left">
         <div class="ach-discovery-head">
           <span class="ach-discovery-title">
-            隐藏成就 <b>${unlockedHiddenAchs.length}</b>/${hiddenAchs.length}
+            隐藏成就 <b>${unlockedHiddenCount}</b>/${hiddenAchs.length}
             ${todayFest ? `<em class="ach-fest-tag">${todayFest.name}</em>` : ''}
           </span>
           <span class="ach-discovery-pct">${hiddenPct}%</span>
@@ -6614,13 +6680,10 @@ function renderAchModal() {
     <div class="ach-pill-row ach-stat-strip">
       ${statStripHtml}
     </div>
+    ${claimableSectionHtml}
     ${cluesHtml}
-    ${visibleMilestoneHtml}
-    <div class="ach-section-head">
-      <span class="ach-section-title">${UI_ICONS.stardust}<span>已发现隐藏成就 · ${unlockedHiddenAchs.length}/${hiddenAchs.length}</span></span>
-    </div>
-    ${hiddenFilterHtml}
-    ${hiddenBodyHtml}
+    ${inProgressMilestoneHtml}
+    ${claimedArchiveHtml}
   `;
 
   bindRankCarouselSync(currentRankIdx);
@@ -6813,16 +6876,30 @@ sanctuaryTabs.addEventListener('click', (e) => {
 paneFortunes.addEventListener('click', (e) => {
   const actionBtn = e.target.closest('[data-cal-action]');
   if (actionBtn) {
+    if (actionBtn.disabled) return;
     sound.call('click');
     const act = actionBtn.dataset.calAction;
-    if (act === 'prev') {
+    if (act === 'prev' || act === 'prev-month') {
       const next = shiftCalendarMonth(fortuneCalYear, fortuneCalMonth, -1);
       fortuneCalYear = next.year;
       fortuneCalMonth = next.month;
-    } else if (act === 'next') {
+    } else if (act === 'next' || act === 'next-month') {
       const next = shiftCalendarMonth(fortuneCalYear, fortuneCalMonth, 1);
       fortuneCalYear = next.year;
       fortuneCalMonth = next.month;
+    } else if (act === 'prev-day') {
+      const targetDate = shiftDateKey(fortuneCalSelectedDate || todayKey(), -1);
+      fortuneCalSelectedDate = targetDate;
+      const parsed = parseDateKey(targetDate);
+      fortuneCalYear = parsed.year;
+      fortuneCalMonth = parsed.month;
+    } else if (act === 'next-day') {
+      const tk = todayKey();
+      const targetDate = shiftDateKey(fortuneCalSelectedDate || tk, 1);
+      fortuneCalSelectedDate = targetDate > tk ? tk : targetDate;
+      const parsed = parseDateKey(fortuneCalSelectedDate);
+      fortuneCalYear = parsed.year;
+      fortuneCalMonth = parsed.month;
     } else if (act === 'today') {
       resetFortuneCalendarToToday();
     }
@@ -7215,6 +7292,14 @@ paneMilestones.addEventListener('click', (e) => {
     if (res.unlockedAchievements?.length > 0) {
       setTimeout(() => announceNewAchievements(res.unlockedAchievements), 1200);
     }
+    return;
+  }
+
+  const toggleClaimedBtn = e.target.closest('[data-toggle-claimed-ach]');
+  if (toggleClaimedBtn) {
+    sound.call('click');
+    achClaimedExpanded = !achClaimedExpanded;
+    renderAchModal();
     return;
   }
 
@@ -7798,9 +7883,7 @@ function enterFreshPack() {
     if (!curSlot || curSlot.consumed || armedGodBuff || devForceGodOnce || armedLuckBuff) {
       sess.slots[sess.activeIdx] = createFreshBoxSlot(usedThemes);
     }
-    sess.fussCount = 0;
-    sess.lastNagLevel = 0;
-    sess.wasNaggedThisRound = false;
+    resetBoxSessionFuss(sess);
     sess.multiMode = false;
     sess.selectedIndices.clear();
     hideShopkeeperBubble(false);

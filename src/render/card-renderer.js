@@ -91,6 +91,7 @@ export class Card3DView {
       vw = 1280,
       vh = 720,
       showBorderMist = true,
+      showFloatingText = true,
       animateReveal = true,
       deferTextureLoad = false,
       skipTextureFetch = false,
@@ -105,6 +106,7 @@ export class Card3DView {
     this.meta = RARITY_META[def.rarity];
     this.isCoarsePointer = isCoarsePointer;
     this.showBorderMist = showBorderMist;
+    this.showFloatingText = showFloatingText;
     this.animateReveal = animateReveal;
     this.deferTextureLoad = Boolean(deferTextureLoad || skipTextureFetch);
     this.skipTextureFetch = Boolean(skipTextureFetch);
@@ -239,11 +241,11 @@ export class Card3DView {
     this.newMesh.visible = false;
     this.container.addChild(this.newMesh);
 
-    // 非预装框原画卡（Common / Rare / Holo / Ultra）：纯透明底 3D 悬浮卡名与卡号（无任何矩形区块遮挡）
+    // 非预装框原画卡（Common / Rare / Holo / Ultra）：纯透明底 3D 悬浮卡名（展馆模式通过 showFloatingText: false 隐藏）
     this.textMesh = null;
     this.textGeom = null;
     this.textShader = null;
-    if (!def.fullArt) {
+    if (!def.fullArt && this.showFloatingText) {
       const textTex = getCardFloatingTextTexture(def);
       this.textGeom = createBadgeQuad(0, 0, 1, 1);
       this.textShader = createBadge3DShader(textTex);
