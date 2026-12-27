@@ -232,7 +232,36 @@ export const FORTUNE_CATALOG = {
   ],
 };
 
+const BUILTIN_FORTUNE_CATALOG = Object.fromEntries(
+  FORTUNE_TIER_ORDER.map((tier) => [tier, (FORTUNE_CATALOG[tier] || []).map((f) => ({ ...f }))])
+);
+
 export const TOTAL_FORTUNE_COUNT = Object.values(FORTUNE_CATALOG).reduce((sum, arr) => sum + arr.length, 0);
+
+export function applyRemoteFortunes(remoteFortunes = []) {
+  if (!Array.isArray(remoteFortunes) || remoteFortunes.length === 0) return;
+  const grouped = Object.fromEntries(FORTUNE_TIER_ORDER.map((t) => [t, []]));
+  for (const item of remoteFortunes) {
+    if (!item?.text) continue;
+    const tier = FORTUNE_TIERS[item.tier] ? item.tier : 'good';
+    grouped[tier].push({
+      id: item.id || `remote-${tier}-${grouped[tier].length + 1}`,
+      seal: item.seal || FORTUNE_TIERS[tier].label,
+      omen: item.omen || FORTUNE_TIERS[tier].desc,
+      text: item.text,
+      todo: item.todo || '',
+    });
+  }
+  for (const tier of FORTUNE_TIER_ORDER) {
+    FORTUNE_CATALOG[tier] = grouped[tier].length > 0 ? grouped[tier] : BUILTIN_FORTUNE_CATALOG[tier].map((f) => ({ ...f }));
+  }
+}
+
+export function resetFortunesToBuiltin() {
+  for (const tier of FORTUNE_TIER_ORDER) {
+    FORTUNE_CATALOG[tier] = BUILTIN_FORTUNE_CATALOG[tier].map((f) => ({ ...f }));
+  }
+}
 
 export function getFortuneTierMeta(tierKey) {
   return FORTUNE_TIERS[tierKey] || FORTUNE_TIERS.good;

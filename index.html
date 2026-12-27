@@ -80,6 +80,22 @@
 
     <div class="top-right-cluster">
       <button
+        class="pack-switch-pill mail-trigger-pill"
+        id="topMailBtn"
+        type="button"
+        aria-haspopup="dialog"
+        aria-controls="mailModal"
+        title="邮件信箱 · 查收馆长通知与道具福利"
+      >
+        <svg class="v-icon" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true">
+          <rect x="2.6" y="4.2" width="14.8" height="11.6" rx="2.2" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.45"/>
+          <path d="m3.4 5.4 6.6 5.2 6.6-5.2" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="mail-trigger-text">信箱</span>
+        <em class="mail-count-pill" id="topMailBadge" hidden>0</em>
+      </button>
+
+      <button
         class="pack-switch-pill lucky-share-pill"
         id="topShareBtn"
         type="button"
@@ -466,6 +482,23 @@
       </svg>
       <em class="stage-tool-badge sound-quota-badge" id="soundChallengeBadge">3</em>
     </button>
+
+    <button
+      class="stage-tool-btn stage-mail-btn"
+      id="stageMailBtn"
+      type="button"
+      hidden
+      aria-label="邮件信箱"
+      title="邮件信箱"
+      aria-haspopup="dialog"
+      aria-controls="mailModal"
+    >
+      <svg class="v-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+        <rect x="3.2" y="5.2" width="17.6" height="13.6" rx="2.6" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.75"/>
+        <path d="m4.2 6.8 7.8 6.1 7.8-6.1" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <em class="stage-tool-badge" id="stageMailBadge" hidden>0</em>
+    </button>
   </div>
 
   <!-- 道具（好运 Buff）快捷选择浮层 -->
@@ -602,6 +635,7 @@
           <path d="M4.2 16.6c.8-3 3.1-4.6 5.8-4.6s5 1.6 5.8 4.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
         </svg>
         <i class="sync-dot mbn-sync-dot" id="mTabSyncDot" data-status="guest" aria-hidden="true"></i>
+        <em class="mbn-mail-badge" id="mTabMailBadge" hidden>0</em>
       </span>
       <span class="mbn-label">我的</span>
     </button>
@@ -692,6 +726,20 @@
             <i class="lucky-share-dot" id="mpShopkeeperDot" hidden aria-hidden="true"></i>
           </button>
         </div>
+
+        <button class="mp-mail-row" id="mpMailBtn" type="button" aria-haspopup="dialog" aria-controls="mailModal">
+          <span class="mp-mail-row-left">
+            <svg class="v-icon icon-gold" viewBox="0 0 20 20" width="17" height="17" aria-hidden="true">
+              <rect x="2.6" y="4.2" width="14.8" height="11.6" rx="2.2" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5"/>
+              <path d="m3.4 5.4 6.6 5.2 6.6-5.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span>邮件信箱</span>
+          </span>
+          <span class="mp-mail-row-right">
+            <em class="mail-count-pill" id="mpMailBadge" hidden>0</em>
+            <span aria-hidden="true">›</span>
+          </span>
+        </button>
 
         <div class="mp-pref-row">
           <button class="mp-pref-btn" id="mpThemeBtn" type="button">
@@ -874,6 +922,29 @@
         </div>
       </header>
       <div class="shopkeeper-scroll" id="shopkeeperModalBody"></div>
+    </section>
+  </div>
+
+  <!-- 馆长邮件信箱弹窗（全服通知 / 定向道具 / 卡包白名单解锁） -->
+  <div class="binder-modal mail-modal" id="mailModal" role="dialog" aria-modal="true" aria-labelledby="mailModalTitle" hidden>
+    <div class="binder-backdrop" id="mailModalBackdrop"></div>
+    <section class="binder-sheet mail-sheet">
+      <header class="binder-head">
+        <div>
+          <h2 class="binder-title art-foil-heading" id="mailModalTitle">邮件信箱</h2>
+        </div>
+        <div class="binder-actions">
+          <button class="binder-close icon-circle-btn mail-refresh-btn" id="refreshMailBtn" type="button" aria-label="刷新邮件" title="刷新邮件">
+            <svg class="v-icon" viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
+              <path d="M16 10a6 6 0 1 1-1.6-4.1M16 4v3.4h-3.4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <button class="binder-close icon-circle-btn" id="closeMailModalBtn" type="button" aria-label="关闭邮件信箱" title="关闭">
+            <svg class="v-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+      </header>
+      <div class="mail-scroll" id="mailModalBody"></div>
     </section>
   </div>
 

@@ -60,8 +60,9 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET' || req.mode === 'navigate') return;
 
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
-  if (!url.pathname.startsWith('/assets/')) return;
+  const isLocalAsset = url.origin === self.location.origin && url.pathname.startsWith('/assets/');
+  const isPbMedia = /\/api\/files\/.*\.(?:webp|png|jpg|jpeg|gif|mp4|webm|mp3|wav|ogg|m4a)$/i.test(url.pathname);
+  if (!isLocalAsset && !isPbMedia) return;
 
   const rangeHeader = req.headers.get('range');
 

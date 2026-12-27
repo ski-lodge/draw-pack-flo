@@ -147,7 +147,11 @@ export async function ensurePackAssetsCached(
     while (cursor < missingUrls.length) {
       const targetUrl = missingUrls[cursor++];
       try {
-        const res = await fetch(targetUrl, { cache: 'default' });
+        const isCrossOrigin = !targetUrl.startsWith(window.location.origin);
+        const res = await fetch(targetUrl, {
+          mode: isCrossOrigin ? 'cors' : 'same-origin',
+          cache: 'default',
+        });
         if (res && res.ok && res.status === 200) {
           if (cache) {
             await cache.put(targetUrl, res.clone()).catch(() => {});

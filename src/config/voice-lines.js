@@ -494,8 +494,40 @@ export const CARD_VOICE_LINES = {
   },
 };
 
+const REMOTE_VOICE_LINES = {};
+
+export function registerRemoteCardVoices(cards = []) {
+  for (const key of Object.keys(REMOTE_VOICE_LINES)) {
+    delete REMOTE_VOICE_LINES[key];
+  }
+  for (const c of cards || []) {
+    if (!c?.id || !c?.voiceUrl) continue;
+    const base = CARD_VOICE_LINES[c.id] || {};
+    REMOTE_VOICE_LINES[c.id] = {
+      packId: c.packId || base.packId || '',
+      rarity: c.rarity || base.rarity || 'holo',
+      speaker: base.speaker || c.cnName || c.name || '典藏角色',
+      lineJp: base.lineJp || '',
+      lineCn: base.lineCn || c.trait || c.cnName || '',
+      voiceUrl: c.voiceUrl,
+    };
+  }
+}
+
 export function getCardVoiceEntry(def) {
   if (!def) return null;
+  if (REMOTE_VOICE_LINES[def.id]) return REMOTE_VOICE_LINES[def.id];
+  if (def.voiceUrl) {
+    const base = CARD_VOICE_LINES[def.id] || {};
+    return {
+      packId: def.packId || base.packId || '',
+      rarity: def.rarity || base.rarity || 'holo',
+      speaker: base.speaker || def.cnName || def.name || '典藏角色',
+      lineJp: base.lineJp || '',
+      lineCn: base.lineCn || def.trait || def.cnName || '',
+      voiceUrl: def.voiceUrl,
+    };
+  }
   if (!VOICED_RARITIES.has(def.rarity)) return null;
   return CARD_VOICE_LINES[def.id] || null;
 }

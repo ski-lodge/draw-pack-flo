@@ -924,27 +924,263 @@ export const IP_CATALOG = [
 
 export const DEFAULT_PACK_ID = 'frieren-s01';
 
-const ALL_PACKS = IP_CATALOG.flatMap((ip) => ip.packs);
-const PACK_MAP = new Map(ALL_PACKS.map((p) => [p.id, p]));
-const IP_MAP = new Map(IP_CATALOG.map((ip) => [ip.id, ip]));
+const BUILTIN_IPS = IP_CATALOG.map((ip) => ({
+  ...ip,
+  packs: ip.packs.map((p) => ({ ...p, cards: [...p.cards] })),
+}));
+const BUILTIN_ALL_PACKS = BUILTIN_IPS.flatMap((ip) => ip.packs);
+const BUILTIN_PACK_MAP = new Map(BUILTIN_ALL_PACKS.map((p) => [p.id, p]));
+const BUILTIN_IP_MAP = new Map(BUILTIN_IPS.map((ip) => [ip.id, ip]));
+const BUILTIN_CARD_MAP = new Map(BUILTIN_ALL_PACKS.flatMap((p) => p.cards.map((c) => [c.id, c])));
+
+let activeIps = BUILTIN_IPS;
+let activePacks = BUILTIN_ALL_PACKS;
+let activePackMap = new Map(activePacks.map((p) => [p.id, p]));
+let activeIpMap = new Map(activeIps.map((ip) => [ip.id, ip]));
+let activeCardMap = new Map(BUILTIN_CARD_MAP);
+let catalogMeta = {
+  fromRemote: false,
+  strictPackWhitelist: false,
+  allowedPacks: BUILTIN_ALL_PACKS.map((p) => p.id),
+  hasZeroPacks: false,
+};
+
+const FALLBACK_FRAME_BY_RARITY = {
+  common: { frameColors: ['#e4e6eb', '#bec3ce', '#838996'], plaqueColors: LIGHT_PLAQUE, edgeColor: '#6f7582', textColor: '#191c24' },
+  rare: { frameColors: ['#233e54', '#112130', '#08111a'], plaqueColors: DARK_PLAQUE, edgeColor: '#193044', textColor: '#ebf6ff' },
+  holo: { frameColors: ['#3b417d', '#1d2147', '#0d1026'], plaqueColors: DARK_PLAQUE, edgeColor: '#2c3163', textColor: '#f0f2ff' },
+  ultra: { frameColors: ['#fff0b8', '#e0a92d', '#b87d14'], plaqueColors: GOLD_PLAQUE, edgeColor: '#8f6210', textColor: '#2e1d00' },
+  secret: { frameColors: ['#221c3b', '#443273', '#100d1e'], plaqueColors: SECRET_PLAQUE, edgeColor: '#c9a6ff', textColor: '#f7f0ff' },
+  live: { frameColors: ['#0f2b36', '#1c4d5e', '#07151c'], plaqueColors: LIVE_PLAQUE, edgeColor: '#00f5d4', textColor: '#e8fffb' },
+};
+
+function normalizeRemoteLiveMedia(rawLive, resolveUrl) {
+  if (!rawLive) return null;
+  if (typeof rawLive === 'object' && rawLive.url) {
+    const resolved = resolveUrl(rawLive.url);
+    return resolved ? { type: rawLive.type || (/\.gif(\?|$)/i.test(resolved) ? 'gif' : 'video'), url: resolved } : null;
+  }
+  if (typeof rawLive === 'string') {
+    const resolved = resolveUrl(rawLive);
+    if (!resolved) return null;
+    return { type: /\.gif(\?|$)/i.test(resolved) ? 'gif' : 'video', url: resolved };
+  }
+  return null;
+}
+
+function hydrateRemoteCard(rc, resolveUrl) {
+  const builtin = BUILTIN_CARD_MAP.get(rc.id);
+  const rarity = rc.rarity || builtin?.rarity || 'common';
+  const fallbackStyle = FALLBACK_FRAME_BY_RARITY[rarity] || FALLBACK_FRAME_BY_RARITY.common;
+  const serial = rc.serial || builtin?.serial || '001/001';
+  const image = resolveUrl(rc.image) || builtin?.image || '';
+  const thumb = resolveUrl(rc.thumb) || image || builtin?.thumb || '';
+  const liveMedia = normalizeRemoteLiveMedia(rc.liveMedia, resolveUrl) || builtin?.liveMedia || null;
+  const voiceUrl = resolveUrl(rc.voiceUrl) || builtin?.voiceUrl || null;
+  const cnName = String(rc.cnName || builtin?.cnName || '').trim();
+  const enName = String(rc.name || builtin?.name || cnName || rc.id).trim();
+  const trait = rc.trait || builtin?.trait || (cnName ? `${cnName} · ${enName}` : enName);
+
+  const card = makeCard({
+    serial,
+    id: rc.id,
+    name: enName,
+    tag: rc.tag || builtin?.tag || rarity.toUpperCase(),
+    trait,
+    rarity,
+    fullArt: rc.fullArt !== undefined ? Boolean(rc.fullArt) : Boolean(builtin?.fullArt || rarity === 'secret' || rarity === 'live'),
+    cropY: Number.isFinite(Number(rc.cropY)) ? Number(rc.cropY) : builtin?.cropY ?? 0.35,
+    image,
+    thumb,
+    liveMedia,
+    frameColors: builtin?.frameColors || fallbackStyle.frameColors,
+    plaqueColors: builtin?.plaqueColors || fallbackStyle.plaqueColors,
+    edgeColor: rc.edgeColor || builtin?.edgeColor || fallbackStyle.edgeColor,
+    textColor: rc.textColor || builtin?.textColor || fallbackStyle.textColor,
+  });
+
+  if (cnName) card.cnName = cnName;
+  if (rc.frameBg && !builtin?.frameBg) card.frameBg = rc.frameBg;
+  if (rc.isLive !== undefined) card.isLive = Boolean(rc.isLive) || Boolean(liveMedia);
+  if (voiceUrl) card.voiceUrl = voiceUrl;
+  return card;
+}
+
+/**
+ * 使用 prism-admin 后端 GET /api/prism/bootstrap 返回的动态目录更新前端卡池与严格卡包白名单
+ */
+export function applyRemoteCatalog(bootstrapData, { resolveUrl = (u) => u } = {}) {
+  if (!bootstrapData || !Array.isArray(bootstrapData.packs)) {
+    return getCatalogMeta();
+  }
+
+  const remoteCardsByPack = new Map();
+  for (const rc of bootstrapData.cards || []) {
+    if (!rc?.id || !rc?.packId) continue;
+    const card = hydrateRemoteCard(rc, resolveUrl);
+    if (!remoteCardsByPack.has(rc.packId)) remoteCardsByPack.set(rc.packId, []);
+    remoteCardsByPack.get(rc.packId).push(card);
+  }
+
+  const nextPacksByIp = new Map();
+  const nextAllPacks = [];
+
+  for (const rp of bootstrapData.packs) {
+    if (!rp?.id) continue;
+    const builtinPack = BUILTIN_PACK_MAP.get(rp.id);
+    const cards = remoteCardsByPack.get(rp.id) || [];
+    if (cards.length === 0 && !builtinPack) continue;
+    const finalCards = cards.length > 0 ? cards : [...builtinPack.cards];
+    const resolvedCover = resolveUrl(rp.coverUrl) || builtinPack?.coverThumb || finalCards[0]?.thumb || '';
+    const rawBrand = rp.brand && typeof rp.brand === 'object' ? rp.brand : {};
+    const mergedBrand = {
+      ...(builtinPack?.brand || PACK_BRAND),
+      ...rawBrand,
+      ipId: rp.ipId || builtinPack?.ipId || rawBrand.ipId || 'frieren',
+      bagStyle: rp.bagStyle || rawBrand.bagStyle || builtinPack?.brand?.bagStyle || 'atelier',
+      seriesCode: rp.seriesCode || rawBrand.seriesCode || builtinPack?.brand?.seriesCode || rp.id.toUpperCase(),
+      ipBadge: rp.shortLabel || rawBrand.ipBadge || builtinPack?.brand?.ipBadge || rp.name,
+    };
+    if (mergedBrand.coverEmblem) {
+      mergedBrand.coverEmblem = resolveUrl(mergedBrand.coverEmblem);
+    }
+
+    const rawThemes = Array.isArray(rp.themes) && rp.themes.length > 0 ? rp.themes : null;
+    const resolvedThemes = rawThemes
+      ? rawThemes
+          .map((t) => (typeof t === 'string' ? THEME_BY_NAME[t] : t && t.color ? t : null))
+          .filter(Boolean)
+      : builtinPack?.themes || PACK_THEMES;
+
+    const liveCount = finalCards.filter((c) => c.rarity === 'live' || c.isLive).length;
+    const secretCount = finalCards.filter((c) => c.rarity === 'secret').length;
+    const codeMatch = String(rp.seriesCode || rp.name || '').match(/[A-Z]\d{2}/i);
+    const packObj = {
+      id: rp.id,
+      ipId: rp.ipId || builtinPack?.ipId || 'frieren',
+      code: builtinPack?.code || (codeMatch ? codeMatch[0].toUpperCase() : rp.id.slice(0, 4).toUpperCase()),
+      name: rp.name || builtinPack?.name || rp.id,
+      shortLabel: rp.shortLabel || builtinPack?.shortLabel || rp.name || rp.id,
+      subtitle:
+        rp.description ||
+        builtinPack?.subtitle ||
+        `${finalCards.length} 张典藏卡池${secretCount ? ` · 含 ${secretCount} 张秘藏` : ''}${liveCount ? `与 ${liveCount} 张 LIVE 动卡` : ''}`,
+      isPlaceholder: false,
+      coverThumb: resolvedCover,
+      brand: mergedBrand,
+      themes: resolvedThemes.length > 0 ? resolvedThemes : PACK_THEMES,
+      cards: finalCards,
+    };
+
+    nextAllPacks.push(packObj);
+    if (!nextPacksByIp.has(packObj.ipId)) nextPacksByIp.set(packObj.ipId, []);
+    nextPacksByIp.get(packObj.ipId).push(packObj);
+  }
+
+  const nextIps = [];
+  const seenIpIds = new Set();
+  for (const rip of bootstrapData.ips || []) {
+    const packsForIp = nextPacksByIp.get(rip.id);
+    if (!packsForIp || packsForIp.length === 0) continue;
+    const builtinIp = BUILTIN_IP_MAP.get(rip.id);
+    seenIpIds.add(rip.id);
+    nextIps.push({
+      id: rip.id,
+      name: rip.name || builtinIp?.name || rip.id,
+      enName: rip.enName || builtinIp?.enName || rip.id.toUpperCase(),
+      wordmarkSub: rip.shortName || builtinIp?.wordmarkSub || String(rip.enName || rip.id).toUpperCase().slice(0, 10),
+      accent: rip.accent || builtinIp?.accent || '#32ad62',
+      isPlaceholder: false,
+      badgeLabel: builtinIp?.badgeLabel || `${packsForIp.reduce((s, p) => s + p.cards.length, 0)} 卡`,
+      description: rip.tagline || builtinIp?.description || '',
+      packs: packsForIp,
+    });
+  }
+
+  // 若有卡包的 ipId 未在 ips 表出现，自动兜底生成 IP 分组
+  for (const [ipId, packsForIp] of nextPacksByIp.entries()) {
+    if (seenIpIds.has(ipId)) continue;
+    const builtinIp = BUILTIN_IP_MAP.get(ipId);
+    nextIps.push({
+      id: ipId,
+      name: builtinIp?.name || ipId,
+      enName: builtinIp?.enName || ipId.toUpperCase(),
+      wordmarkSub: builtinIp?.wordmarkSub || ipId.toUpperCase(),
+      accent: builtinIp?.accent || '#32ad62',
+      isPlaceholder: false,
+      badgeLabel: `${packsForIp.reduce((s, p) => s + p.cards.length, 0)} 卡`,
+      description: builtinIp?.description || '',
+      packs: packsForIp,
+    });
+  }
+
+  activeIps = nextIps;
+  activePacks = nextAllPacks;
+  activePackMap = new Map(activePacks.map((p) => [p.id, p]));
+  activeIpMap = new Map(activeIps.map((ip) => [ip.id, ip]));
+  activeCardMap = new Map(activePacks.flatMap((p) => p.cards.map((c) => [c.id, c])));
+  catalogMeta = {
+    fromRemote: true,
+    strictPackWhitelist: Boolean(bootstrapData.strictPackWhitelist),
+    allowedPacks: Array.isArray(bootstrapData.allowedPacks) ? [...bootstrapData.allowedPacks] : activePacks.map((p) => p.id),
+    hasZeroPacks: activePacks.length === 0,
+  };
+
+  return getCatalogMeta();
+}
+
+export function resetCatalogToBuiltin() {
+  activeIps = BUILTIN_IPS;
+  activePacks = BUILTIN_ALL_PACKS;
+  activePackMap = new Map(activePacks.map((p) => [p.id, p]));
+  activeIpMap = new Map(activeIps.map((ip) => [ip.id, ip]));
+  activeCardMap = new Map(BUILTIN_CARD_MAP);
+  catalogMeta = {
+    fromRemote: false,
+    strictPackWhitelist: false,
+    allowedPacks: BUILTIN_ALL_PACKS.map((p) => p.id),
+    hasZeroPacks: false,
+  };
+}
+
+export function getCatalogMeta() {
+  return { ...catalogMeta, allowedPacks: [...catalogMeta.allowedPacks] };
+}
+
+export function isPackAllowed(packId) {
+  return activePackMap.has(packId);
+}
 
 export function getAllIps() {
-  return IP_CATALOG;
+  return activeIps;
 }
 
 export function getAllPacks() {
-  return ALL_PACKS;
+  return activePacks;
 }
 
 export function getPackById(packId) {
-  return PACK_MAP.get(packId) || PACK_MAP.get(DEFAULT_PACK_ID);
+  return (
+    activePackMap.get(packId) ||
+    activePacks[0] ||
+    BUILTIN_PACK_MAP.get(packId) ||
+    BUILTIN_PACK_MAP.get(DEFAULT_PACK_ID)
+  );
 }
 
 export function getIpById(ipId) {
-  return IP_MAP.get(ipId) || IP_CATALOG[0];
+  return activeIpMap.get(ipId) || activeIps[0] || BUILTIN_IP_MAP.get(ipId) || BUILTIN_IPS[0];
 }
 
 export function getIpForPack(packId) {
   const pack = getPackById(packId);
   return getIpById(pack.ipId);
+}
+
+export function findAnyCardById(cardId) {
+  return activeCardMap.get(cardId) || BUILTIN_CARD_MAP.get(cardId) || null;
+}
+
+export function getBuiltinPackName(packId) {
+  return activePackMap.get(packId)?.name || BUILTIN_PACK_MAP.get(packId)?.name || packId;
 }

@@ -43,8 +43,10 @@ import {
 import {
   getAllIps,
   getAllPacks,
+  getCatalogMeta,
   getIpForPack,
   getPackById,
+  isPackAllowed,
 } from './packs-registry.js';
 import { createSoundController } from './sound.js';
 import { createMotionShakeController } from './input/motion-shake.js';
@@ -59,6 +61,7 @@ import { createBgmController } from './audio/bgm-engine.js';
 import { createVoiceController } from './audio/voice-engine.js';
 import { createMultiStageController } from './ui/multi-stage.js';
 import { createNotificationCenter } from './ui/notification-center.js';
+import { createMailInboxController } from './ui/mail-inbox.js';
 import { getCardVoiceEntry } from './config/voice-lines.js';
 import {
   clamp,
@@ -74,7 +77,8 @@ import {
   tearYAt,
 } from './physics.js';
 import { generatePackRoll, getPackHardPityRarity } from './gacha.js';
-import { getPackState, loadLocalProfile } from './game/profile.js';
+import { getPackState, loadLocalProfile, normalizeProfile, saveLocalProfile } from './game/profile.js';
+import { applyRemoteBootstrap } from './game/remote-bootstrap.js';
 import {
   computeTotalCollectionRarityScore,
   evaluateCardAppraisal,
@@ -274,6 +278,7 @@ const mTabPackBadge = $('#mTabPackBadge');
 const mTabBinderBadge = $('#mTabBinderBadge');
 const mTabWorkshopDot = $('#mTabWorkshopDot');
 const mTabSyncDot = $('#mTabSyncDot');
+const mTabMailBadge = $('#mTabMailBadge');
 const mobileProfileModal = $('#mobileProfileModal');
 const mobileProfileBackdrop = $('#mobileProfileBackdrop');
 const mpBody = mobileProfileModal?.querySelector('.mp-body') || null;
@@ -291,6 +296,17 @@ const mpShareDot = $('#mpShareDot');
 const mpShopkeeperBtn = $('#mpShopkeeperBtn');
 const mpShopkeeperLv = $('#mpShopkeeperLv');
 const mpShopkeeperDot = $('#mpShopkeeperDot');
+const mpMailBtn = $('#mpMailBtn');
+const mpMailBadge = $('#mpMailBadge');
+const topMailBtn = $('#topMailBtn');
+const topMailBadge = $('#topMailBadge');
+const stageMailBtn = $('#stageMailBtn');
+const stageMailBadge = $('#stageMailBadge');
+const mailModal = $('#mailModal');
+const mailModalBackdrop = $('#mailModalBackdrop');
+const mailModalBody = $('#mailModalBody');
+const refreshMailBtn = $('#refreshMailBtn');
+const closeMailModalBtn = $('#closeMailModalBtn');
 const mpLetterBtn = $('#mpLetterBtn');
 const mpThemeBtn = $('#mpThemeBtn');
 const mpThemeLabel = $('#mpThemeLabel');
@@ -945,14 +961,128 @@ const cloudSync = createCloudSyncController({
     accountLabel.textContent = label;
     if (mAccountSub) mAccountSub.textContent = label;
     if (!authModal.hidden) renderAuthModal();
+    if (mailInbox) mailInbox.syncBadges();
   },
 });
+
+const mailInbox = createMailInboxController({
+  cloudSync,
+  modalEl: mailModal,
+  backdropEl: mailModalBackdrop,
+  bodyEl: mailModalBody,
+  refreshBtn: refreshMailBtn,
+  closeBtn: closeMailModalBtn,
+  topBtn: topMailBtn,
+  topBadge: topMailBadge,
+  stageBtn: stageMailBtn,
+  stageBadge: stageMailBadge,
+  mpBtn: mpMailBtn,
+  mpBadge: mpMailBadge,
+  mTabBadge: mTabMailBadge,
+  getProfile: () => profile,
+  onBeforeOpen: () => {
+    pushModalReturnContext();
+    closeAllModals({ clearStack: false });
+    syncMobileBottomNav();
+  },
+  onClose: (el) => {
+    closeSubModal(el);
+  },
+  onOpenAuth: () => {
+    if (mailModal) mailModal.hidden = true;
+    openAuthModal();
+  },
+  onPlaySound: (key) => sound.call(key),
+  onNotify: (kicker, msg, opts) => showPullBanner(kicker, msg, opts),
+  onClaimSuccess: async (res, summaryText) => {
+    const grantedPacks = Array.isArray(res?.granted?.grantPacks) ? res.granted.grantPacks : [];
+    if (grantedPacks.length > 0) {
+      await syncRemoteBootstrapConfig({ announceMail: false, reloadStageOnPackSwitch: true });
+    }
+    if (res?.profileData) {
+      profile = normalizeProfile(res.profileData);
+      const u = cloudSync.getUser();
+      if (u) saveLocalProfile(u.id, profile);
+    }
+    updateHud();
+    if (packModal && !packModal.hidden) renderPackModal();
+    if (binderModal && !binderModal.hidden) renderBinderGrid();
+    if (achModal && !achModal.hidden) renderAchModal();
+    if (mobileProfileModal && !mobileProfileModal.hidden) syncMobileMenuState();
+    showPullBanner('MAILBOX', `领取成功：${summaryText}`, { durationMs: 3600, tier: 'ultra' });
+  },
+});
+
+async function syncRemoteBootstrapConfig({
+  announceMail = false,
+  reloadStageOnPackSwitch = false,
+  preferredPackId = null,
+} = {}) {
+  const res = await cloudSync.fetchBootstrap();
+  if (res.banned) {
+    showPullBanner('ACCOUNT BANNED', res.message || '该账号已被管理员停用，请联系馆长处理', {
+      durationMs: 4200,
+    });
+    mailInbox.resetOnLogout();
+    if (!authModal.hidden) renderAuthModal();
+    return { banned: true };
+  }
+  if (!res.ok) {
+    mailInbox.syncBadges();
+    return { offline: true };
+  }
+
+  const prevPackId = activePack?.id;
+  const meta = applyRemoteBootstrap(res.data, { pbBaseUrl: res.pbBaseUrl });
+  mailInbox.setSummary(meta.mailSummary);
+
+  // 同步后台总开关（例如 gradingAndAlchemy）
+  const gradingEnabled = isGradingAlchemyEnabled();
+  document.documentElement.classList.toggle('grading-alchemy-hidden', !gradingEnabled);
+  if (tabAlchemyBtn) tabAlchemyBtn.hidden = !gradingEnabled;
+  sanctuaryTabs?.classList.toggle('is-4tabs', !gradingEnabled);
+
+  // 严格卡包白名单：确保当前选中的卡包与 IP 筛选器始终在允许列表中
+  const visiblePacks = getAllPacks();
+  const visibleIps = getAllIps();
+  if (selectedIpFilter !== 'all' && !visibleIps.some((ip) => ip.id === selectedIpFilter)) {
+    selectedIpFilter = 'all';
+  }
+
+  const desiredId = preferredPackId || activePack?.id || profile.activePackId;
+  const targetPack = visiblePacks.length > 0 ? (isPackAllowed(desiredId) ? getPackById(desiredId) : visiblePacks[0]) : getPackById(desiredId);
+  activePack = targetPack;
+  activeIp = getIpForPack(activePack.id);
+  profile.activePackId = activePack.id;
+  syncActivePackChrome();
+
+  if (reloadStageOnPackSwitch && prevPackId && prevPackId !== activePack.id && app) {
+    ipBoxSessions.delete(prevPackId);
+    await runPackPreloadWithOverlay(activePack, activeIp.id, { includeSharedSfx: false });
+    coverEmblemImg = await loadImage(activePack.brand.coverEmblem).catch(() => null);
+    bgm.setIpTheme(activeIp.id);
+    if (stageState === 'enter' || stageState === 'idle') {
+      enterFreshPack();
+    }
+  }
+
+  if (announceMail) {
+    mailInbox.announceSummaryIfNeeded(cloudSync.getUser()?.id);
+  }
+  return { ok: true, meta };
+}
 
 function getActivePackState() {
   return getPackState(profile, activePack.id);
 }
 
+function hasZeroAllowedPacks() {
+  const meta = getCatalogMeta();
+  return Boolean(meta.fromRemote && meta.strictPackWhitelist && meta.hasZeroPacks);
+}
+
 function canOpenCurrentPack() {
+  if (hasZeroAllowedPacks()) return false;
   return profile.tickets > 0 || (armedGodBuff && (profile.buffs.god || 0) > 0) || devForceGodOnce;
 }
 
@@ -961,7 +1091,11 @@ function persistProfile({ immediate = false } = {}) {
 }
 
 function syncActivePackChrome() {
-  packSwitchLabel.textContent = activePack.shortLabel;
+  if (hasZeroAllowedPacks()) {
+    packSwitchLabel.textContent = '暂无开放卡包';
+  } else {
+    packSwitchLabel.textContent = activePack.shortLabel;
+  }
   packSwitchBtn.style.setProperty('--pack-accent', activeIp.accent);
   brandWordMain.textContent = activePack.brand.logo;
   brandWordSub.textContent =
@@ -1419,6 +1553,7 @@ function syncMobileMenuState() {
   }
   renderProfileBackpack();
   syncAudioMixerUi();
+  mailInbox.syncBadges();
 }
 
 function isAnyModalOpen() {
@@ -1426,6 +1561,7 @@ function isAnyModalOpen() {
     !binderModal.hidden ||
     !codexModal.hidden ||
     Boolean(shopkeeperModal && !shopkeeperModal.hidden) ||
+    Boolean(mailModal && !mailModal.hidden) ||
     !packModal.hidden ||
     !authModal.hidden ||
     !achModal.hidden ||
@@ -1530,6 +1666,7 @@ function closeAllModals({ clearStack = true } = {}) {
   binderModal.hidden = true;
   codexModal.hidden = true;
   if (shopkeeperModal) shopkeeperModal.hidden = true;
+  if (mailModal) mailModal.hidden = true;
   packModal.hidden = true;
   authModal.hidden = true;
   achModal.hidden = true;
@@ -1761,6 +1898,9 @@ const BANNER_KICKER_MAP = {
   'DEV RESET': '测试重置',
   'DEV REWARD': '测试发放',
   'DEV FORTUNES SEEDED': '测试签语',
+  'MAILBOX': '邮件信箱',
+  'PACK WHITELIST': '卡包权限',
+  'ACCOUNT BANNED': '账号状态',
 };
 
 function normalizeBannerKicker(raw) {
@@ -2956,6 +3096,11 @@ function finalizePendingMultiPull({ silent = false } = {}) {
 }
 
 function executeMultiPackBurst(plan) {
+  if (hasZeroAllowedPacks()) {
+    sound.call('boing');
+    showPullBanner('PACK WHITELIST', '当前账号暂未开通任何卡包权限，请先查收邮件或联系馆长开通', { durationMs: 3000 });
+    return null;
+  }
   const isBoxMulti = plan.mode === 'box' && Array.isArray(plan.boxIndices) && plan.boxIndices.length >= 2;
   const totalPacks = isBoxMulti ? plan.boxIndices.length : plan.count;
 
@@ -3723,6 +3868,14 @@ function nudgeNoTicketsFeedback() {
   sound.call('boing');
   packPose.rz.v += (Math.random() < 0.5 ? -1 : 1) * 140;
   packPose.y.v -= 110;
+  if (hasZeroAllowedPacks()) {
+    showPullBanner(
+      'PACK WHITELIST',
+      '当前账号暂未开通任何卡包白名单，请查收馆长邮件或联系管理员开通',
+      { durationMs: 3200, tier: 'ultra' }
+    );
+    return;
+  }
   showPullBanner(
     'DAILY SUPPLY · 0 包',
     '卡包库存已用完 · 明日 00:00 自动补给 +1 包，或碰一碰 NFC 玩具领每日好礼',
@@ -4628,6 +4781,10 @@ function renderPackModal() {
   const allPacks = getAllPacks();
   if (packModalStats) packModalStats.hidden = true;
 
+  if (selectedIpFilter !== 'all' && !ips.some((ip) => ip.id === selectedIpFilter)) {
+    selectedIpFilter = 'all';
+  }
+
   packIpTabs.innerHTML = [
     `<button type="button" class="pack-ip-tab${selectedIpFilter === 'all' ? ' active' : ''}" data-ip="all">全部 IP (${allPacks.length})</button>`,
     ...ips.map(
@@ -4648,6 +4805,16 @@ function renderPackModal() {
     selectedIpFilter === 'all'
       ? allPacks
       : allPacks.filter((p) => p.ipId === selectedIpFilter);
+
+  if (visiblePacks.length === 0) {
+    packGrid.innerHTML = `
+      <div class="mail-empty-card" style="grid-column: 1 / -1;">
+        <strong>当前账号暂无开放卡包</strong>
+        <p>本典藏馆已开启卡包严格白名单，请联系馆长授权或前往「邮件信箱」领取解锁邀请。</p>
+      </div>
+    `;
+    return;
+  }
 
   packGrid.innerHTML = visiblePacks
     .map((pack) => {
@@ -5774,11 +5941,19 @@ authModalBackdrop.addEventListener('click', () => {
 
 async function applyLoadedAccountProfile(nextProfile, welcomeMsg) {
   profile = nextProfile;
+  await syncRemoteBootstrapConfig({ announceMail: false, preferredPackId: profile.activePackId });
   const dailyRes = settleDailyAndNfc(profile, { isNfc: false });
-  activePack = getPackById(profile.activePackId);
+  const visiblePacks = getAllPacks();
+  activePack =
+    visiblePacks.length > 0 && isPackAllowed(profile.activePackId)
+      ? getPackById(profile.activePackId)
+      : getPackById(visiblePacks[0]?.id || profile.activePackId);
   activeIp = getIpForPack(activePack.id);
+  profile.activePackId = activePack.id;
   syncActivePackChrome();
+  await runPackPreloadWithOverlay(activePack, activeIp.id, { includeSharedSfx: false });
   coverEmblemImg = await loadImage(activePack.brand.coverEmblem).catch(() => null);
+  bgm.setIpTheme(activeIp.id);
   persistProfile({ immediate: true });
   updateHud();
   resetCompanionWhisperGreeting();
@@ -5789,6 +5964,7 @@ async function applyLoadedAccountProfile(nextProfile, welcomeMsg) {
   if (welcomeMsg) {
     showPullBanner('CLOUD ARCHIVE SYNCED', welcomeMsg, { durationMs: 2800 });
   }
+  mailInbox.announceSummaryIfNeeded(cloudSync.getUser()?.id);
   if (dailyRes.unlockedAchievements.length) {
     announceNewAchievements(dailyRes.unlockedAchievements);
   }
@@ -5832,10 +6008,12 @@ authRegisterBtn.addEventListener('click', async () => {
 authSyncNowBtn.addEventListener('click', async () => {
   sound.call('click');
   const ok = await cloudSync.pushNow(profile);
+  await syncRemoteBootstrapConfig({ announceMail: false, reloadStageOnPackSwitch: true });
+  updateHud();
   renderAuthModal();
   showPullBanner(
     ok ? 'CLOUD SYNC COMPLETE' : 'OFFLINE CACHE',
-    ok ? '最新典藏数据已同步至云端' : '当前离线，数据已安全保存在本地',
+    ok ? '最新典藏数据与卡包权限已同步' : '当前离线，数据已安全保存在本地',
     { durationMs: 2200 }
   );
 });
@@ -5843,12 +6021,21 @@ authSyncNowBtn.addEventListener('click', async () => {
 authLogoutBtn.addEventListener('click', async () => {
   sound.call('click');
   const res = await cloudSync.logout();
+  mailInbox.resetOnLogout();
   profile = res.profile;
+  await syncRemoteBootstrapConfig({ announceMail: false, preferredPackId: profile.activePackId });
   resetCompanionWhisperGreeting();
   settleDailyAndNfc(profile, { isNfc: false });
-  activePack = getPackById(profile.activePackId);
+  const visiblePacks = getAllPacks();
+  activePack =
+    visiblePacks.length > 0 && isPackAllowed(profile.activePackId)
+      ? getPackById(profile.activePackId)
+      : getPackById(visiblePacks[0]?.id || profile.activePackId);
   activeIp = getIpForPack(activePack.id);
+  profile.activePackId = activePack.id;
   syncActivePackChrome();
+  coverEmblemImg = await loadImage(activePack.brand.coverEmblem).catch(() => null);
+  bgm.setIpTheme(activeIp.id);
   updateHud();
   renderAuthModal();
   if (stageState === 'enter' || stageState === 'idle') enterFreshPack();
@@ -9070,6 +9257,10 @@ window.addEventListener('keydown', (e) => {
     closeSubModal(shopkeeperModal);
     return;
   }
+  if (e.key === 'Escape' && mailModal && !mailModal.hidden) {
+    closeSubModal(mailModal);
+    return;
+  }
   if (e.key === 'Escape' && !authModal.hidden) {
     closeSubModal(authModal);
     return;
@@ -9600,7 +9791,16 @@ async function bootstrap() {
   // 1. 恢复云端会话（若有本地 Token 则拉取并合并云端存档，否则读取游客存档）
   const restored = await cloudSync.restoreSession();
   profile = restored.profile;
-  activePack = getPackById(nfcEntryInfo.packParam || profile.activePackId);
+
+  // 1.5 从 prism-admin 后端拉取严格卡包白名单、动态卡池、稀有度/保底、签语、道具与未读邮件汇总（纯静态模式自动静默降级）
+  const desiredPackAtBoot = nfcEntryInfo.packParam || profile.activePackId;
+  await syncRemoteBootstrapConfig({ announceMail: false, preferredPackId: desiredPackAtBoot });
+
+  const visiblePacksAtBoot = getAllPacks();
+  activePack =
+    visiblePacksAtBoot.length > 0 && isPackAllowed(desiredPackAtBoot)
+      ? getPackById(desiredPackAtBoot)
+      : getPackById(visiblePacksAtBoot[0]?.id || desiredPackAtBoot);
   activeIp = getIpForPack(activePack.id);
   profile.activePackId = activePack.id;
 
@@ -9926,7 +10126,10 @@ async function bootstrap() {
         showShopkeeperDialog(arrivalDlg);
       }
       syncShopClosedUi();
+      mailInbox.announceSummaryIfNeeded(restored.user?.id);
     }, 780);
+  } else {
+    mailInbox.syncBadges();
   }
 
   lastFrameMs = performance.now();

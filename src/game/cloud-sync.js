@@ -68,11 +68,28 @@ export function normalizeAccountIdentity(rawInput) {
   return { display, email };
 }
 
+export function resolveRemoteFileUrl(url, baseUrl = PB_BASE_URL) {
+  if (!url || typeof url !== 'string') return url || '';
+  const trimmed = url.trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('data:') || trimmed.startsWith('blob:')) {
+    return trimmed;
+  }
+  if (trimmed.startsWith('/api/files/')) {
+    return `${String(baseUrl || PB_BASE_URL).replace(/\/$/, '')}${trimmed}`;
+  }
+  return trimmed;
+}
+
 function translateAuthError(err) {
   const status = err?.status || 0;
   const data = err?.response?.data || err?.data || {};
+  const errCode = err?.response?.error || err?.data?.error || '';
   if (status === 0) {
     return '连接不到云存档服务，请确认服务器已启动或检查网络连接';
+  }
+  if (status === 403 || errCode === 'ACCOUNT_BANNED') {
+    return err?.response?.message || '该账号已被管理员停用，请联系馆长处理';
   }
   if (data?.email?.code === 'validation_not_unique') {
     return '这个账号名已被注册啦，可以直接点「登录」或换个名字';
@@ -83,7 +100,7 @@ function translateAuthError(err) {
   if (status === 400) {
     return '账号或密码不正确，请检查后再试';
   }
-  return err?.message || '操作失败，请稍后重试';
+  return err?.response?.message || err?.message || '操作失败，请稍后重试';
 }
 
 export function createCloudSyncController({ onStateChange } = {}) {
@@ -355,6 +372,10 @@ export function createCloudSyncController({ onStateChange } = {}) {
       localAdminActive = false;
       writeLocalAdminSession(false);
       await pb.collection('users').authWithPassword(email, password, { requestKey: null });
+      if (pb.authStore.record?.status === 'banned') {
+        pb.authStore.clear();
+        throw { status: 403, response: { error: 'ACCOUNT_BANNED', message: '该账号已被管理员停用，请联系馆长处理' } };
+      }
       const user = getUser();
       const localAccountProf = loadLocalProfile(user.id);
       const rec = await fetchOrCreateRemoteRecord(user.id, user.displayName, localAccountProf);
@@ -391,6 +412,112 @@ export function createCloudSyncController({ onStateChange } = {}) {
     pb.authStore.clear();
     setStatus('guest');
     return { user: null, profile: loadLocalProfile(null) };
+  }
+
+  function isCloudAuthenticated() {
+    return Boolean(!localAdminActive && pb.authStore.isValid && pb.authStore.record?.id);
+  }
+
+  /**
+   * 拉取 prism-admin 后端动态配置（严格卡包白名单过滤后的 IP/卡包/卡牌、6 阶稀有度、签语库、道具与未读邮件汇总）
+   * - 纯静态预览或未部署 prism-admin 后端时静默降级返回 `{ ok: false, offline: true }`
+   * - 若账号被管理员停用（403 ACCOUNT_BANNED），自动清理会话并上抛 `banned: true`
+   */
+  async function fetchBootstrap() {
+    try {
+      const data = await pb.send('/api/prism/bootstrap', {
+        method: 'GET',
+        requestKey: null,
+      });
+      if (!data || typeof data !== 'object' || !Array.isArray(data.packs)) {
+        return { ok: false, offline: true };
+      }
+      return { ok: true, data, pbBaseUrl: PB_BASE_URL };
+    } catch (err) {
+      const errCode = err?.response?.error || err?.data?.error || '';
+      if (err?.status === 403 && errCode === 'ACCOUNT_BANNED') {
+        pb.authStore.clear();
+        profileRecordId = null;
+        localAdminActive = false;
+        writeLocalAdminSession(false);
+        setStatus('guest');
+        return {
+          ok: false,
+          banned: true,
+          message: err?.response?.message || '该账号已被管理员停用，请联系馆长处理',
+        };
+      }
+      return { ok: false, offline: true };
+    }
+  }
+
+  /** 玩家拉取个人可见邮件列表（全服 + 定向邮件） */
+  async function fetchMails() {
+    if (!isCloudAuthenticated()) {
+      return { ok: false, requireLogin: true, items: [] };
+    }
+    try {
+      const res = await pb.send('/api/prism/mails', {
+        method: 'GET',
+        requestKey: null,
+      });
+      return { ok: true, items: Array.isArray(res?.items) ? res.items : [] };
+    } catch (err) {
+      const errCode = err?.response?.error || err?.data?.error || '';
+      if (err?.status === 403 && errCode === 'ACCOUNT_BANNED') {
+        return { ok: false, banned: true, message: err?.response?.message || '账号已被停用', items: [] };
+      }
+      return { ok: false, offline: true, message: translateAuthError(err), items: [] };
+    }
+  }
+
+  /** 标记指定邮件已读 */
+  async function markMailRead(mailId) {
+    if (!isCloudAuthenticated() || !mailId) return { ok: false };
+    try {
+      const res = await pb.send(`/api/prism/mails/${encodeURIComponent(mailId)}/read`, {
+        method: 'POST',
+        requestKey: null,
+      });
+      return { ok: true, readAt: res?.readAt || new Date().toISOString() };
+    } catch {
+      return { ok: false };
+    }
+  }
+
+  /**
+   * 事务级原子领取邮件附件（防并发双领）：
+   * 1. 先冲刷本地尚未上云的防抖存档，确保服务端基于最新存档累加附件不丢卡
+   * 2. 调用 POST /api/prism/mails/{id}/claim
+   * 3. 直接同步服务端返回的最新 profileData 至本地缓存
+   */
+  async function claimMail(mailId, currentProfile) {
+    if (!isCloudAuthenticated() || !mailId) {
+      throw new Error('请先登录云端账号后再领取邮件附件');
+    }
+    if (pendingProfile || currentProfile) {
+      await pushNow(pendingProfile || currentProfile).catch(() => {});
+    }
+    try {
+      const res = await pb.send(`/api/prism/mails/${encodeURIComponent(mailId)}/claim`, {
+        method: 'POST',
+        requestKey: null,
+      });
+      const user = getUser();
+      if (user && res?.profileData) {
+        clearTimeout(pushTimer);
+        pushTimer = null;
+        pendingProfile = null;
+        saveLocalProfile(user.id, res.profileData);
+      }
+      return res;
+    } catch (err) {
+      const msg = err?.response?.message || translateAuthError(err);
+      const wrapped = new Error(msg);
+      wrapped.status = err?.status || 0;
+      wrapped.code = err?.response?.error || '';
+      throw wrapped;
+    }
   }
 
   /**
@@ -468,14 +595,22 @@ export function createCloudSyncController({ onStateChange } = {}) {
     get status() {
       return status;
     },
+    get pbBaseUrl() {
+      return PB_BASE_URL;
+    },
     getUser,
     isAdminAccount,
+    isCloudAuthenticated,
     restoreSession,
     register,
     login,
     logout,
     scheduleSave,
     pushNow,
+    fetchBootstrap,
+    fetchMails,
+    markMailRead,
+    claimMail,
     publishLuckyShare,
     lookupLuckyShare,
   };

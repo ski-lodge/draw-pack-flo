@@ -36,18 +36,18 @@ export default defineConfig({
         // 仅预缓存核心代码与艺术字体，避免首次打开强行下载全套卡图
         globPatterns: ['**/*.{js,css,html,woff2,svg}'],
         cleanupOutdatedCaches: true,
-        // 放行 PocketBase 云存档接口与管理后台，绝不被前端路由拦截
-        navigateFallbackDenylist: [/^\/api\//, /^\/_\//, /^\/assets\//],
-        // 卡图、缩略图、GIF、MP4 与 BGM/语音/SFX MP3 统一采用「缓存优先 + Range 206 支持」：按 IP 全量加载一次后本地长期秒开
+        // 放行 PocketBase 云存档接口与独立运营后台，绝不被前端路由拦截
+        navigateFallbackDenylist: [/^\/api\//, /^\/_\//, /^\/admin(?:\/|$)/, /^\/assets\//],
+        // 卡图、缩略图、GIF、MP4 与 BGM/语音/SFX MP3（含后台 /api/files/ 上传素材）统一采用「缓存优先 + Range 206 支持」
         runtimeCaching: [
           {
-            urlPattern: /\/assets\/.*\.(?:webp|png|jpg|jpeg|gif|mp4|webm|mp3|wav|ogg|m4a)$/i,
+            urlPattern: /\/(?:assets|api\/files)\/.*\.(?:webp|png|jpg|jpeg|gif|mp4|webm|mp3|wav|ogg|m4a)$/i,
             handler: 'CacheFirst',
             options: {
               cacheName: 'prism-media-v2',
               rangeRequests: true,
               expiration: {
-                maxEntries: 600,
+                maxEntries: 800,
                 maxAgeSeconds: 60 * 60 * 24 * 365, // 365 天
               },
               cacheableResponse: {

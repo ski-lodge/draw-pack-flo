@@ -113,17 +113,51 @@ export function generatePackRoll(
     //   开启幸运加持时，高罕（ULTRA+）相对权重提升约 2.8 倍（同时避免小保底/大保底被误跳过）
     const boost = luckBoost ? 2.8 : 1;
     const midBoost = luckBoost ? 1.65 : 1;
+    const dynSlots = GAME_CONFIG.gachaSlotWeights || null;
+    const buildSlotWeights = (slotKey, defaults) => {
+      const raw = dynSlots?.[slotKey];
+      const base = Array.isArray(raw) && raw.length > 0 ? raw : defaults;
+      return base.map(([rarityKey, weight]) => {
+        const w = Number(weight) || 0;
+        if (w <= 0) return [rarityKey, 0];
+        if (!luckBoost) return [rarityKey, w];
+        if (slotKey === 'slot5') {
+          return [rarityKey, rarityKey === 'holo' || rarityKey === 'rare' || rarityKey === 'common' ? w : w * boost];
+        }
+        if (slotKey === 'slot4') {
+          if (rarityKey === 'rare' || rarityKey === 'common') return [rarityKey, w];
+          if (rarityKey === 'holo') return [rarityKey, w * midBoost];
+          return [rarityKey, w * boost];
+        }
+        if (rarityKey === 'common') return [rarityKey, w];
+        if (rarityKey === 'rare') return [rarityKey, w * midBoost];
+        return [rarityKey, w * boost];
+      });
+    };
+
     const slot1 = pickFromRarity(
-      rollRarityByWeights([['common', 74], ['rare', 23 * midBoost], ['holo', 3 * boost]], buckets)
+      rollRarityByWeights(
+        buildSlotWeights('slot1', [['common', 74], ['rare', 23], ['holo', 3]]),
+        buckets
+      )
     );
     const slot2 = pickFromRarity(
-      rollRarityByWeights([['common', 68], ['rare', 25 * midBoost], ['holo', 6 * boost], ['ultra', 1 * boost]], buckets)
+      rollRarityByWeights(
+        buildSlotWeights('slot2', [['common', 68], ['rare', 25], ['holo', 6], ['ultra', 1]]),
+        buckets
+      )
     );
     const slot3 = pickFromRarity(
-      rollRarityByWeights([['common', 60], ['rare', 28 * midBoost], ['holo', 10 * boost], ['ultra', 2 * boost]], buckets)
+      rollRarityByWeights(
+        buildSlotWeights('slot3', [['common', 60], ['rare', 28], ['holo', 10], ['ultra', 2]]),
+        buckets
+      )
     );
     const slot4 = pickFromRarity(
-      rollRarityByWeights([['rare', 64], ['holo', 26 * midBoost], ['ultra', 8.5 * boost], ['secret', 1.5 * boost]], buckets)
+      rollRarityByWeights(
+        buildSlotWeights('slot4', [['rare', 64], ['holo', 26], ['ultra', 8.5], ['secret', 1.5]]),
+        buckets
+      )
     );
 
     let hitRarity;
@@ -140,12 +174,7 @@ export function generatePackRoll(
       );
     } else {
       hitRarity = rollRarityByWeights(
-        [
-          ['holo', 54],
-          ['ultra', 31.3 * boost],
-          ['secret', 11.5 * boost],
-          ['live', 3.2 * boost],
-        ],
+        buildSlotWeights('slot5', [['holo', 54], ['ultra', 31.3], ['secret', 11.5], ['live', 3.2]]),
         buckets
       );
     }
