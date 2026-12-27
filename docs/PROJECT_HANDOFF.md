@@ -18,7 +18,8 @@
 
 ## 2. 本地开发、云端预览与常用命令
 
-- **本地项目根目录**：`d:\AI-coding\draw-pack-flo\project`（远程容器：`/home/antigravity/ski-lodge/draw-pack-flo`）
+- **本地项目根目录**：`d:\AI-coding\draw-pack-flo\project`（配套后台：`d:\AI-coding\draw-pack-flo\project-admin`；远程容器：`/home/antigravity/ski-lodge/draw-pack-flo`）
+- **双仓库本地联调保姆级教程**：[`docs/LOCAL_DEBUG_GUIDE.md`](./LOCAL_DEBUG_GUIDE.md)（含 Windows PowerShell 三窗口启动、PocketBase v0.40.6 下载初始化、严格白名单与邮件联调清单、局域网真机调试与排障）
 - **常用命令**：
   - 安装依赖（部署前执行过 `npm prune --omit=dev` 后，再次构建前必须先执行）：`npm ci`
   - 环境变量配置：复制 `.env.example` 为 `.env.local`，过渡期前端在 Cloud Run 联调阿里云后台时配置 `VITE_POCKETBASE_URL=https://api.your-domain.com`；同域部署或本地 Vite 代理时留空即可。
