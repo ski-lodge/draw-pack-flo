@@ -178,6 +178,8 @@ import { CARD_ASPECT, Card3DView } from './render/card-renderer.js';
 import { IP_BURST_PALETTES, PEEK_PIXEL_PALETTE, VfxRenderer } from './render/vfx.js';
 import { GalleryStudioController } from './render/gallery-stage.js';
 import { createFeatureGuideController } from './ui/feature-guide.js';
+import { getRemoteSpecialGreetings } from './config/shopkeeper-lines.js';
+import { consumePendingRedeemCodeFromUrl, createRedeemModalController } from './ui/redeem-modal.js';
 import {
   getAchievementTierCrestSvg,
   getBuffIconSvg,
@@ -307,6 +309,20 @@ const mailModalBackdrop = $('#mailModalBackdrop');
 const mailModalBody = $('#mailModalBody');
 const refreshMailBtn = $('#refreshMailBtn');
 const closeMailModalBtn = $('#closeMailModalBtn');
+const eventBoostPill = $('#eventBoostPill');
+const eventBoostLabel = $('#eventBoostLabel');
+const topRedeemBtn = $('#topRedeemBtn');
+const mpRedeemBtn = $('#mpRedeemBtn');
+const redeemModal = $('#redeemModal');
+const redeemModalBackdrop = $('#redeemModalBackdrop');
+const closeRedeemModalBtn = $('#closeRedeemModalBtn');
+const redeemForm = $('#redeemForm');
+const redeemCodeInput = $('#redeemCodeInput');
+const redeemSubmitBtn = $('#redeemSubmitBtn');
+const redeemFeedback = $('#redeemFeedback');
+const redeemResultBox = $('#redeemResultBox');
+const redeemGuestHint = $('#redeemGuestHint');
+const redeemGuestLoginBtn = $('#redeemGuestLoginBtn');
 const mpLetterBtn = $('#mpLetterBtn');
 const mpThemeBtn = $('#mpThemeBtn');
 const mpThemeLabel = $('#mpThemeLabel');
@@ -842,6 +858,7 @@ themeModeBtn.addEventListener('click', () => {
 
 /* ---------- 玩家存档、云同步与当前卡包状态 ---------- */
 const nfcEntryInfo = detectAndConsumeNfcUrl();
+consumePendingRedeemCodeFromUrl();
 let activeAchCategory = 'all';
 let achClaimedExpanded = false;
 let shareDraftTarget = null; // { packId, cardId, foilKey }
@@ -1013,6 +1030,115 @@ const mailInbox = createMailInboxController({
   },
 });
 
+const redeemController = createRedeemModalController({
+  cloudSync,
+  modalEl: redeemModal,
+  backdropEl: redeemModalBackdrop,
+  closeBtn: closeRedeemModalBtn,
+  formEl: redeemForm,
+  inputEl: redeemCodeInput,
+  submitBtn: redeemSubmitBtn,
+  feedbackEl: redeemFeedback,
+  resultEl: redeemResultBox,
+  guestHintEl: redeemGuestHint,
+  guestLoginBtn: redeemGuestLoginBtn,
+  topBtn: topRedeemBtn,
+  mpBtn: mpRedeemBtn,
+  getProfile: () => profile,
+  onBeforeOpen: () => {
+    pushModalReturnContext();
+    closeAllModals({ clearStack: false });
+    syncMobileBottomNav();
+  },
+  onClose: (el) => {
+    closeSubModal(el);
+  },
+  onOpenAuth: () => {
+    if (redeemModal) redeemModal.hidden = true;
+    openAuthModal();
+  },
+  onPlaySound: (key) => sound.call(key),
+  onRedeemSuccess: async (res, summaryText) => {
+    const grantedPacks = Array.isArray(res?.granted?.grantPacks) ? res.granted.grantPacks : [];
+    if (grantedPacks.length > 0) {
+      await syncRemoteBootstrapConfig({ announceMail: false, reloadStageOnPackSwitch: true });
+    }
+    if (res?.profileData) {
+      profile = normalizeProfile(res.profileData);
+      const u = cloudSync.getUser();
+      if (u) saveLocalProfile(u.id, profile);
+    }
+    updateHud();
+    if (packModal && !packModal.hidden) renderPackModal();
+    if (binderModal && !binderModal.hidden) renderBinderGrid();
+    if (achModal && !achModal.hidden) renderAchModal();
+    if (mobileProfileModal && !mobileProfileModal.hidden) syncMobileMenuState();
+    showPullBanner('GIFT REDEEMED', `礼盒核销成功：${summaryText}`, { durationMs: 4000, tier: 'ultra' });
+  },
+});
+
+function formatEventBoostDetailText(ev) {
+  if (!ev || !ev.active) return '';
+  const bonuses = [];
+  if (ev.godPackMultiplier > 1) bonuses.push(`欧皇包概率 ×${ev.godPackMultiplier}`);
+  if (ev.dustMultiplier > 1) bonuses.push(`重复转化星尘 ×${ev.dustMultiplier}`);
+  if (ev.extraDailyTickets > 0) bonuses.push(`每日补给 +${ev.extraDailyTickets} 包`);
+  const bonusStr = bonuses.length > 0 ? bonuses.join(' · ') : '限时活动进行中';
+  const descStr = ev.description ? `（${ev.description}）` : '';
+  return `${ev.title}：${bonusStr}${descStr}`;
+}
+
+function syncEventBoostHud() {
+  if (!eventBoostPill) return;
+  const ev = GAME_CONFIG.activeEvent;
+  if (!ev || !ev.active || appView === 'gallery') {
+    eventBoostPill.hidden = true;
+    return;
+  }
+  eventBoostPill.hidden = false;
+  if (eventBoostLabel) {
+    eventBoostLabel.textContent = ev.badgeText || ev.title || '限时UP';
+  }
+  eventBoostPill.title = formatEventBoostDetailText(ev);
+}
+
+eventBoostPill?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  sound.call('click');
+  const ev = GAME_CONFIG.activeEvent;
+  if (!ev || !ev.active) return;
+  showPullBanner('LIMITED EVENT BOOST', formatEventBoostDetailText(ev), { durationMs: 4200, tier: 'ultra' });
+});
+
+/**
+ * 弹出后台定向给当前玩家的个人彩蛋（如好友生日/私信彩蛋）或后台自定义节日问候（每日按条去重）
+ */
+function announceRemoteShopkeeperSpecialIfNeeded(userId = 'guest') {
+  const specials = getRemoteSpecialGreetings(profile?.shopkeeper?.affinity || 0);
+  if (!specials.length) return false;
+  const today = todayKey();
+  const uid = String(userId || 'guest');
+  for (const line of specials) {
+    const dedupKey = `prism_sk_egg_${uid}_${line.rawId || line.id}_${today}`;
+    let seen = false;
+    try {
+      seen = localStorage.getItem(dedupKey) === '1';
+    } catch {}
+    if (seen) continue;
+    try {
+      localStorage.setItem(dedupKey, '1');
+    } catch {}
+    showShopkeeperDialog({
+      mood: line.isPersonal ? 'gift' : 'reaction',
+      badge: line.title || (line.isPersonal ? '专属彩蛋' : '节日问候'),
+      text: line.text,
+      sfx: 'shopWelcome',
+    });
+    return true;
+  }
+  return false;
+}
+
 async function syncRemoteBootstrapConfig({
   announceMail = false,
   reloadStageOnPackSwitch = false,
@@ -1029,12 +1155,15 @@ async function syncRemoteBootstrapConfig({
   }
   if (!res.ok) {
     mailInbox.syncBadges();
+    syncEventBoostHud();
     return { offline: true };
   }
 
   const prevPackId = activePack?.id;
   const meta = applyRemoteBootstrap(res.data, { pbBaseUrl: res.pbBaseUrl });
   mailInbox.setSummary(meta.mailSummary);
+  redeemController.syncAuthPrompt();
+  syncEventBoostHud();
 
   // 同步后台总开关（例如 gradingAndAlchemy）
   const gradingEnabled = isGradingAlchemyEnabled();
@@ -1064,6 +1193,9 @@ async function syncRemoteBootstrapConfig({
     if (stageState === 'enter' || stageState === 'idle') {
       enterFreshPack();
     }
+  } else if (app && activeIp?.id) {
+    // 若后台为当前 IP 更换或上传了专属大厅 BGM，自动平滑切入
+    bgm.setIpTheme(activeIp.id);
   }
 
   if (announceMail) {
@@ -1562,6 +1694,7 @@ function isAnyModalOpen() {
     !codexModal.hidden ||
     Boolean(shopkeeperModal && !shopkeeperModal.hidden) ||
     Boolean(mailModal && !mailModal.hidden) ||
+    Boolean(redeemModal && !redeemModal.hidden) ||
     !packModal.hidden ||
     !authModal.hidden ||
     !achModal.hidden ||
@@ -1667,6 +1800,7 @@ function closeAllModals({ clearStack = true } = {}) {
   codexModal.hidden = true;
   if (shopkeeperModal) shopkeeperModal.hidden = true;
   if (mailModal) mailModal.hidden = true;
+  if (redeemModal) redeemModal.hidden = true;
   packModal.hidden = true;
   authModal.hidden = true;
   achModal.hidden = true;
@@ -3761,6 +3895,7 @@ function updateHud() {
   syncStageLobbyHud();
   syncCompanionWhisper();
   syncTopShareButton();
+  syncEventBoostHud();
   multiStage.refreshTicketDisplay();
 }
 
@@ -5965,6 +6100,7 @@ async function applyLoadedAccountProfile(nextProfile, welcomeMsg) {
     showPullBanner('CLOUD ARCHIVE SYNCED', welcomeMsg, { durationMs: 2800 });
   }
   mailInbox.announceSummaryIfNeeded(cloudSync.getUser()?.id);
+  announceRemoteShopkeeperSpecialIfNeeded(cloudSync.getUser()?.id);
   if (dailyRes.unlockedAchievements.length) {
     announceNewAchievements(dailyRes.unlockedAchievements);
   }
@@ -5980,6 +6116,7 @@ authForm.addEventListener('submit', async (e) => {
     authPasswordInput.value = '';
     await applyLoadedAccountProfile(res.profile, `欢迎回来，${res.user.displayName}！云端典藏已同步`);
     closeSubModal(authModal);
+    redeemController.consumePendingIfAny({ promptLoginIfGuest: false });
   } catch (err) {
     setAuthFeedback(err.message);
   } finally {
@@ -5997,6 +6134,7 @@ authRegisterBtn.addEventListener('click', async () => {
     authPasswordInput.value = '';
     await applyLoadedAccountProfile(res.profile, `注册成功，${res.user.displayName}！进度已存入云端`);
     closeSubModal(authModal);
+    redeemController.consumePendingIfAny({ promptLoginIfGuest: false });
   } catch (err) {
     setAuthFeedback(err.message);
   } finally {
@@ -6022,6 +6160,7 @@ authLogoutBtn.addEventListener('click', async () => {
   sound.call('click');
   const res = await cloudSync.logout();
   mailInbox.resetOnLogout();
+  redeemController.syncAuthPrompt();
   profile = res.profile;
   await syncRemoteBootstrapConfig({ announceMail: false, preferredPackId: profile.activePackId });
   resetCompanionWhisperGreeting();
@@ -9261,6 +9400,10 @@ window.addEventListener('keydown', (e) => {
     closeSubModal(mailModal);
     return;
   }
+  if (e.key === 'Escape' && redeemModal && !redeemModal.hidden) {
+    closeSubModal(redeemModal);
+    return;
+  }
   if (e.key === 'Escape' && !authModal.hidden) {
     closeSubModal(authModal);
     return;
@@ -10084,9 +10227,14 @@ async function bootstrap() {
   window.addEventListener('pagehide', flushPendingPacksOnExit);
   window.addEventListener('beforeunload', flushPendingPacksOnExit);
 
+  // 若玩家通过实体礼盒二维码（?redeem=CODE）直达，优先拉起礼盒核销弹窗
+  const openedPendingRedeem = redeemController.consumePendingIfAny({ promptLoginIfGuest: true });
+
   // 弹出每日 NFC 首次触碰奖励、首次赠礼纪念信笺或补给横幅
   pendingGiftLetterAfterNfc = Boolean(dailyEvents.shouldOpenGiftLetter);
-  if (dailyEvents.nfcReward) {
+  if (openedPendingRedeem) {
+    pendingGiftLetterAfterNfc = false;
+  } else if (dailyEvents.nfcReward) {
     presentNfcRewardModal(dailyEvents.nfcReward);
   } else if (dailyEvents.shouldOpenGiftLetter) {
     pendingGiftLetterAfterNfc = false;
@@ -10113,17 +10261,20 @@ async function bootstrap() {
     setTimeout(() => announceNewAchievements(dailyEvents.unlockedAchievements), 900);
   }
 
-  if (!dailyEvents.nfcReward && !dailyEvents.shouldOpenGiftLetter) {
+  if (!openedPendingRedeem && !dailyEvents.nfcReward && !dailyEvents.shouldOpenGiftLetter) {
     // 严格沿用卡包盒 3 天解锁门槛：第 3 天初解锁触发见面礼 +1 补充包，日常触发多维动态问候/打烊提示
     setTimeout(() => {
       if (appView !== 'pack' || isAnyModalOpen() || multiStage.isActive()) return;
-      const arrivalDlg = evaluateShopkeeperArrival(profile, {
-        missedDays: dailyEvents.missedDays || 0,
-        activePack,
-        packState: getActivePackState(),
-      });
-      if (arrivalDlg) {
-        showShopkeeperDialog(arrivalDlg);
+      const specialShown = announceRemoteShopkeeperSpecialIfNeeded(restored.user?.id);
+      if (!specialShown) {
+        const arrivalDlg = evaluateShopkeeperArrival(profile, {
+          missedDays: dailyEvents.missedDays || 0,
+          activePack,
+          packState: getActivePackState(),
+        });
+        if (arrivalDlg) {
+          showShopkeeperDialog(arrivalDlg);
+        }
       }
       syncShopClosedUi();
       mailInbox.announceSummaryIfNeeded(restored.user?.id);

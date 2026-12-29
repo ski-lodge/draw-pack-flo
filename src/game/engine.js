@@ -752,7 +752,8 @@ export function unlockCardInProfile(
     if (!isNew) {
       const baseYield = GAME_CONFIG.stardust?.duplicateYield?.[def.rarity] || 2;
       const foilMult = resolvedFoilCode > 0 ? GAME_CONFIG.stardust?.foilBonusMultiplier || 1.5 : 1;
-      stardustGain = Math.max(1, Math.round(baseYield * foilMult));
+      const eventDustMult = Math.max(1, Number(GAME_CONFIG.stardust?.eventDustMultiplier) || 1);
+      stardustGain = Math.max(1, Math.round(baseYield * foilMult * eventDustMult));
       profile.stardust = (profile.stardust || 0) + stardustGain;
       profile.stats.stardustEarned = (profile.stats.stardustEarned || 0) + stardustGain;
     }

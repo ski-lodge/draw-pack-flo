@@ -76,7 +76,7 @@ function buildAttachmentChips(att = {}) {
   return chips;
 }
 
-export function formatGrantedSummaryText(granted = {}) {
+export function formatGrantedSummaryText(granted = {}, fallbackText = '邮件附件已入库') {
   const parts = [];
   if (granted.tickets > 0) parts.push(`补充包 ×${granted.tickets}`);
   if (granted.stardust > 0) parts.push(`星尘 ×${granted.stardust}`);
@@ -96,7 +96,7 @@ export function formatGrantedSummaryText(granted = {}) {
     const pNames = granted.grantPacks.map((pid) => granted.grantPackNames?.[pid] || getBuiltinPackName(pid));
     parts.push(`已解锁卡包「${pNames.join('、')}」`);
   }
-  return parts.length > 0 ? parts.join(' · ') : '邮件附件已入库';
+  return parts.length > 0 ? parts.join(' · ') : fallbackText;
 }
 
 export function createMailInboxController({

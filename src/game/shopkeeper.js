@@ -24,6 +24,7 @@ import {
   SHOPKEEPER_CONFIG,
   STRIKE_CLOSE_LINES,
   TIME_GREETINGS,
+  getRemoteShopkeeperLines,
 } from '../config/shopkeeper-lines.js';
 import { currentLocalHour, detectFestivalToday, todayKey } from './date-utils.js';
 import { evaluateAchievements, isPackBoxUnlocked, recordDailyBuffObtained } from './engine.js';
@@ -1158,7 +1159,14 @@ export function chatWithShopkeeper(
     contextualPool.push(...src.map((x) => ({ ...x, _vars: { card: sk.lastPull.topCardCn } })));
   }
 
-  const combined = contextualPool.length && Math.random() < 0.5 ? contextualPool : CASUAL_CHAT_LINES;
+  const remoteChats = getRemoteShopkeeperLines(['greeting', 'idle', 'hint', 'festival'], sk.affinity || 0);
+  const casualWithRemote = remoteChats.length > 0 ? [...remoteChats, ...CASUAL_CHAT_LINES] : CASUAL_CHAT_LINES;
+  const combined =
+    remoteChats.length > 0 && Math.random() < 0.42
+      ? remoteChats
+      : contextualPool.length && Math.random() < 0.5
+        ? contextualPool
+        : casualWithRemote;
   const picked = pickFreshLine(profile, combined);
 
   sk.totalChats = (sk.totalChats || 0) + 1;

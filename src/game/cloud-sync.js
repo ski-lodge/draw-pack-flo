@@ -521,6 +521,45 @@ export function createCloudSyncController({ onStateChange } = {}) {
   }
 
   /**
+   * 事务级原子核销实体礼盒/活动兑换码（自动冲刷本地待传存档 + 防并发双领 + 返回最新云端存档与解锁卡包）
+   */
+  async function redeemCode(rawCode, currentProfile) {
+    const code = String(rawCode || '').trim().toUpperCase();
+    if (!code) {
+      throw new Error('请输入有效的礼盒兑换码');
+    }
+    if (!isCloudAuthenticated()) {
+      const err = new Error('请先登录云端账号后再核销兑换码');
+      err.requireLogin = true;
+      throw err;
+    }
+    if (pendingProfile || currentProfile) {
+      await pushNow(pendingProfile || currentProfile).catch(() => {});
+    }
+    try {
+      const res = await pb.send('/api/prism/redeem', {
+        method: 'POST',
+        body: { code },
+        requestKey: null,
+      });
+      const user = getUser();
+      if (user && res?.profileData) {
+        clearTimeout(pushTimer);
+        pushTimer = null;
+        pendingProfile = null;
+        saveLocalProfile(user.id, res.profileData);
+      }
+      return res;
+    } catch (err) {
+      const msg = err?.response?.message || translateAuthError(err);
+      const wrapped = new Error(msg);
+      wrapped.status = err?.status || 0;
+      wrapped.code = err?.response?.error || '';
+      throw wrapped;
+    }
+  }
+
+  /**
    * 极轻量化数据库好运口令发布（每用户每周最多 1 条 ~180B 索引记录，零明文暴露好友八卦上下文）
    * 若后端离线或纯静态预览环境，静默返回 null，由上层无缝回退至密文短口令
    */
@@ -611,6 +650,7 @@ export function createCloudSyncController({ onStateChange } = {}) {
     fetchMails,
     markMailRead,
     claimMail,
+    redeemCode,
     publishLuckyShare,
     lookupLuckyShare,
   };

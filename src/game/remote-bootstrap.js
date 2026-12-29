@@ -11,9 +11,16 @@
 import { RARITY_META } from '../cards-config.js';
 import { applyRemoteFortunes } from '../config/fortunes.js';
 import { BUFF_META, CRAFT_CODEX, GAME_CONFIG, RARITY_CODEX } from '../config/game-config.js';
-import { registerRemoteCardVoices } from '../config/voice-lines.js';
+import { applyRemoteShopkeeperLines } from '../config/shopkeeper-lines.js';
+import { registerRemoteCardVoices, registerRemoteIpBgm } from '../config/voice-lines.js';
 import { applyRemoteCatalog, getAllPacks, resetCatalogToBuiltin } from '../packs-registry.js';
 import { resolveRemoteFileUrl } from './cloud-sync.js';
+
+// 缓存前端内置基础数值，确保多次调用 applyRemoteBootstrap 时限时活动倍率绝不叠加
+const BASE_DEFAULTS = {
+  naturalGodPackChance: GAME_CONFIG.naturalGodPackChance,
+  dailySupply: GAME_CONFIG.tickets.dailySupply,
+};
 
 function hexToInt(hex, fallback) {
   if (typeof hex !== 'string') return fallback;
@@ -82,60 +89,89 @@ function applyRemoteRarities(rarities = []) {
   }
 }
 
-function applyRemoteSettings(settings = {}) {
-  if (!settings || typeof settings !== 'object') return;
+function applyRemoteSettings(settings = {}, activeEvent = null) {
+  let baseGodChance = BASE_DEFAULTS.naturalGodPackChance;
+  let baseDailySupply = BASE_DEFAULTS.dailySupply;
 
-  if (settings.pity && typeof settings.pity === 'object') {
-    if (Number(settings.pity.softThreshold) > 0) {
-      GAME_CONFIG.pity.soft.threshold = Math.max(1, Math.floor(Number(settings.pity.softThreshold)));
+  if (settings && typeof settings === 'object') {
+    if (settings.pity && typeof settings.pity === 'object') {
+      if (Number(settings.pity.softThreshold) > 0) {
+        GAME_CONFIG.pity.soft.threshold = Math.max(1, Math.floor(Number(settings.pity.softThreshold)));
+      }
+      if (settings.pity.softMinRarity) {
+        GAME_CONFIG.pity.soft.minRarity = String(settings.pity.softMinRarity);
+      }
+      if (Number(settings.pity.hardThreshold) > 0) {
+        GAME_CONFIG.pity.hard.threshold = Math.max(1, Math.floor(Number(settings.pity.hardThreshold)));
+      }
+      if (settings.pity.hardMinRarity) {
+        GAME_CONFIG.pity.hard.minRarity = String(settings.pity.hardMinRarity);
+      }
     }
-    if (settings.pity.softMinRarity) {
-      GAME_CONFIG.pity.soft.minRarity = String(settings.pity.softMinRarity);
+
+    if (settings.rates && typeof settings.rates === 'object') {
+      if (Number.isFinite(Number(settings.rates.wishRateUpChance))) {
+        GAME_CONFIG.wish.rateUpChance = Math.max(0, Math.min(1, Number(settings.rates.wishRateUpChance)));
+      }
+      if (Number.isFinite(Number(settings.rates.naturalGodPackChance))) {
+        baseGodChance = Math.max(0, Math.min(1, Number(settings.rates.naturalGodPackChance)));
+      }
+      if (Number(settings.rates.foilUpgradeCost) > 0) {
+        GAME_CONFIG.stardust.foilUpgradeCost = Math.floor(Number(settings.rates.foilUpgradeCost));
+      }
+      if (Number(settings.rates.foilBonusMultiplier) >= 1) {
+        GAME_CONFIG.stardust.foilBonusMultiplier = Number(settings.rates.foilBonusMultiplier);
+      }
     }
-    if (Number(settings.pity.hardThreshold) > 0) {
-      GAME_CONFIG.pity.hard.threshold = Math.max(1, Math.floor(Number(settings.pity.hardThreshold)));
+
+    if (settings.tickets && typeof settings.tickets === 'object') {
+      if (Number.isFinite(Number(settings.tickets.welcomeTickets))) {
+        GAME_CONFIG.tickets.welcomeTickets = Math.max(0, Math.floor(Number(settings.tickets.welcomeTickets)));
+      }
+      if (Number.isFinite(Number(settings.tickets.dailySupply))) {
+        baseDailySupply = Math.max(0, Math.floor(Number(settings.tickets.dailySupply)));
+      }
+      if (settings.tickets.maxStock === null || Number(settings.tickets.maxStock) > 0) {
+        GAME_CONFIG.tickets.maxStock = settings.tickets.maxStock === null ? null : Math.floor(Number(settings.tickets.maxStock));
+      }
+      if (settings.tickets.backfillMissedDays !== undefined) {
+        GAME_CONFIG.tickets.backfillMissedDays = Boolean(settings.tickets.backfillMissedDays);
+      }
     }
-    if (settings.pity.hardMinRarity) {
-      GAME_CONFIG.pity.hard.minRarity = String(settings.pity.hardMinRarity);
+
+    if (settings.features && typeof settings.features === 'object' && settings.features.gradingAndAlchemy !== undefined) {
+      GAME_CONFIG.features.gradingAndAlchemy = Boolean(settings.features.gradingAndAlchemy);
+    }
+
+    if (Number(settings.selectorMaxRank) >= 1) {
+      GAME_CONFIG.selectorMaxRank = Math.min(6, Math.max(1, Math.floor(Number(settings.selectorMaxRank))));
     }
   }
 
-  if (settings.rates && typeof settings.rates === 'object') {
-    if (Number.isFinite(Number(settings.rates.wishRateUpChance))) {
-      GAME_CONFIG.wish.rateUpChance = Math.max(0, Math.min(1, Number(settings.rates.wishRateUpChance)));
-    }
-    if (Number.isFinite(Number(settings.rates.naturalGodPackChance))) {
-      GAME_CONFIG.naturalGodPackChance = Math.max(0, Math.min(1, Number(settings.rates.naturalGodPackChance)));
-    }
-    if (Number(settings.rates.foilUpgradeCost) > 0) {
-      GAME_CONFIG.stardust.foilUpgradeCost = Math.floor(Number(settings.rates.foilUpgradeCost));
-    }
-    if (Number(settings.rates.foilBonusMultiplier) >= 1) {
-      GAME_CONFIG.stardust.foilBonusMultiplier = Number(settings.rates.foilBonusMultiplier);
-    }
-  }
-
-  if (settings.tickets && typeof settings.tickets === 'object') {
-    if (Number.isFinite(Number(settings.tickets.welcomeTickets))) {
-      GAME_CONFIG.tickets.welcomeTickets = Math.max(0, Math.floor(Number(settings.tickets.welcomeTickets)));
-    }
-    if (Number.isFinite(Number(settings.tickets.dailySupply))) {
-      GAME_CONFIG.tickets.dailySupply = Math.max(0, Math.floor(Number(settings.tickets.dailySupply)));
-    }
-    if (settings.tickets.maxStock === null || Number(settings.tickets.maxStock) > 0) {
-      GAME_CONFIG.tickets.maxStock = settings.tickets.maxStock === null ? null : Math.floor(Number(settings.tickets.maxStock));
-    }
-    if (settings.tickets.backfillMissedDays !== undefined) {
-      GAME_CONFIG.tickets.backfillMissedDays = Boolean(settings.tickets.backfillMissedDays);
-    }
-  }
-
-  if (settings.features && typeof settings.features === 'object' && settings.features.gradingAndAlchemy !== undefined) {
-    GAME_CONFIG.features.gradingAndAlchemy = Boolean(settings.features.gradingAndAlchemy);
-  }
-
-  if (Number(settings.selectorMaxRank) >= 1) {
-    GAME_CONFIG.selectorMaxRank = Math.min(6, Math.max(1, Math.floor(Number(settings.selectorMaxRank))));
+  // 限时活动增益（每次都基于 base 值重算，彻底避免重复登录/同步时倍率叠加）
+  if (activeEvent && activeEvent.active) {
+    const godMult = Math.max(1, Number(activeEvent.godPackMultiplier) || 1);
+    const dustMult = Math.max(1, Number(activeEvent.dustMultiplier) || 1);
+    const extraDaily = Math.max(0, Math.floor(Number(activeEvent.extraDailyTickets) || 0));
+    GAME_CONFIG.activeEvent = {
+      active: true,
+      title: String(activeEvent.title || '限时活动增益'),
+      badgeText: String(activeEvent.badgeText || '限时UP'),
+      description: String(activeEvent.description || ''),
+      startAt: String(activeEvent.startAt || ''),
+      endAt: String(activeEvent.endAt || ''),
+      godPackMultiplier: godMult,
+      dustMultiplier: dustMult,
+      extraDailyTickets: extraDaily,
+    };
+    GAME_CONFIG.naturalGodPackChance = Math.min(1, baseGodChance * godMult);
+    GAME_CONFIG.stardust.eventDustMultiplier = dustMult;
+    GAME_CONFIG.tickets.dailySupply = baseDailySupply + extraDaily;
+  } else {
+    GAME_CONFIG.activeEvent = null;
+    GAME_CONFIG.naturalGodPackChance = baseGodChance;
+    GAME_CONFIG.stardust.eventDustMultiplier = 1;
+    GAME_CONFIG.tickets.dailySupply = baseDailySupply;
   }
 
   // 同步刷新 CRAFT_CODEX 中的动态保底/星尘文案，确保概率图鉴与实际数值一致
@@ -224,11 +260,16 @@ function applyRemoteItems(items = []) {
 export function applyRemoteBootstrap(bootstrapData, { pbBaseUrl = '' } = {}) {
   if (!bootstrapData || typeof bootstrapData !== 'object') {
     resetCatalogToBuiltin();
+    applyRemoteSettings({}, null);
+    registerRemoteIpBgm([]);
+    applyRemoteShopkeeperLines([]);
     return {
       fromRemote: false,
       strictPackWhitelist: false,
       allowedPacks: getAllPacks().map((p) => p.id),
       hasZeroPacks: false,
+      activeEvent: null,
+      shopkeeperLinesCount: 0,
       mailSummary: { unreadCount: 0, unclaimedCount: 0 },
     };
   }
@@ -236,11 +277,21 @@ export function applyRemoteBootstrap(bootstrapData, { pbBaseUrl = '' } = {}) {
   const resolveUrl = (url) => resolveRemoteFileUrl(url, pbBaseUrl);
 
   applyRemoteRarities(bootstrapData.rarities);
-  applyRemoteSettings(bootstrapData.settings);
+  applyRemoteSettings(bootstrapData.settings, bootstrapData.activeEvent || null);
   applyRemoteItems(bootstrapData.items);
   applyRemoteFortunes(bootstrapData.fortunes);
+  applyRemoteShopkeeperLines(bootstrapData.shopkeeperLines || []);
 
   const catalogMeta = applyRemoteCatalog(bootstrapData, { resolveUrl });
+
+  // 同步后台为各 IP 上传的专属大厅 BGM URL
+  const ipsWithResolvedBgm = Array.isArray(bootstrapData.ips)
+    ? bootstrapData.ips.map((ip) => ({
+        ...ip,
+        bgmUrl: ip?.bgmUrl ? resolveUrl(ip.bgmUrl) : null,
+      }))
+    : [];
+  registerRemoteIpBgm(ipsWithResolvedBgm);
 
   // 收集后台为卡牌上传的自定义语音文件 URL
   const allRemoteCards = getAllPacks().flatMap((p) => p.cards || []);
@@ -248,6 +299,8 @@ export function applyRemoteBootstrap(bootstrapData, { pbBaseUrl = '' } = {}) {
 
   return {
     ...catalogMeta,
+    activeEvent: GAME_CONFIG.activeEvent || null,
+    shopkeeperLinesCount: Array.isArray(bootstrapData.shopkeeperLines) ? bootstrapData.shopkeeperLines.length : 0,
     mailSummary: {
       unreadCount: Math.max(0, Number(bootstrapData.mailSummary?.unreadCount) || 0),
       unclaimedCount: Math.max(0, Number(bootstrapData.mailSummary?.unclaimedCount) || 0),

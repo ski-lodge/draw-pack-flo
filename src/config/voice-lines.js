@@ -560,3 +560,36 @@ export const PACK_BGM_CONFIG = {
     godCustomUrl: 'assets/audio/bgm/kny-god.mp3',
   },
 };
+
+const BUILTIN_PACK_BGM_CONFIG = Object.fromEntries(
+  Object.entries(PACK_BGM_CONFIG).map(([k, v]) => [k, { ...v }])
+);
+
+/**
+ * 同步后台上传的 IP 专属大厅 BGM（支持为现有 IP 替换或为新建自定义 IP 动态注册）
+ */
+export function registerRemoteIpBgm(ips = []) {
+  for (const key of Object.keys(PACK_BGM_CONFIG)) {
+    delete PACK_BGM_CONFIG[key];
+  }
+  for (const [k, v] of Object.entries(BUILTIN_PACK_BGM_CONFIG)) {
+    PACK_BGM_CONFIG[k] = { ...v };
+  }
+  if (!Array.isArray(ips)) return;
+  for (const ip of ips) {
+    const id = String(ip?.id || '').trim();
+    const bgmUrl = typeof ip?.bgmUrl === 'string' ? ip.bgmUrl.trim() : '';
+    if (!id || !bgmUrl) continue;
+    const base = PACK_BGM_CONFIG[id] || {
+      ipId: id,
+      title: `${ip.name || id} · 专属原声`,
+      style: 'celtic',
+    };
+    PACK_BGM_CONFIG[id] = {
+      ...base,
+      ipId: id,
+      title: base.title || `${ip.name || id} · 专属原声`,
+      customUrl: bgmUrl,
+    };
+  }
+}

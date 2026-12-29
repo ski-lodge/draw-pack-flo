@@ -236,3 +236,45 @@ export const REOPEN_LOOP_LINES = [
   '都收了你星尘重新开张了，行行行今天随你摇个够，别把聚光灯摇灭就行哈哈～',
   '又开始玄学摇包啦？没事，刚才喝了你的赔礼茶，今天老板脾气好着呢！',
 ];
+
+let remoteShopkeeperLines = [];
+
+/**
+ * 同步后台热更新的店老板语录、节日问候与好友专属定向彩蛋
+ */
+export function applyRemoteShopkeeperLines(lines = []) {
+  if (!Array.isArray(lines)) {
+    remoteShopkeeperLines = [];
+    return;
+  }
+  remoteShopkeeperLines = lines
+    .filter((item) => item && typeof item.text === 'string' && item.text.trim())
+    .map((item) => ({
+      id: `remote-${item.id || Math.random().toString(36).slice(2, 8)}`,
+      rawId: String(item.id || ''),
+      category: String(item.category || 'greeting'),
+      title: String(item.title || '').trim(),
+      text: String(item.text || '').trim(),
+      minAffinity: Math.max(0, Number(item.minAffinity) || 0),
+      isPersonal: Boolean(item.isPersonal),
+    }));
+}
+
+export function getRemoteShopkeeperLines(categories = null, affinityPoints = 0) {
+  const aff = Math.max(0, Number(affinityPoints) || 0);
+  const allow = Array.isArray(categories) && categories.length > 0 ? new Set(categories) : null;
+  return remoteShopkeeperLines.filter(
+    (line) => line.minAffinity <= aff && (!allow || allow.has(line.category))
+  );
+}
+
+/**
+ * 获取当前生效的定向个人彩蛋或后台配置的节日专属问候（个人定向彩蛋优先级最高）
+ */
+export function getRemoteSpecialGreetings(affinityPoints = 0) {
+  const aff = Math.max(0, Number(affinityPoints) || 0);
+  const specials = remoteShopkeeperLines.filter(
+    (line) => line.minAffinity <= aff && (line.isPersonal || line.category === 'personal' || line.category === 'festival')
+  );
+  return specials.sort((a, b) => Number(b.isPersonal) - Number(a.isPersonal));
+}

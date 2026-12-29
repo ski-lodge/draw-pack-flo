@@ -197,6 +197,7 @@ export function createBgmController({ getMuted = () => false, getVolume = () => 
 
     // 3. 极端解码失败时的轻量直出 <audio> 兜底（直接按感知曲线控 audioEl.volume）
     const fallbackAudio = new Audio();
+    fallbackAudio.crossOrigin = 'anonymous';
     fallbackAudio.loop = true;
     fallbackAudio.preload = 'auto';
 
