@@ -133,18 +133,21 @@ Get-ChildItem $out
 - **最简单（无需装软件）**：在阿里云轻量服务器详情页直接点右上角 **远程连接** → 选 **Workbench 远程连接**，登录进黑底白字的命令行窗口（Workbench 左上角自带「文件管理」，可以直接拖拽上传文件！）。
 - **常用图形工具（更适合传大文件）**：在 Windows 安装 **FinalShell** 或 **WinSCP**，用 SSH 连接（IP：公网 IP、端口：`22`、用户名：`root` 或你设置的密码）。
 
-连上服务器后，复制下面命令安装基础解压工具并创建目录：
+连上服务器后，复制下面命令安装基础解压工具、创建目录并把目录权限交给当前登录用户：
 
 ```bash
-apt update
-apt install -y unzip curl
+sudo apt update && sudo apt install -y unzip curl
+sudo mkdir -p /opt/prism/uploads /opt/prism/backend /opt/prism/pb_public/admin /opt/prism/pb_data
+sudo chown -R $USER:$USER /opt/prism
 
-# 顺便看一眼 CPU 架构（大多数阿里云轻量服务器输出 x86_64）
-uname -m
-
-# 创建统一工作目录
-mkdir -p /opt/prism/uploads /opt/prism/backend /opt/prism/pb_public/admin /opt/prism/pb_data
+# 查看当前登录用户名（如 ubuntu / admin）与 CPU 架构（大多数阿里云轻量服务器输出 x86_64）
+whoami && uname -m
 ```
+
+> 💡 **新手必看（防 `Permission denied` 报错）**：
+> - 阿里云 Ubuntu 24.04 默认常以普通用户（如 `ubuntu` / `admin`）登录，直接往 `/opt/` 建目录会报 `Permission denied`；执行 `sudo chown -R $USER:$USER /opt/prism` 后，第 4、5 步通过图形工具、SFTP 或 `scp` 上传/解压到 `/opt/prism/` 都不会再报错。
+> - 输入 `sudo` 密码时，**Linux 屏幕上不会显示任何星号或字符，这是正常安全机制，输完直接按回车即可**。
+> - 记下 `whoami` 输出的用户名，第 5 步如果用 `scp` 上传会用到。
 
 ---
 
@@ -181,9 +184,9 @@ chmod +x /opt/prism/pocketbase
 
 **上传方式（二选一）**：
 - **图形化拖拽上传（推荐纯小白）**：打开 Workbench 文件管理（或 FinalShell / WinSCP 右侧文件栏），进入 `/opt/prism/uploads/`，把 `D:\AI-coding\draw-pack-flo\deploy-zips\` 里的 `game-dist.zip`、`admin-dist.zip`、`backend.zip` 拖进去。
-- **Windows PowerShell 命令行上传（`scp`）**：在你的 Windows PowerShell 里执行（把 `你的公网IP` 换掉，按提示输入服务器密码；如果登录用户不是 `root` 就把 `root` 换成对应用户名）：
+- **Windows PowerShell 命令行上传（`scp`）**：在你的 Windows PowerShell 里执行（把 `你的用户名` 换成第 3 步 `whoami` 的输出，如 `ubuntu` 或 `root`，把 `你的公网IP` 换掉，按提示输入服务器密码）：
   ```powershell
-  scp D:\AI-coding\draw-pack-flo\deploy-zips\*.zip root@你的公网IP:/opt/prism/uploads/
+  scp D:\AI-coding\draw-pack-flo\deploy-zips\*.zip 你的用户名@你的公网IP:/opt/prism/uploads/
   ```
 
 上传完毕后，回到 **服务器终端** 复制执行下面整段命令一键解压并检查：
@@ -212,6 +215,11 @@ ls -la /opt/prism/pb_public/admin/index.html
 ---
 
 ### 第 6 步：初始化数据库、创建管理员账号并配置开机自启
+
+> 💡 **先切换到管理员身份**：因为下面需要写入 `/etc/systemd/system/prism.service` 并运行 `systemctl` / `ufw`，请先运行下面这一行切换到 `root`（看到命令行末尾从 `$` 变成 `#`），再整段复制运行后面的初始化命令：
+> ```bash
+> sudo -i
+> ```
 
 复制执行下面命令（**把 `换成你的后台邮箱` 和 `换成你的强密码_至少10位` 改成你自己记得住的账号密码**，这是用来登录 `/admin/` 运营后台的超级管理员账号，和游戏里测试玩家账号 `admin / 112233` 不是同一个！）：
 
@@ -295,6 +303,9 @@ fi
 ## 四、纯小白日常运维速查表
 
 ### 1. 常用控制命令（在服务器终端运行）
+
+> 💡 若当前是普通用户（命令行末尾为 `$`），请在每条 `systemctl` / `journalctl` 前加上 `sudo`，或先执行一次 `sudo -i`。
+
 ```bash
 # 查看是否在运行
 systemctl status prism --no-pager
@@ -344,21 +355,25 @@ systemctl stop prism
 
 ---
 
-## 五、新手 6 大高频排障 Q&A
+## 五、新手 7 大高频排障 Q&A
 
-1. **浏览器打不开 `http://你的公网IP:8080/`，一直转圈或提示超时**
+1. **执行 `mkdir`、上传文件或 `unzip` 时报 `Permission denied`**
+   - 原因是当前登录的是普通用户（如 `ubuntu` / `admin`），没有系统目录权限。
+   - **建目录/上传/解压报权限错误**：执行 `sudo mkdir -p /opt/prism/uploads /opt/prism/backend /opt/prism/pb_public/admin /opt/prism/pb_data && sudo chown -R $USER:$USER /opt/prism`（输入密码时屏幕不显示任何字符，输完直接回车）。
+   - **写入 `/etc/systemd/system/prism.service` 或执行 `systemctl` 报权限错误**：先运行 `sudo -i` 切到 `root`（提示符变为 `#`）后再执行。
+2. **浏览器打不开 `http://你的公网IP:8080/`，一直转圈或提示超时**
    - 先在服务器终端跑 `curl http://127.0.0.1:8080/api/health`：
      - 如果**本机也不通**：跑 `journalctl -u prism -n 40 --no-pager` 看报错原因（常见为路径填错或权限没加 `chmod +x`）。
      - 如果**本机通、外网不通**：99% 是 **阿里云控制台防火墙没放行 TCP 8080**（回看第 1 步），或 Ubuntu `ufw` 防火墙拦截（运行 `ufw allow 8080/tcp`）。
-2. **访问 `/` 是 404，或打开 `/admin/` 显示的是游戏页面**
+3. **访问 `/` 是 404，或打开 `/admin/` 显示的是游戏页面**
    - 检查解压有没有多套一层目录！执行 `ls /opt/prism/pb_public` 应该直接看到 `index.html`、`assets`、`admin`；如果看到的是一个 `dist` 文件夹，说明压缩时把文件夹本身也压进去了。重新按第 2 步使用 `dist\*` 压缩，或执行 `mv /opt/prism/pb_public/dist/* /opt/prism/pb_public/` 移出来即可。
-3. **打开运营后台登录后提示「无法连接后端服务」**
+4. **打开运营后台登录后提示「无法连接后端服务」**
    - 检查是不是之前在本地连过 `http://127.0.0.1:8090` 留下了浏览器缓存！在 `/admin/` 登录页点击切换/修改后端地址，清空或填成 `http://你的公网IP:8080`（**不带末尾斜杠、不带 `/admin`**）。
-4. **点「一键导入默认数据」提示「未找到内置种子文件」**
+5. **点「一键导入默认数据」提示「未找到内置种子文件」**
    - 说明 `backend.zip` 解压目录不对，运行 `ls -la /opt/prism/backend/seed/prism-seed-data.json` 核实；确保路径精确等于 `/opt/prism/backend/seed/prism-seed-data.json`。
-5. **新注册玩家进游戏提示「没有可用卡包」或只看到 1 个包**
+6. **新注册玩家进游戏提示「没有可用卡包」或只看到 1 个包**
    - 这是正常的安全策略（**严格卡包白名单**已开启）。去 `http://你的公网IP:8080/admin/` → **玩家账号** → 点该玩家的 **「权限/账号」** 勾选开放卡包保存，玩家刷新游戏即可看到。
-6. **为什么 `http://` 下手机装不了桌面 PWA / iOS 摇不了手机？**
+7. **为什么 `http://` 下手机装不了桌面 PWA / iOS 摇不了手机？**
    - 这不是 Bug，是所有现代手机浏览器对非 HTTPS 网页的安全限制。等域名备案完毕升级成 HTTPS 后，这些能力会自动全部恢复正常。
 
 ---
