@@ -979,7 +979,8 @@ function hydrateRemoteCard(rc, resolveUrl) {
   const voiceUrl = resolveUrl(rc.voiceUrl) || builtin?.voiceUrl || null;
   const cnName = String(rc.cnName || builtin?.cnName || '').trim();
   const enName = String(rc.name || builtin?.name || cnName || rc.id).trim();
-  const trait = rc.trait || builtin?.trait || (cnName ? `${cnName} · ${enName}` : enName);
+  const autoTrait = cnName && enName && enName !== cnName ? `${cnName} · ${enName}` : cnName || enName;
+  const trait = rc.trait || builtin?.trait || autoTrait;
 
   const card = makeCard({
     serial,
@@ -1006,12 +1007,25 @@ function hydrateRemoteCard(rc, resolveUrl) {
   return card;
 }
 
+function normalizeBagStyle(rawStyle, fallback = 'atelier') {
+  const s = String(rawStyle || '').trim().toLowerCase();
+  if (s === 'cursed' || s === 'curse') return 'cursed';
+  if (s === 'haori' || s === 'blade') return 'haori';
+  if (s === 'atelier') return 'atelier';
+  return fallback;
+}
+
 /**
  * 使用 prism-admin 后端 GET /api/prism/bootstrap 返回的动态目录更新前端卡池与严格卡包白名单
  */
 export function applyRemoteCatalog(bootstrapData, { resolveUrl = (u) => u } = {}) {
   if (!bootstrapData || !Array.isArray(bootstrapData.packs)) {
     return getCatalogMeta();
+  }
+
+  const remoteIpById = new Map();
+  for (const rip of bootstrapData.ips || []) {
+    if (rip?.id) remoteIpById.set(rip.id, rip);
   }
 
   const remoteCardsByPack = new Map();
@@ -1033,27 +1047,52 @@ export function applyRemoteCatalog(bootstrapData, { resolveUrl = (u) => u } = {}
     const finalCards = cards.length > 0 ? cards : [...builtinPack.cards];
     const resolvedCover = resolveUrl(rp.coverUrl) || builtinPack?.coverThumb || finalCards[0]?.thumb || '';
     const rawBrand = rp.brand && typeof rp.brand === 'object' ? rp.brand : {};
+    const remoteIp = remoteIpById.get(rp.ipId);
+    const bagStyle = normalizeBagStyle(rp.bagStyle || rawBrand.bagStyle, builtinPack?.brand?.bagStyle || 'atelier');
+    const liveCount = finalCards.filter((c) => c.rarity === 'live' || c.isLive).length;
+    const secretCount = finalCards.filter((c) => c.rarity === 'secret').length;
+
+    const customBrandBase = builtinPack?.brand || {
+      ...PACK_BRAND,
+      logo: String(remoteIp?.enName || remoteIp?.shortName || remoteIp?.name || rp.ipId || 'PRISM')
+        .toUpperCase()
+        .slice(0, 14),
+      footerLeft: `${String(rp.seriesCode || rp.id).toUpperCase()} // ${String(remoteIp?.enName || rp.ipId || 'ARCHIVE').toUpperCase()}`,
+      microSpec: liveCount > 0 ? 'METALLIZED EDITION · LIVE RARE INSIDE' : 'METALLIZED EDITION · HOLO FOIL INSIDE',
+      backHeadline: `${finalCards.length} Archival Chronicles\n${liveCount > 0 ? 'Holo Foil & Live Rare Inside' : 'Holo & Secret Foil Inside'}`,
+      backSpec: `AUTHENTIC MYLAR FOIL PACK · ${String(rp.seriesCode || rp.id).toUpperCase()}`,
+      backTag: 'PRISM ARCHIVE',
+      coverEmblem: resolvedCover,
+      artPreset: bagStyle === 'cursed' ? 'aurora' : bagStyle === 'haori' ? 'crimson' : 'platinum',
+    };
+
     const mergedBrand = {
-      ...(builtinPack?.brand || PACK_BRAND),
+      ...customBrandBase,
       ...rawBrand,
       ipId: rp.ipId || builtinPack?.ipId || rawBrand.ipId || 'frieren',
-      bagStyle: rp.bagStyle || rawBrand.bagStyle || builtinPack?.brand?.bagStyle || 'atelier',
+      bagStyle,
       seriesCode: rp.seriesCode || rawBrand.seriesCode || builtinPack?.brand?.seriesCode || rp.id.toUpperCase(),
       ipBadge: rp.shortLabel || rawBrand.ipBadge || builtinPack?.brand?.ipBadge || rp.name,
     };
-    if (mergedBrand.coverEmblem) {
+    const isUploadedCover = typeof rp.coverUrl === 'string' && rp.coverUrl.includes('/api/files/');
+    if (isUploadedCover && !rawBrand.coverEmblem) {
+      mergedBrand.coverEmblem = resolvedCover;
+    } else if (mergedBrand.coverEmblem) {
       mergedBrand.coverEmblem = resolveUrl(mergedBrand.coverEmblem);
+    } else if (resolvedCover) {
+      mergedBrand.coverEmblem = resolvedCover;
     }
 
     const rawThemes = Array.isArray(rp.themes) && rp.themes.length > 0 ? rp.themes : null;
     const resolvedThemes = rawThemes
       ? rawThemes
-          .map((t) => (typeof t === 'string' ? THEME_BY_NAME[t] : t && t.color ? t : null))
+          .map((t) => {
+            if (typeof t === 'string') return THEME_BY_NAME[t] || THEME_BY_NAME[t.toUpperCase()] || null;
+            return t && t.color ? t : null;
+          })
           .filter(Boolean)
       : builtinPack?.themes || PACK_THEMES;
 
-    const liveCount = finalCards.filter((c) => c.rarity === 'live' || c.isLive).length;
-    const secretCount = finalCards.filter((c) => c.rarity === 'secret').length;
     const codeMatch = String(rp.seriesCode || rp.name || '').match(/[A-Z]\d{2}/i);
     const packObj = {
       id: rp.id,

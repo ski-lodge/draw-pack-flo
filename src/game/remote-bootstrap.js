@@ -148,9 +148,11 @@ function applyRemoteSettings(settings = {}) {
   }
   const pityEntry = CRAFT_CODEX.find((c) => c.key === 'pity');
   if (pityEntry?.rules?.length >= 2) {
-    const hardLabel = GAME_CONFIG.pity.hard.minRarity === 'live' ? '极光 LIVE' : '秘藏';
+    const rarityCn = (code, fallback) => RARITY_CODEX.find((r) => r.rarity === code)?.cnName || fallback;
+    const softLabel = rarityCn(GAME_CONFIG.pity.soft.minRarity, '鎏金');
+    const hardLabel = rarityCn(GAME_CONFIG.pity.hard.minRarity, '秘藏');
     const wishPct = Math.round((GAME_CONFIG.wish.rateUpChance || 0.6) * 100);
-    pityEntry.rules[0].text = `各系列独立计数：每 ${GAME_CONFIG.pity.soft.threshold} 包小保底必出鎏金及以上，每 ${GAME_CONFIG.pity.hard.threshold} 包大保底必出${hardLabel}。`;
+    pityEntry.rules[0].text = `各系列独立计数：每 ${GAME_CONFIG.pity.soft.threshold} 包小保底必出${softLabel}及以上，每 ${GAME_CONFIG.pity.hard.threshold} 包大保底必出${hardLabel}。`;
     pityEntry.rules[1].text = `消耗 1 张心愿定轨符在图鉴锁定未收录卡后，抽中同稀有度时有 ${wishPct}% 概率优先获得该目标卡（抽中后自动完成消耗）。`;
   }
 }
@@ -172,8 +174,11 @@ function applyRemoteItems(items = []) {
       if (it.description) BUFF_META[code].desc = it.description;
     }
 
-    const isTicket = code === 'ticket';
-    const isStardust = code === 'stardust';
+    const isTicket = code === 'ticket' || code.startsWith('ticket-') || code.startsWith('ticket_');
+    const isStardust = code === 'stardust' || code.startsWith('stardust-') || code.startsWith('stardust_');
+    const isKnownBuff = Boolean(BUFF_META[code]);
+    if (!isTicket && !isStardust && !isKnownBuff) continue;
+
     const itemType = isTicket ? 'ticket' : isStardust ? 'stardust' : 'buff';
 
     if (it.shopEnabled && Number(it.shopCost) > 0) {
@@ -182,7 +187,7 @@ function applyRemoteItems(items = []) {
         cost: Math.floor(Number(it.shopCost)),
         type: itemType,
         amount: Math.max(1, Math.floor(Number(it.shopAmount) || 1)),
-        iconKey: it.iconKey || (isTicket ? 'pack' : code),
+        iconKey: it.iconKey || (isTicket ? 'pack' : isStardust ? 'stardust' : code),
         title: it.name || code,
         desc: it.description || '',
       };

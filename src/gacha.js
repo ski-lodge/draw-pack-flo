@@ -164,14 +164,30 @@ export function generatePackRoll(
     if (hitHardPity) {
       hitRarity = hardPityRarity;
     } else if (hitSoftPity) {
-      hitRarity = rollRarityByWeights(
-        [
+      const softMinKey = GAME_CONFIG.pity?.soft?.minRarity || 'ultra';
+      const softMinRank = RARITY_META[softMinKey]?.rank || 4;
+      let softWeights;
+      if (softMinKey === 'ultra') {
+        softWeights = [
           ['ultra', 68],
           ['secret', 24 * midBoost],
           ['live', 8 * boost],
-        ],
-        buckets
-      );
+        ];
+      } else {
+        const baseSlot5 = buildSlotWeights('slot5', [
+          ['common', 20],
+          ['rare', 30],
+          ['holo', 54],
+          ['ultra', 31.3],
+          ['secret', 11.5],
+          ['live', 3.2],
+        ]);
+        softWeights = baseSlot5.filter(([k, w]) => w > 0 && (RARITY_META[k]?.rank || 1) >= softMinRank);
+        if (!softWeights.length) {
+          softWeights = [[softMinKey, 100]];
+        }
+      }
+      hitRarity = rollRarityByWeights(softWeights, buckets);
     } else {
       hitRarity = rollRarityByWeights(
         buildSlotWeights('slot5', [['holo', 54], ['ultra', 31.3], ['secret', 11.5], ['live', 3.2]]),

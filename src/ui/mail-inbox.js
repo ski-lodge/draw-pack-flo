@@ -58,7 +58,7 @@ function buildAttachmentChips(att = {}) {
 
   if (Array.isArray(att.grantPacks)) {
     for (const pid of att.grantPacks) {
-      const packName = getBuiltinPackName(pid);
+      const packName = att.grantPackNames?.[pid] || getBuiltinPackName(pid);
       chips.push({ text: `解锁卡包 · ${packName}`, cls: 'is-pack' });
     }
   }
@@ -67,7 +67,7 @@ function buildAttachmentChips(att = {}) {
     for (const c of att.cards) {
       if (!c?.cardId) continue;
       const def = findAnyCardById(c.cardId);
-      const cnName = def ? getCardCnName(def) : c.cardId;
+      const cnName = c.cnName || att.cardNames?.[c.cardId] || (def ? getCardCnName(def) : c.cardId);
       const foilText = c.foil === 'prism' ? '（棱镜星尘）' : c.foil === 'reverse' ? '（逆闪异画）' : '';
       chips.push({ text: `典藏卡 · ${cnName}${foilText}`, cls: 'is-card' });
     }
@@ -88,12 +88,12 @@ export function formatGrantedSummaryText(granted = {}) {
   if (Array.isArray(granted.cards) && granted.cards.length > 0) {
     const names = granted.cards.map((c) => {
       const def = findAnyCardById(c.cardId);
-      return def ? getCardCnName(def) : c.cardId;
+      return c.cnName || granted.cardNames?.[c.cardId] || (def ? getCardCnName(def) : c.cardId);
     });
     parts.push(`典藏卡【${names.join('、')}】`);
   }
   if (Array.isArray(granted.grantPacks) && granted.grantPacks.length > 0) {
-    const pNames = granted.grantPacks.map((pid) => getBuiltinPackName(pid));
+    const pNames = granted.grantPacks.map((pid) => granted.grantPackNames?.[pid] || getBuiltinPackName(pid));
     parts.push(`已解锁卡包「${pNames.join('、')}」`);
   }
   return parts.length > 0 ? parts.join(' · ') : '邮件附件已入库';
