@@ -8,7 +8,7 @@
  *   5. 熟客好感度称呼成长与防复读队列
  */
 
-import { ACHIEVEMENTS, BUFF_META, GAME_CONFIG, getAchievementHint } from '../config/game-config.js';
+import { ACHIEVEMENTS, BUFF_META, GAME_CONFIG, getAchievementHint, isGradingAlchemyEnabled } from '../config/game-config.js';
 import {
   CASUAL_CHAT_LINES,
   CLOSED_REJECT_LINES,
@@ -1250,21 +1250,21 @@ export function evaluatePostPullShopkeeper(
     };
   }
 
-  // 2.5 摸出磨损度 ≤1.00% 的 SSS 黑金无瑕，或 ≥98.00% 的千年遗物战损卡（仅在启用评分磨损系统时触发）
-  if (GAME_CONFIG.features?.gradingAndAlchemy && hasSssCard) {
+  // 2.5 摸出 10★/10 满评无瑕，或 R10 千年遗物战损卡（仅在品相系统开启并解锁时触发）
+  if (isGradingAlchemyEnabled() && hasSssCard) {
     return {
       mood: 'reaction',
       badge: '鉴卡',
-      text: `老板一把扶住老花镜凑过来：「慢着慢着！这张卡磨损度连 1% 都不到——四角锐利、清漆无瑕，妥妥的 SSS 黑金满评啊！快上卡砖锁好！」`,
+      text: `老板一把扶住老花镜凑过来：「慢着慢着！这张卡磨损度连 1% 都不到——四角锐利、清漆无瑕，妥妥的满评金标啊！快去 3D 展台生成鉴卡海报留念！」`,
       sfx: 'shopWelcome',
       durationMs: 6600,
     };
   }
-  if (GAME_CONFIG.features?.gradingAndAlchemy && hasRelicCard) {
+  if (isGradingAlchemyEnabled() && hasRelicCard) {
     return {
       mood: 'reaction',
       badge: '鉴赏',
-      text: `老板挠着头干笑两声：「咳……这包怕是压在库房最底下十年的老古董了！磨损超 98% 的【千年遗物】全店一年也见不着一张，反倒稀罕得很呐！」`,
+      text: `老板挠着头干笑两声：「咳……这包怕是压在库房最底下十年的老古董了！磨损超 98% 的【R10 千年遗物】全店一年也见不着一张，反倒稀罕得很呐！」`,
       sfx: 'shopBell',
       durationMs: 6400,
     };

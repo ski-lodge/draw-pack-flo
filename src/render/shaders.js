@@ -1585,51 +1585,116 @@ void main() {
     col = mix(col, fHi, cornerDiamond * (uRarityRank >= 3.5 ? 0.94 : 0.78));
   }
 
-  // 4.5 卡片磨损度百分比实时光学表现（0 KB 贴图增量 · 严格画心净空保护，绝不涂脏角色立绘）
-  float wearClamped = clamp(uWear, 0.0, 1.0);
-  if (wearClamped <= 0.0105) {
-    // SSS 无瑕典藏（0.00% ~ 1.00%）：清漆镜面增亮 + 边框黑金流光加持
-    float pristineRim = outerBand * (0.45 + 0.55 * specGlint);
-    col += mix(vec3(1.0, 0.90, 0.58), activeTextFlop, 0.35) * pristineRim * (0.10 + uHyp * 0.14);
-  } else {
-    // (a) 边框与四角磨损掉漆露银白纸芯（随磨损度百分比自然递增，集中于圆角与极外缘）
-    float wearAmt = smoothstep(0.05, 0.88, wearClamped);
+  // 4.5 卡片五档品相实时光学表现（0 KB 贴图增量 · uWear < 0 时彻底关闭 · 严格画心净空保护，绝不涂脏角色面部）
+  if (uWear >= 0.0) {
+    float wearClamped = clamp(uWear, 0.0, 1.0);
+    // 画心面部净空遮罩（中心面部区域为 0，向外缘平滑过渡至 1）
+    float faceSafe = smoothstep(0.18, 0.46, length((vUV - vec2(0.5, 0.45)) * vec2(0.95, 1.0)));
     vec2 seedOff = vec2(uWearSeed * 37.3, fract(uWearSeed * 7.91) * 53.7);
-    float nCoarse = hash21(floor(vUV * vec2(64.0, 112.0) + seedOff));
-    float nFine = hash21(floor(vUV * vec2(176.0, 308.0) - seedOff * 1.7));
-    float chipNoise = nCoarse * 0.62 + nFine * 0.38;
 
-    float rimZone = 1.0 - smoothstep(0.0, frameW * (0.55 + wearAmt * 0.95), dEdge);
-    float cornerFocus = mix(0.42, 1.28, nearCorner);
-    float chipThresh = clamp(1.03 - wearAmt * 0.58 * cornerFocus, 0.24, 0.995);
-    float chipMask = smoothstep(chipThresh, min(1.0, chipThresh + 0.08), chipNoise) * rimZone;
+    if (wearClamped <= 0.0011) {
+      // [档位 1A] 10★ 黑金无瑕（0.00% ~ 0.10%）：黑曜玄金双层外框 + 流动碎金镜面流光
+      float obsidianBand = outerBand * smoothstep(0.002, frameW * 0.85, dEdge);
+      float bgSweep = 0.5 + 0.5 * sin(vUV.x * 16.0 - vUV.y * 12.0 + tilt.x * 8.0 + uTime * 2.2);
+      vec3 obsidianGold = mix(vec3(0.08, 0.07, 0.06), vec3(1.0, 0.86, 0.42), clamp(specGlint * 0.85 + bgSweep * 0.38, 0.0, 1.0));
+      col = mix(col, obsidianGold, obsidianBand * 0.52);
+      float goldHairRim = (1.0 - smoothstep(0.0015, 0.0048, dEdge)) + innerPin * 0.85;
+      col += vec3(1.0, 0.88, 0.48) * clamp(goldHairRim, 0.0, 1.0) * (0.28 + 0.32 * specGlint + uHyp * 0.18);
+    } else if (wearClamped <= 0.0105) {
+      // [档位 1B] 10 璀璨金标（0.11% ~ 1.00%）：清漆镜面增亮 + 暖香槟鎏金边框流光
+      float pristineRim = outerBand * (0.50 + 0.50 * specGlint);
+      col += mix(vec3(1.0, 0.90, 0.56), activeTextFlop, 0.30) * pristineRim * (0.14 + uHyp * 0.16);
+    } else if (wearClamped <= 0.0805) {
+      // [档位 2] 崭新出厂（1.01% ~ 8.00%）：纯净出厂原膜，无任何划痕或掉漆，保留清透微光
+      col += vec3(0.95, 0.98, 1.0) * outerBand * specGlint * 0.05;
+    } else if (wearClamped >= 0.9800) {
+      // [档位 5] R10 千年遗物（98.00% ~ 100.00%）：古青铜包浆边框 + 羊皮卷复古晕影 + 鎏金朱砂金缮裂纹（反差美学）
+      float relicBorder = clamp(outerBand * 1.1 + isBorderZone * 0.65, 0.0, 1.0);
+      vec3 antiqueBronze = mix(vec3(0.24, 0.15, 0.10), vec3(0.56, 0.36, 0.19), clamp(frameSweep * 0.65 + specGlint * 0.45, 0.0, 1.0));
+      col = mix(col, antiqueBronze, outerBand * 0.72);
 
-    // 战损高磨阶段（>22%）：金属框光泽轻度旧化包浆 + 切口银白露芯
-    float patinaMix = smoothstep(0.22, 0.92, wearClamped) * outerBand * 0.42;
-    vec3 patinaTone = mix(vec3(0.46, 0.45, 0.43), vec3(0.38, 0.33, 0.29), smoothstep(0.55, 1.0, wearClamped));
-    col = mix(col, mix(col, patinaTone, 0.55), patinaMix);
-    vec3 paperCore = mix(vec3(0.86, 0.87, 0.89), vec3(0.76, 0.73, 0.68), smoothstep(0.55, 1.0, wearClamped));
-    col = mix(col, paperCore, clamp(chipMask * (0.35 + wearAmt * 0.58), 0.0, 0.88));
+      // 羊皮卷暖褐边缘晕影（画心清透，边缘沧桑）
+      float vig = clamp(pow(faceSafe, 1.35) * 0.48 + nearCorner * 0.34, 0.0, 0.72);
+      vec3 parchmentTint = vec3(luma(col)) * vec3(1.06, 0.92, 0.74);
+      col = mix(col, parchmentTint, vig * 0.46);
+      col *= mix(1.0, 0.84, nearCorner * 0.65);
 
-    // (b) 随角浮现的清漆层发丝微划痕（仅在转动卡片、反光掠过时散射显形，且画心大幅衰减不挡人脸）
-    if (wearClamped > 0.08) {
-      float scratchAmt = smoothstep(0.08, 0.85, wearClamped);
-      float lightCatch = clamp((band1 + band2) * 2.6 + glareVal * (0.25 + uHyp * 0.85), 0.0, 1.0);
-      float safeMask = mix(0.18, 1.0, isBorderZone);
-      float angA = 0.58 + uWearSeed * 0.55;
-      float angB = -0.82 + fract(uWearSeed * 3.7) * 0.48;
-      float coordA = (vUV.x * cos(angA) + vUV.y * sin(angA)) * 210.0 + seedOff.x;
-      float coordB = (vUV.x * cos(angB) + vUV.y * sin(angB)) * 260.0 + seedOff.y;
-      float lineA = smoothstep(0.965 - scratchAmt * 0.045, 0.998, hash21(vec2(floor(coordA), floor(vUV.y * 9.0 + seedOff.y))));
-      float lineB = smoothstep(0.972 - scratchAmt * 0.040, 0.998, hash21(vec2(floor(coordB), floor(vUV.x * 8.0 + seedOff.x))));
-      float hairLine = (lineA * (1.0 - abs(fract(coordA) - 0.5) * 2.0) + lineB * 0.8 * (1.0 - abs(fract(coordB) - 0.5) * 2.0));
-      col += vec3(0.96, 0.95, 0.93) * clamp(hairLine, 0.0, 1.0) * lightCatch * safeMask * scratchAmt * 0.28;
-    }
+      // 古铜边角剥落露金底
+      float nR1 = hash21(floor(vUV * vec2(58.0, 98.0) + seedOff));
+      float nR2 = hash21(floor(vUV * vec2(150.0, 260.0) - seedOff * 1.3));
+      float relicChip = smoothstep(0.60, 0.72, nR1 * 0.6 + nR2 * 0.4) * (1.0 - smoothstep(0.0, frameW * 1.65, dEdge));
+      col = mix(col, vec3(0.76, 0.56, 0.34), relicChip * 0.62);
 
-    // (c) 沧桑战损（>35%）温和复古胶片微褪色（上限仅 8%，完整保留立绘清晰度）
-    if (wearClamped > 0.35) {
-      float vintage = smoothstep(0.35, 1.0, wearClamped) * 0.085;
-      col = mix(col, vec3(luma(col)) * vec3(1.03, 0.99, 0.93), vintage);
+      // 金缮朱砂鎏金裂纹（从四角与外框向内蔓延，倾转时泛起温暖朱金光）
+      vec2 crackUV = vUV * vec2(7.5, 12.5) + seedOff * 0.17;
+      float w1 = sin(crackUV.x * 2.1 + sin(crackUV.y * 1.7 + uWearSeed * 9.0) * 1.45);
+      float w2 = sin(crackUV.y * 1.9 - cos(crackUV.x * 2.3 - uWearSeed * 6.0) * 1.35);
+      float crackLineA = 1.0 - smoothstep(0.0, 0.065, abs(w1 + w2 * 0.55));
+      float crackLineB = 1.0 - smoothstep(0.0, 0.048, abs(w2 - w1 * 0.45));
+      float crackZone = clamp(relicBorder * 0.92 + nearCorner * 0.85, 0.0, 1.0) * faceSafe;
+      float crackMask = clamp((crackLineA * 0.85 + crackLineB * 0.65) * crackZone, 0.0, 1.0);
+      vec3 kintsugiCol = mix(vec3(0.88, 0.38, 0.22), vec3(1.0, 0.82, 0.42), clamp(0.42 + specGlint * 0.65 + glareVal * 0.35, 0.0, 1.0));
+      // 裂隙细暗边 + 内部朱金流光
+      col = mix(col, col * 0.42, crackMask * 0.45);
+      col += kintsugiCol * crackMask * (0.58 + uHyp * 0.42);
+    } else if (wearClamped <= 0.2805) {
+      // [档位 3] 轻微痕迹（8.01% ~ 28.00%）：四角细腻磨白 + 倾转反光可见的清漆银丝微划痕
+      float lightT = smoothstep(0.08, 0.28, wearClamped);
+      float nFine = hash21(floor(vUV * vec2(170.0, 290.0) - seedOff * 1.5));
+      float cornerFrost = (1.0 - smoothstep(0.0, frameW * (0.68 + lightT * 0.35), dEdge)) * smoothstep(0.35, 0.95, nearCorner);
+      float frostMask = smoothstep(0.76 - lightT * 0.22, 0.88, nFine) * cornerFrost;
+      col = mix(col, vec3(0.90, 0.93, 0.97), clamp(frostMask * (0.48 + lightT * 0.34), 0.0, 0.78));
+
+      // 细银丝微划痕（反光掠过时显形）
+      float lightCatch = clamp((band1 + band2) * 2.5 + glareVal * (0.35 + uHyp * 0.85) + 0.16, 0.0, 1.0);
+      float angA = 0.62 + uWearSeed * 0.55;
+      float coordA = (vUV.x * cos(angA) + vUV.y * sin(angA)) * 195.0 + seedOff.x;
+      float lineA = smoothstep(0.955 - lightT * 0.032, 0.996, hash21(vec2(floor(coordA), floor(vUV.y * 8.0 + seedOff.y))));
+      float hairLine = lineA * (1.0 - abs(fract(coordA) - 0.5) * 2.0);
+      col += vec3(0.92, 0.96, 1.0) * hairLine * lightCatch * mix(0.24, 1.0, faceSafe) * (0.22 + lightT * 0.22);
+    } else {
+      // [档位 4] 沧桑战痕（28.01% ~ 97.99%）：明显边角磕碰露纸芯 + 哑光旧化边框 + 对角折痕 + 交叉划痕 + 复古微褪色
+      float wornT = smoothstep(0.28, 0.96, wearClamped);
+      float nCoarse = hash21(floor(vUV * vec2(56.0, 96.0) + seedOff));
+      float nFine = hash21(floor(vUV * vec2(168.0, 288.0) - seedOff * 1.7));
+      float chipNoise = nCoarse * 0.62 + nFine * 0.38;
+
+      float rimZone = 1.0 - smoothstep(0.0, frameW * (1.05 + wornT * 0.95), dEdge);
+      float cornerFocus = mix(0.58, 1.38, nearCorner);
+      float chipThresh = clamp(0.84 - wornT * 0.44 * cornerFocus, 0.26, 0.94);
+      float chipMask = smoothstep(chipThresh, min(1.0, chipThresh + 0.07), chipNoise) * rimZone;
+
+      // 边框哑光旧化氧化
+      float patinaMix = outerBand * (0.34 + wornT * 0.42);
+      vec3 patinaTone = mix(vec3(0.42, 0.40, 0.38), vec3(0.32, 0.28, 0.25), wornT);
+      col = mix(col, patinaTone, patinaMix);
+
+      // 边角磕碰露微黄纸芯
+      vec3 paperCore = mix(vec3(0.85, 0.84, 0.81), vec3(0.75, 0.70, 0.63), wornT);
+      col = mix(col, paperCore, clamp(chipMask * (0.58 + wornT * 0.35), 0.0, 0.92));
+
+      // 交叉划痕（比轻痕更密集且在漫射下也隐约可见）
+      float lightCatch = clamp((band1 + band2) * 2.4 + glareVal * (0.30 + uHyp * 0.80) + 0.24, 0.0, 1.0);
+      float angA = 0.56 + uWearSeed * 0.55;
+      float angB = -0.84 + fract(uWearSeed * 3.7) * 0.48;
+      float coordA = (vUV.x * cos(angA) + vUV.y * sin(angA)) * 185.0 + seedOff.x;
+      float coordB = (vUV.x * cos(angB) + vUV.y * sin(angB)) * 230.0 + seedOff.y;
+      float lineA = smoothstep(0.935 - wornT * 0.055, 0.995, hash21(vec2(floor(coordA), floor(vUV.y * 9.0 + seedOff.y))));
+      float lineB = smoothstep(0.945 - wornT * 0.048, 0.995, hash21(vec2(floor(coordB), floor(vUV.x * 8.0 + seedOff.x))));
+      float crossScratches = lineA * (1.0 - abs(fract(coordA) - 0.5) * 2.0) + lineB * 0.85 * (1.0 - abs(fract(coordB) - 0.5) * 2.0);
+      col += vec3(0.92, 0.90, 0.86) * clamp(crossScratches, 0.0, 1.0) * lightCatch * mix(0.22, 1.0, faceSafe) * (0.28 + wornT * 0.26);
+
+      // 一角斜向折痕（避开画心人脸，增强「战痕」触感识别度）
+      float cornerFlip = uWearSeed > 0.5 ? 1.0 : 0.0;
+      float foldCoord = (cornerFlip > 0.5 ? (vUV.x + vUV.y) : ((1.0 - vUV.x) + vUV.y)) - (0.34 + fract(uWearSeed * 5.3) * 0.10);
+      float foldLine = exp(-pow(foldCoord * 76.0, 2.0)) * smoothstep(0.25, 0.72, faceSafe);
+      float foldShadow = exp(-pow((foldCoord - 0.008) * 58.0, 2.0)) * smoothstep(0.25, 0.72, faceSafe);
+      col = mix(col, col * 0.68, foldShadow * (0.22 + wornT * 0.28));
+      col += vec3(0.88, 0.85, 0.80) * foldLine * (0.16 + wornT * 0.22);
+
+      // 温和复古胶片微褪色（保留角色立绘辨识度）
+      float vintage = 0.07 + wornT * 0.11;
+      col = mix(col, vec3(luma(col)) * vec3(1.03, 0.98, 0.91), vintage * mix(0.55, 1.0, faceSafe));
     }
   }
 
@@ -1690,7 +1755,7 @@ export function createCardFrontShader(texture) {
         uTime: { value: 0, type: 'f32' },
         uEdgeAA: { value: 0.0042, type: 'f32' },
         uPostSweep: { value: -1, type: 'f32' },
-        uWear: { value: 0.05, type: 'f32' },
+        uWear: { value: -1, type: 'f32' },
         uWearSeed: { value: 0.37, type: 'f32' },
       },
     },

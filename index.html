@@ -141,6 +141,22 @@
         <i class="lucky-share-dot" id="topShareDot" hidden aria-hidden="true"></i>
       </button>
 
+      <button
+        class="pack-switch-pill social-trigger-pill"
+        id="topSocialBtn"
+        type="button"
+        hidden
+        aria-haspopup="dialog"
+        aria-controls="socialModal"
+        title="藏友展馆 · 镇馆展柜 / 沾欧气 / 帮好友擦卡 / 趣味榜单"
+      >
+        <svg class="v-icon icon-gold" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true">
+          <rect x="2.6" y="4.2" width="14.8" height="11.6" rx="2.2" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.45"/>
+          <path d="M6.4 12.2 9.2 9l2.4 2.4 2.2-2.8 1.6 3.6" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="social-trigger-text">藏友展馆</span>
+      </button>
+
       <div class="utility-cluster">
       <button class="util-btn ach-btn" id="achBtn" type="button" aria-haspopup="dialog" aria-controls="achModal" title="星尘工坊 · 藏家头衔成就 · 签语手札">
         <span class="dust-inline">
@@ -782,6 +798,19 @@
           </span>
         </button>
 
+        <button class="mp-mail-row mp-social-row" id="mpSocialBtn" type="button" hidden aria-haspopup="dialog" aria-controls="socialModal">
+          <span class="mp-mail-row-left">
+            <svg class="v-icon icon-gold" viewBox="0 0 20 20" width="17" height="17" aria-hidden="true">
+              <rect x="2.6" y="4.2" width="14.8" height="11.6" rx="2.2" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M6.4 12.2 9.2 9l2.4 2.4 2.2-2.8 1.6 3.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span>藏友展馆</span>
+          </span>
+          <span class="mp-mail-row-right">
+            <span aria-hidden="true">›</span>
+          </span>
+        </button>
+
         <div class="mp-pref-row">
           <button class="mp-pref-btn" id="mpThemeBtn" type="button">
             <span id="mpThemeLabel">切换白昼展台</span>
@@ -820,6 +849,8 @@
             <button type="button" class="admin-test-btn" id="adminDay3GiftBtn">第3天老板见面礼</button>
             <button type="button" class="admin-test-btn" id="adminFriendGossipBtn">好友口令八卦</button>
             <button type="button" class="admin-test-btn" id="adminBossStrikeBtn">老板气到打烊</button>
+            <button type="button" class="admin-test-btn" id="adminToggleGradingBtn">品相开关：开</button>
+            <button type="button" class="admin-test-btn" id="adminSeedDemoGradesBtn">演示五档品相</button>
             <button type="button" class="admin-test-btn is-danger" id="adminClearPackBtn">清空当前包收集</button>
             <button type="button" class="admin-test-btn is-danger" id="adminClearAllPacksBtn">清空全部收集</button>
           </div>
@@ -1116,10 +1147,10 @@
             type="button"
             class="info-tip-btn workshop-head-info"
             id="workshopInfoBtn"
-            data-info-title="星尘工坊与炼金说明"
-            data-info-body="抽到的每张卡都拥有独立磨损度百分比（0.00%~100.00%）与珍稀度总分。多余重复副本可在「炼金」页一键分解为星尘（低磨损高评卡享 1.3x~3.0x 溢价），或进行「5 合 1 继承低磨升阶」、「2 合 1 同名融合降磨精修」及「缺卡定向锻造」。"
-            aria-label="查看星尘与炼金说明"
-            title="星尘与炼金说明"
+            data-info-title="星尘工坊说明"
+            data-info-body="抽到已收录的重复卡时，会自动凝结为璀璨星尘（带有异画或极品品相还将获得额外星尘加成）。在这里可以用星尘兑换补充包、幸运加持、心愿定轨符、后悔卡、自选契约与欧皇全闪包。"
+            aria-label="查看星尘工坊说明"
+            title="星尘工坊说明"
           >
             <svg class="v-icon" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 9v4.5M10 6.4h.01" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
           </button>
@@ -1135,14 +1166,6 @@
             <path d="M10 2.3 12.1 7.9 17.7 10 12.1 12.1 10 17.7 7.9 12.1 2.3 10 7.9 7.9Z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
           </svg>
           <span>兑换</span>
-        </button>
-        <button type="button" class="pack-ip-tab sanctuary-tab" data-stab="alchemy" id="tabAlchemyBtn">
-          <svg class="v-icon" viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
-            <path d="M7.2 3.2h5.6M8.4 3.2v3.3L4.7 14.1a1.9 1.9 0 0 0 1.7 2.7h7.2a1.9 1.9 0 0 0 1.7-2.7L11.6 6.5V3.2" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M6.3 12.5h7.4" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
-          </svg>
-          <span>炼金</span>
-          <em class="sanctuary-tab-badge is-subtle" id="tabAlchemyBadge" hidden>0</em>
         </button>
         <button type="button" class="pack-ip-tab sanctuary-tab" data-stab="milestones" id="tabMilestonesBtn">
           <svg class="v-icon" viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
@@ -1172,7 +1195,6 @@
       </div>
 
       <div class="sanctuary-pane" id="paneWorkshop"></div>
-      <div class="sanctuary-pane" id="paneAlchemy" hidden></div>
       <div class="sanctuary-pane" id="paneMilestones" hidden></div>
       <div class="sanctuary-pane" id="paneShare" hidden></div>
       <div class="sanctuary-pane" id="paneFortunes" hidden></div>
@@ -1321,6 +1343,77 @@
         <button type="button" class="feature-guide-skip" id="featureGuideSkipBtn" hidden>跳过全部</button>
         <button type="button" class="feature-guide-next" id="featureGuideNextBtn">我知道了</button>
       </div>
+    </section>
+  </div>
+
+  <!-- 3D 展台「典藏鉴定卡」精简抽屉：数字评级 / 五档品相切换 / 品相养护 / 鉴卡海报 / 求好友擦卡 / 设为镇馆 -->
+  <div class="binder-modal appraisal-modal" id="appraisalModal" role="dialog" aria-modal="true" aria-labelledby="appraisalModalTitle" hidden>
+    <div class="binder-backdrop" id="appraisalModalBackdrop"></div>
+    <section class="binder-sheet appraisal-sheet">
+      <header class="binder-head">
+        <div>
+          <h2 class="binder-title art-foil-heading" id="appraisalModalTitle">典藏鉴定卡</h2>
+        </div>
+        <div class="binder-actions">
+          <button class="binder-close icon-circle-btn" id="closeAppraisalModalBtn" type="button" aria-label="关闭典藏鉴定卡" title="关闭">
+            <svg class="v-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+      </header>
+      <div class="appraisal-body" id="appraisalModalBody"></div>
+    </section>
+  </div>
+
+  <!-- 亚克力封盒「典藏鉴卡海报」预览与下载弹窗 -->
+  <div class="binder-modal poster-modal" id="posterModal" role="dialog" aria-modal="true" aria-labelledby="posterModalTitle" hidden>
+    <div class="binder-backdrop" id="posterModalBackdrop"></div>
+    <section class="binder-sheet poster-sheet">
+      <header class="binder-head">
+        <div>
+          <h2 class="binder-title art-foil-heading" id="posterModalTitle">典藏鉴卡海报</h2>
+        </div>
+        <div class="binder-actions">
+          <button class="binder-close icon-circle-btn" id="closePosterModalBtn" type="button" aria-label="关闭鉴卡海报" title="关闭">
+            <svg class="v-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+      </header>
+      <div class="poster-body">
+        <div class="poster-preview-wrap" id="posterPreviewWrap">
+          <img id="posterPreviewImg" class="poster-preview-img" src="" alt="典藏鉴卡海报预览">
+        </div>
+        <div class="poster-actions">
+          <button type="button" class="dock-btn primary poster-save-btn" id="posterDownloadBtn">保存鉴卡海报</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- 藏友展馆（我的 3 卡镇馆展柜 / 藏友展馆与帮擦卡 / 4 项趣味榜单） -->
+  <div class="binder-modal social-modal" id="socialModal" role="dialog" aria-modal="true" aria-labelledby="socialModalTitle" hidden>
+    <div class="binder-backdrop" id="socialModalBackdrop"></div>
+    <section class="binder-sheet social-sheet">
+      <header class="binder-head">
+        <div>
+          <h2 class="binder-title art-foil-heading" id="socialModalTitle">藏友展馆</h2>
+        </div>
+        <div class="binder-actions">
+          <button class="binder-close icon-circle-btn" id="refreshSocialBtn" type="button" aria-label="刷新展馆" title="刷新展馆">
+            <svg class="v-icon" viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
+              <path d="M16 10a6 6 0 1 1-1.6-4.1M16 4v3.4h-3.4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <button class="binder-close icon-circle-btn" id="closeSocialModalBtn" type="button" aria-label="关闭藏友展馆" title="关闭">
+            <svg class="v-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+      </header>
+      <div class="social-tabs" id="socialTabs" role="tablist">
+        <button type="button" class="pack-ip-tab social-tab active" data-social-tab="mine" aria-selected="true">我的展柜</button>
+        <button type="button" class="pack-ip-tab social-tab" data-social-tab="gallery" aria-selected="false">藏友展馆</button>
+        <button type="button" class="pack-ip-tab social-tab" data-social-tab="ranks" aria-selected="false">趣味榜单</button>
+      </div>
+      <div class="social-scroll" id="socialModalBody"></div>
     </section>
   </div>
 

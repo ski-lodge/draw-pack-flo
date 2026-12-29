@@ -11,9 +11,42 @@ export const GAME_CONFIG = {
   /** 时区：用于判断「今天 / 昨天 / 周一刷新」，保证 0 点准时刷新每日补给 */
   timeZone: 'Asia/Shanghai',
 
-  /** 功能总开关：设为 false 隐藏评分、磨损与分解合成系统（代码保留便于后期优化开启） */
+  /** 功能总开关与渐进解锁配置（远端 prism-admin 实时覆盖；设为 false 时 100% 隐藏品相/养护/海报/社交展馆） */
   features: {
-    gradingAndAlchemy: false,
+    gradingAndAlchemy: true,
+    gradingSystem: {
+      enabled: true,
+      unlockMode: 'progress', // 'progress' | 'always'
+      unlockCriteria: {
+        minLoginDays: 2,
+        minPacksOpened: 3,
+      },
+      socialUnlockCriteria: {
+        minLoginDays: 3,
+        minPacksOpened: 5,
+      },
+      enableWearShader: true,
+      enablePolishCare: true,
+      enableSlabPoster: true,
+      enableSocialHub: true,
+    },
+  },
+
+  /** 轻量品相养护与店老板每周免费大师精修配置 */
+  cardCare: {
+    dailyLimit: 3,
+    dustCostByRarity: {
+      common: 8,
+      rare: 12,
+      holo: 20,
+      ultra: 35,
+      secret: 60,
+      live: 85,
+    },
+    floorBps: 100, // 常规养护最低降至 1.00%（10 金标）
+    masterCareMinAffinityLv: 3, // 店老板好感 Lv.3+ 每周赠送 1 次免费大师精修
+    masterEligibleMaxBps: 300, // 大师精修面向 <=3.00% 极品胚，可冲击 10★ 黑金（<=0.10%）
+    masterFloorBps: 0,
   },
 
   /** 是否显示开发调试按钮（默认仅本地开发显示，正式打包上线自动隐藏） */
@@ -266,9 +299,12 @@ export const CRAFT_CODEX = [
   {
     key: 'grading',
     featureFlag: 'gradingAndAlchemy',
-    title: '品相评级与炼金合成',
+    title: '品相鉴定与五档收藏',
     rules: [
-      { label: '品相规则', text: '每张卡附带 0.00%~100.00% 磨损度与 SSS~C 评级，多余副本可在工坊分解或合成升阶。' },
+      { label: '数字评级', text: '每张卡附带 1~10 级品相与磨损度：0.00%~0.10% 授予「10★ 黑金无瑕」，0.11%~1.00% 授予「10 璀璨金标」，98.00%~100.00% 反向封印为「R10 千年遗物」。' },
+      { label: '五档择优', text: '磨损分为无瑕、崭新、轻痕、战痕、遗物五档，每张卡各档仅保留最佳 1 张并自动继承最高闪膜；重复抽中始终即时凝结星尘。' },
+      { label: '品相养护', text: '可在 3D 展台消耗少量星尘轻拂卡片降低磨损（每日 3 次，最高养护至 10 金标；千年遗物受时光封印不可抛光）。店老板好感 Lv.3+ 每周再赠 1 次免费大师精修，可冲刺 10★ 黑金！' },
+      { label: '展柜互助', text: '可生成亚克力封盒鉴卡海报、邀请好友用短口令帮忙擦卡，或在「藏友展馆」陈列 3 张镇馆卡并互相沾欧气。' },
     ],
   },
 ];
@@ -409,21 +445,110 @@ export const ACHIEVEMENTS = [
   { id: 'shopkeeper-reopen-1', group: '奇遇', tier: 'silver', title: '一杯麦茶泯恩仇', desc: '消耗星尘哄好生气的卡牌店老板重新开张', stat: 'shopkeeperReopens', goal: 1, reward: { buff: 'luck', amount: 1 } },
   { id: 'box-expand-1', group: '收藏', tier: 'gold', title: '藏盒掌柜', desc: '首次使用典藏扩盒令为任意 IP 卡包盒扩容槽位', stat: 'boxExpansions', goal: 1, reward: { tickets: 2 } },
 
-  // ---- 品相鉴定与炼金工坊 (6) ----
-  { id: 'grade-sss-1', featureFlag: 'gradingAndAlchemy', visible: true, group: '鉴定', tier: 'gold', title: '黑金无瑕', desc: '获得首张磨损度 ≤1.00% 的 SSS 黑金无瑕评级卡牌', stat: 'sssCards', goal: 1, reward: { tickets: 2 } },
-  { id: 'wear-relic-1', featureFlag: 'gradingAndAlchemy', group: '鉴定', tier: 'silver', title: '千年旧日遗物', desc: '获得一张磨损度 ≥98.00% 的极限战损「千年遗物」或吉祥靓号磨损卡', stat: 'relicOrLuckyCards', goal: 1, reward: { stardust: 45 } },
-  { id: 'tradeup-1', featureFlag: 'gradingAndAlchemy', visible: true, group: '炼金', tier: 'bronze', title: '升阶契约初成', desc: '在炼金工坊完成首次 5 合 1 汰换升阶合成', stat: 'tradeUps', goal: 1, reward: { stardust: 30 } },
-  { id: 'tradeup-5', featureFlag: 'gradingAndAlchemy', group: '炼金', tier: 'gold', title: '低磨炼金宗师', desc: '累计完成 5 次 5 合 1 汰换升阶合成', stat: 'tradeUps', goal: 5, reward: { buff: 'luck', amount: 2 } },
-  { id: 'polish-1', featureFlag: 'gradingAndAlchemy', visible: true, group: '炼金', tier: 'silver', title: '精修抛光师', desc: '完成首次 2 合 1 同名融合精修，亲手降低心仪卡牌的磨损度百分比', stat: 'cardPolishes', goal: 1, reward: { tickets: 1 } },
-  { id: 'dismantle-15', featureFlag: 'gradingAndAlchemy', group: '炼金', tier: 'bronze', title: '星尘提炼炉', desc: '累计分解 15 张冗余重复卡牌副本', stat: 'cardsDismantled', goal: 15, reward: { stardust: 35 } },
+  // ---- 品相鉴定与社交展馆 (6) ----
+  { id: 'grade-sss-1', featureFlag: 'gradingAndAlchemy', visible: true, group: '鉴定', tier: 'gold', title: '满评金标', desc: '获得首张 10 金标或 10★ 黑金无瑕评级卡牌', stat: 'sssCards', goal: 1, reward: { tickets: 2 } },
+  { id: 'grade-blackgold-1', featureFlag: 'gradingAndAlchemy', group: '鉴定', tier: 'aurora', title: '黑金典范', desc: '获得一张磨损度 ≤0.10% 的「10★ 黑金无瑕」评级卡牌', stat: 'blackGoldCards', goal: 1, reward: { buff: 'god', amount: 1 } },
+  { id: 'wear-relic-1', featureFlag: 'gradingAndAlchemy', group: '鉴定', tier: 'silver', title: '千年旧日遗物', desc: '获得一张「R10 千年遗物」或吉祥靓号磨损卡', stat: 'relicOrLuckyCards', goal: 1, reward: { stardust: 45 } },
+  { id: 'polish-1', featureFlag: 'gradingAndAlchemy', visible: true, group: '鉴定', tier: 'bronze', title: '匠心养护师', desc: '在 3D 展台完成首次「品相养护」，改善心仪卡牌的品相等级', stat: 'cardPolishes', goal: 1, reward: { stardust: 25 } },
+  { id: 'polish-5', featureFlag: 'gradingAndAlchemy', group: '鉴定', tier: 'silver', title: '光影修护大师', desc: '累计完成 5 次卡牌品相养护或大师精修', stat: 'cardPolishes', goal: 5, reward: { tickets: 2 } },
+  { id: 'social-showcase-1', featureFlag: 'socialHub', visible: true, group: '社交', tier: 'bronze', title: '镇馆开张', desc: '在「藏友展馆」陈列至少 1 张镇馆展品或给好友展柜沾欧气', stat: 'socialInteractions', goal: 1, reward: { stardust: 30 } },
 ];
 
-export function isGradingAlchemyEnabled() {
+const _gradingRuntimeState = {
+  gradingUnlocked: false,
+  socialUnlocked: false,
+};
+
+export function isGradingGlobalEnabled() {
+  const gs = GAME_CONFIG.features?.gradingSystem;
+  if (gs && typeof gs.enabled === 'boolean') {
+    return Boolean(gs.enabled && GAME_CONFIG.features?.gradingAndAlchemy !== false);
+  }
   return Boolean(GAME_CONFIG.features?.gradingAndAlchemy);
 }
 
-export function getActiveAchievements() {
-  return ACHIEVEMENTS.filter((a) => !a.featureFlag || Boolean(GAME_CONFIG.features?.[a.featureFlag]));
+export function setGradingGlobalEnabled(enabled) {
+  const flag = Boolean(enabled);
+  GAME_CONFIG.features.gradingAndAlchemy = flag;
+  if (GAME_CONFIG.features.gradingSystem) {
+    GAME_CONFIG.features.gradingSystem.enabled = flag;
+  }
+}
+
+export function isGradingUnlockedForProfile(profile) {
+  if (!isGradingGlobalEnabled()) return false;
+  const gs = GAME_CONFIG.features?.gradingSystem;
+  if (gs?.unlockMode === 'always') return true;
+  if (!profile) return false;
+  if (profile.unlocks?.grading) return true;
+  const minDays = Math.max(1, Number(gs?.unlockCriteria?.minLoginDays) || 2);
+  const minPacks = Math.max(1, Number(gs?.unlockCriteria?.minPacksOpened) || 3);
+  return (Number(profile.stats?.loginDays) || 0) >= minDays || (Number(profile.stats?.packsOpened) || 0) >= minPacks;
+}
+
+export function isSocialHubUnlockedForProfile(profile) {
+  if (!isGradingGlobalEnabled()) return false;
+  const gs = GAME_CONFIG.features?.gradingSystem;
+  if (gs && gs.enableSocialHub === false) return false;
+  if (gs?.unlockMode === 'always') return true;
+  if (!profile) return false;
+  if (profile.unlocks?.socialHub) return true;
+  const minDays = Math.max(1, Number(gs?.socialUnlockCriteria?.minLoginDays) || 3);
+  const minPacks = Math.max(1, Number(gs?.socialUnlockCriteria?.minPacksOpened) || 5);
+  return (Number(profile.stats?.loginDays) || 0) >= minDays || (Number(profile.stats?.packsOpened) || 0) >= minPacks;
+}
+
+export function setGradingRuntimeState({ gradingUnlocked = false, socialUnlocked = false } = {}) {
+  _gradingRuntimeState.gradingUnlocked = Boolean(gradingUnlocked);
+  _gradingRuntimeState.socialUnlocked = Boolean(socialUnlocked);
+}
+
+export function isGradingAlchemyEnabled() {
+  return Boolean(isGradingGlobalEnabled() && _gradingRuntimeState.gradingUnlocked);
+}
+
+export function isWearShaderActive() {
+  return Boolean(
+    isGradingAlchemyEnabled() &&
+    GAME_CONFIG.features?.gradingSystem?.enableWearShader !== false
+  );
+}
+
+export function isPolishCareEnabled() {
+  return Boolean(
+    isGradingAlchemyEnabled() &&
+    GAME_CONFIG.features?.gradingSystem?.enablePolishCare !== false
+  );
+}
+
+export function isSlabPosterEnabled() {
+  return Boolean(
+    isGradingAlchemyEnabled() &&
+    GAME_CONFIG.features?.gradingSystem?.enableSlabPoster !== false
+  );
+}
+
+export function isSocialHubActive() {
+  return Boolean(
+    isGradingGlobalEnabled() &&
+    GAME_CONFIG.features?.gradingSystem?.enableSocialHub !== false &&
+    _gradingRuntimeState.socialUnlocked
+  );
+}
+
+export function isFeatureFlagActive(flag, profile = null) {
+  if (!flag) return true;
+  if (flag === 'gradingAndAlchemy' || flag === 'grading') {
+    return profile ? isGradingUnlockedForProfile(profile) : isGradingAlchemyEnabled();
+  }
+  if (flag === 'socialHub') {
+    return profile ? isSocialHubUnlockedForProfile(profile) : isSocialHubActive();
+  }
+  return Boolean(GAME_CONFIG.features?.[flag]);
+}
+
+export function getActiveAchievements(profile = null) {
+  return ACHIEVEMENTS.filter((a) => !a.featureFlag || isFeatureFlagActive(a.featureFlag, profile));
 }
 
 /** 道具显示元数据（搭配 src/ui/icons.js 矢量图标渲染） */
@@ -505,9 +630,9 @@ const HIDDEN_HINT_BY_ID = {
   'shopkeeper-strike-1': '据说卡店老板的耐心也是有尽头的——要是你一包都不撕、光顾着疯狂摇个没完……',
   'shopkeeper-reopen-1': '不小心把卡店老板气到打烊也别慌，带着星尘诚恳赔个礼，说不定还能听见老板心软的新语音。',
   'box-expand-1': '获得稀世「典藏扩盒令」后，挑选你最偏爱的 IP 卡盒进行首次扩容。',
-  'wear-relic-1': '完美并非唯一奇珍——留意那些磨损逼近 100% 的沧桑遗物，或是恰好定格在吉祥百分比的靓号卡。',
-  'tradeup-5': '攒下低磨损百分比的白蓝紫卡好胚，在工坊反复施展 5 合 1 汰换升阶炼金术。',
-  'dismantle-15': '在炼金工坊将多余的高磨损重复副本投入提炼炉，凝结成纯净星尘。',
+  'grade-blackgold-1': '极致的零点一以内磨损，或是请店老板施展每周一次的大师精修，方能触碰黑金十阶。',
+  'wear-relic-1': '完美并非唯一奇珍——留意那些磨损逼近 100% 的千年遗物，或是定格在吉祥百分比的靓号卡。',
+  'polish-5': '在 3D 赏卡展台点击顶部评级徽章，细心养护你最心仪的典藏卡牌。',
 };
 
 const HIDDEN_HINT_BY_GROUP = {
@@ -518,9 +643,9 @@ const HIDDEN_HINT_BY_GROUP = {
   '欧气': '等待欧气爆发的高光瞬间，连击与奇迹往往不期而遇。',
   '异画': '探索逆闪与棱镜异画闪膜，发现不同镀膜工艺的魅力。',
   '收藏': '不断扩充你的典藏图鉴，让馆藏规模迈向全新高度。',
-  '工坊': '在星尘工坊多多凝结与兑换，炼金术士总会收获意外奖赏。',
-  '鉴定': '细看每张卡的磨损度百分比与稀缺排位，极致的无瑕与极致的沧桑皆有奇遇。',
-  '炼金': '善用炼金工坊的 5 合 1 升阶、2 合 1 精修与批量提炼，点石成金。',
+  '工坊': '在星尘工坊多多凝结与兑换，总会收获意外奖赏。',
+  '鉴定': '细看每张卡的数字品相标与磨损度，极致的黑金无瑕与沧桑遗物皆有奇遇。',
+  '社交': '去藏友展馆陈列你的镇馆展品，或与好友互相沾欧气、帮擦卡。',
   '保底': '即便运气偶有起伏，保底机制也会在关键时刻为你托底。',
   '分享': '和好友互相传递每周的好运 Buff，共同解锁羁绊奖励。',
   '节日': '在特别的佳节之日回到展台拆包，会触发限定节日彩蛋。',

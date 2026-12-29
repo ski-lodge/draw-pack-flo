@@ -25,8 +25,17 @@ import {
   COLLECTOR_RANKS,
   CRAFT_CODEX,
   GAME_CONFIG,
+  isFeatureFlagActive,
   isGradingAlchemyEnabled,
+  isGradingGlobalEnabled,
+  isGradingUnlockedForProfile,
+  isPolishCareEnabled,
+  isSlabPosterEnabled,
+  isSocialHubActive,
+  isSocialHubUnlockedForProfile,
   RARITY_CODEX,
+  setGradingGlobalEnabled,
+  setGradingRuntimeState,
 } from './config/game-config.js';
 import {
   FORTUNE_CATALOG,
@@ -62,6 +71,8 @@ import { createVoiceController } from './audio/voice-engine.js';
 import { createMultiStageController } from './ui/multi-stage.js';
 import { createNotificationCenter } from './ui/notification-center.js';
 import { createMailInboxController } from './ui/mail-inbox.js';
+import { downloadPosterDataUrl, renderSlabPosterDataUrl } from './ui/slab-poster.js';
+import { createSocialHubController } from './ui/social-hub.js';
 import { getCardVoiceEntry } from './config/voice-lines.js';
 import {
   clamp,
@@ -80,15 +91,19 @@ import { generatePackRoll, getPackHardPityRarity } from './gacha.js';
 import { getPackState, loadLocalProfile, normalizeProfile, saveLocalProfile } from './game/profile.js';
 import { applyRemoteBootstrap } from './game/remote-bootstrap.js';
 import {
+  computePackGradeSummary,
   computeTotalCollectionRarityScore,
   evaluateCardAppraisal,
   foilCodeToLabel,
   formatWearPct,
   getBestCopyForRecord,
   getNextRarityKey,
+  getWearCategoryMeta,
+  previewCardCare,
   previewPolishOutcome,
   previewTradeUpOutcome,
   sortCopiesByRarityScore,
+  WEAR_CATEGORIES,
 } from './game/card-grading.js';
 import {
   activateWishCard,
@@ -99,12 +114,15 @@ import {
   consumeRegretAndRollback,
   dismantleSingleCopy,
   divineHiddenAchievementClue,
+  evaluateFeatureProgressionUnlocks,
   executeBatchDismantle,
+  executeCardCare,
   executeCardPolishFusion,
   executeTargetedCardCraft,
   executeTradeUpSynthesis,
   expandIpPackBox,
   finalizePackSettlement,
+  getCardCareQuota,
   getIpBoxSlots,
   getOracleStatus,
   getSmartDismantleCandidates,
@@ -123,12 +141,14 @@ import {
   getCompanionGreeting,
   recordActivityStat,
   redeemSelectorForCard,
+  seedDemoFiveTierGrades,
   setPrimaryCardCopy,
   settleDailyAndNfc,
   settlePackBurst,
   sublimateCardFoil,
   toggleCardCopyLock,
   toggleFavoriteCard,
+  toggleShowcaseCard,
   unlockCardInProfile,
 } from './game/engine.js';
 import {
@@ -265,8 +285,27 @@ const adminResetSoundBtn = $('#adminResetSoundBtn');
 const adminDay3GiftBtn = $('#adminDay3GiftBtn');
 const adminFriendGossipBtn = $('#adminFriendGossipBtn');
 const adminBossStrikeBtn = $('#adminBossStrikeBtn');
+const adminToggleGradingBtn = $('#adminToggleGradingBtn');
+const adminSeedDemoGradesBtn = $('#adminSeedDemoGradesBtn');
 const adminClearPackBtn = $('#adminClearPackBtn');
 const adminClearAllPacksBtn = $('#adminClearAllPacksBtn');
+const topSocialBtn = $('#topSocialBtn');
+const mpSocialBtn = $('#mpSocialBtn');
+const appraisalModal = $('#appraisalModal');
+const appraisalModalBackdrop = $('#appraisalModalBackdrop');
+const closeAppraisalModalBtn = $('#closeAppraisalModalBtn');
+const appraisalModalBody = $('#appraisalModalBody');
+const posterModal = $('#posterModal');
+const posterModalBackdrop = $('#posterModalBackdrop');
+const closePosterModalBtn = $('#closePosterModalBtn');
+const posterPreviewImg = $('#posterPreviewImg');
+const posterDownloadBtn = $('#posterDownloadBtn');
+const socialModal = $('#socialModal');
+const socialModalBackdrop = $('#socialModalBackdrop');
+const closeSocialModalBtn = $('#closeSocialModalBtn');
+const refreshSocialBtn = $('#refreshSocialBtn');
+const socialTabs = $('#socialTabs');
+const socialModalBody = $('#socialModalBody');
 const singleStageHud = $('#singleStageHud');
 const singleExitBtn = $('#singleExitBtn');
 const singleHudDots = $('#singleHudDots');
@@ -1139,6 +1178,68 @@ function announceRemoteShopkeeperSpecialIfNeeded(userId = 'guest') {
   return false;
 }
 
+/**
+ * 统一同步「品相评级 2.0」与「藏友展馆」的全局开关 + 账号渐进解锁门控：
+ * - 总开关关闭或账号未达标时，100% 隐藏所有数字评级徽章、3D 磨损着色器与社交展馆入口
+ * - 达标后持久化解锁并按需弹出顶部庆祝通知
+ */
+function syncGradingFeatureGates({ announceUnlocks = false } = {}) {
+  const prog = evaluateFeatureProgressionUnlocks(profile);
+  const gradingUnlocked = Boolean(prog.gradingUnlocked);
+  const socialUnlocked = Boolean(prog.socialUnlocked);
+  setGradingRuntimeState({ gradingUnlocked, socialUnlocked });
+
+  document.documentElement.classList.toggle('grading-alchemy-hidden', !gradingUnlocked);
+  document.documentElement.classList.toggle('social-hub-hidden', !socialUnlocked);
+  sanctuaryTabs?.classList.add('is-4tabs');
+
+  const socialActive = isSocialHubActive();
+  if (topSocialBtn) topSocialBtn.hidden = !socialActive;
+  if (mpSocialBtn) mpSocialBtn.hidden = !socialActive;
+
+  if (adminToggleGradingBtn) {
+    adminToggleGradingBtn.textContent = `品相开关：${isGradingGlobalEnabled() ? '开' : '关'}`;
+  }
+
+  // 若总开关关闭，自动收起已打开的鉴定/海报/社交弹窗
+  if (!gradingUnlocked) {
+    if (appraisalModal && !appraisalModal.hidden) appraisalModal.hidden = true;
+    if (posterModal && !posterModal.hidden) posterModal.hidden = true;
+  }
+  if (!socialActive && socialModal && !socialModal.hidden) {
+    socialModal.hidden = true;
+  }
+
+  // 实时同步当前 3D 展台与抽卡舞台卡牌的磨损着色器状态
+  galleryStudio?.refreshActiveCardCopy?.();
+  if (Array.isArray(cards) && cards.length > 0) {
+    for (const c of cards) {
+      c?.view?.setCardCopy?.(c.copy);
+    }
+  }
+
+  if (prog.newlyUnlocked.length > 0) {
+    persistProfile({ immediate: true });
+    if (announceUnlocks) {
+      if (prog.newlyUnlocked.includes('grading')) {
+        showPullBanner(
+          '新功能解锁 · 品相鉴定',
+          '「数字品相评级」与五档品相收藏已开放！可在图鉴与 3D 展台查看 1~10★ / R10 评级与品相养护',
+          { durationMs: 4200, tier: 'ultra' }
+        );
+      }
+      if (prog.newlyUnlocked.includes('socialHub')) {
+        showPullBanner(
+          '新功能解锁 · 藏友展馆',
+          '「镇馆展柜 / 藏友展馆 / 趣味榜单」已开放！快去陈列你的 3 张镇馆典藏卡吧',
+          { durationMs: 4200, tier: 'secret' }
+        );
+      }
+    }
+  }
+  return { gradingUnlocked, socialUnlocked, newlyUnlocked: prog.newlyUnlocked };
+}
+
 async function syncRemoteBootstrapConfig({
   announceMail = false,
   reloadStageOnPackSwitch = false,
@@ -1156,6 +1257,7 @@ async function syncRemoteBootstrapConfig({
   if (!res.ok) {
     mailInbox.syncBadges();
     syncEventBoostHud();
+    syncGradingFeatureGates();
     return { offline: true };
   }
 
@@ -1165,11 +1267,8 @@ async function syncRemoteBootstrapConfig({
   redeemController.syncAuthPrompt();
   syncEventBoostHud();
 
-  // 同步后台总开关（例如 gradingAndAlchemy）
-  const gradingEnabled = isGradingAlchemyEnabled();
-  document.documentElement.classList.toggle('grading-alchemy-hidden', !gradingEnabled);
-  if (tabAlchemyBtn) tabAlchemyBtn.hidden = !gradingEnabled;
-  sanctuaryTabs?.classList.toggle('is-4tabs', !gradingEnabled);
+  // 同步后台总开关与渐进解锁状态（gradingSystem.*）
+  syncGradingFeatureGates();
 
   // 严格卡包白名单：确保当前选中的卡包与 IP 筛选器始终在允许列表中
   const visiblePacks = getAllPacks();
@@ -1695,6 +1794,9 @@ function isAnyModalOpen() {
     Boolean(shopkeeperModal && !shopkeeperModal.hidden) ||
     Boolean(mailModal && !mailModal.hidden) ||
     Boolean(redeemModal && !redeemModal.hidden) ||
+    Boolean(appraisalModal && !appraisalModal.hidden) ||
+    Boolean(posterModal && !posterModal.hidden) ||
+    Boolean(socialModal && !socialModal.hidden) ||
     !packModal.hidden ||
     !authModal.hidden ||
     !achModal.hidden ||
@@ -1801,6 +1903,9 @@ function closeAllModals({ clearStack = true } = {}) {
   if (shopkeeperModal) shopkeeperModal.hidden = true;
   if (mailModal) mailModal.hidden = true;
   if (redeemModal) redeemModal.hidden = true;
+  if (appraisalModal) appraisalModal.hidden = true;
+  if (posterModal) posterModal.hidden = true;
+  if (socialModal) socialModal.hidden = true;
   packModal.hidden = true;
   authModal.hidden = true;
   achModal.hidden = true;
@@ -3080,14 +3185,14 @@ function restoreSinglePackVisuals() {
 function announceCardFlipNotifications(
   def,
   foilVariant,
-  { wishFulfilled = false, pityRevealed = null, appraisal = null, unlockedAchievements = [] } = {},
+  { wishFulfilled = false, pityRevealed = null, appraisal = null, gradeEvolution = null, unlockedAchievements = [] } = {},
   { silentBanner = false } = {}
 ) {
   const rank = RARITY_META[def?.rarity]?.rank || 1;
   const gradingOn = isGradingAlchemyEnabled();
   const activeAppraisal = gradingOn ? appraisal : null;
   const appraisalSummary = activeAppraisal
-    ? ` · 磨损 ${activeAppraisal.wearPctStr} · 珍稀 ${activeAppraisal.rarityScore.toLocaleString()}分（超越 ${activeAppraisal.beatPctStr}）`
+    ? ` · ${activeAppraisal.gradeShort} ${activeAppraisal.wearCategoryLabel} (${activeAppraisal.wearPctStr})`
     : '';
   const foilSuffix = foilVariant ? `（${foilVariant.label}）` : '';
   const pityPrefix = pityRevealed === 'hard' ? '大保底 · ' : pityRevealed === 'soft' ? '小保底 · ' : '';
@@ -3101,19 +3206,19 @@ function announceCardFlipNotifications(
   } else if (!silentBanner && rank >= 4) {
     if (def.rarity === 'live') {
       showPullBanner(
-        `${pityPrefix}LIVE · 极光动态`,
+        `${pityPrefix}极光动态`,
         `极光动态 · ${getCardCnName(def)}${foilSuffix}${appraisalSummary}`,
         { durationMs: 3600, tier: 'live' }
       );
     } else if (def.rarity === 'secret') {
       showPullBanner(
-        `${pityPrefix}SECRET · 秘藏`,
-        `秘藏精装 · ${getCardCnName(def)}${foilSuffix}${appraisalSummary}`,
+        `${pityPrefix}秘藏全幅`,
+        `秘藏全幅 · ${getCardCnName(def)}${foilSuffix}${appraisalSummary}`,
         { durationMs: 3000, tier: 'secret' }
       );
     } else {
       showPullBanner(
-        `${pityPrefix}ULTRA · 鎏金`,
+        `${pityPrefix}皇家鎏金`,
         `超稀有金卡 · ${getCardCnName(def)}${foilSuffix}${appraisalSummary}`,
         { durationMs: 2500, tier: 'ultra' }
       );
@@ -3121,18 +3226,25 @@ function announceCardFlipNotifications(
   } else if (
     !silentBanner &&
     activeAppraisal &&
-    (activeAppraisal.conditionGrade === 'SSS' || activeAppraisal.isRelic || activeAppraisal.isLuckyWear)
+    (activeAppraisal.isBlackGold || activeAppraisal.isGoldOrBetter || activeAppraisal.isRelic || activeAppraisal.isLuckyWear)
   ) {
-    const specialTag =
-      activeAppraisal.conditionGrade === 'SSS'
-        ? 'SSS 黑金无瑕'
+    const specialTag = activeAppraisal.isBlackGold
+      ? '10★ 黑金无瑕'
+      : activeAppraisal.isGoldOrBetter
+        ? '10 璀璨金标'
         : activeAppraisal.isRelic
-          ? 'SP 千年遗物'
-          : '吉祥靓号磨损';
+          ? 'R10 千年遗物'
+          : '吉祥靓号';
     showPullBanner(
       `品相鉴定 · ${specialTag}`,
-      `${getCardCnName(def)} · 磨损 ${activeAppraisal.wearPctStr} · 珍稀 ${activeAppraisal.rarityScore.toLocaleString()}分`,
-      { durationMs: 3000, tier: 'ultra' }
+      `${getCardCnName(def)} · 磨损 ${activeAppraisal.wearPctStr}（${activeAppraisal.wearCategoryLabel}）`,
+      { durationMs: 3000, tier: activeAppraisal.isBlackGold ? 'live' : 'ultra' }
+    );
+  } else if (!silentBanner && activeAppraisal && gradeEvolution?.outcome === 'new_category') {
+    showPullBanner(
+      `新档位收录 · ${gradeEvolution.wearCategoryLabel}`,
+      `${getCardCnName(def)} 解锁「${gradeEvolution.wearCategoryLabel}」品相（${activeAppraisal.gradeShort} · ${activeAppraisal.wearPctStr}）`,
+      { durationMs: 2600, tier: 'info' }
     );
   }
 
@@ -3158,6 +3270,7 @@ function finalizePendingMultiPull({ silent = false } = {}) {
     });
     cardRec.copy = unlockRes.copy;
     cardRec.appraisal = unlockRes.appraisal;
+    cardRec.gradeEvolution = unlockRes.gradeEvolution;
     cardRec.collectionScoreGain = unlockRes.collectionScoreGain || 0;
     cardRec.isNew = unlockRes.isNew;
     cardRec.wishFulfilled = Boolean(unlockRes.wishFulfilled);
@@ -3186,6 +3299,7 @@ function finalizePendingMultiPull({ silent = false } = {}) {
 
   if (anyCommitted || multiPullAffinityRes) {
     persistProfile({ immediate: true });
+    syncGradingFeatureGates({ announceUnlocks: !silent });
     updateHud();
   }
 
@@ -3512,6 +3626,7 @@ const multiStage = createMultiStageController({
     return {
       copy: unlockRes.copy,
       appraisal: unlockRes.appraisal,
+      gradeEvolution: unlockRes.gradeEvolution,
       collectionScoreGain: unlockRes.collectionScoreGain || 0,
       isNew: unlockRes.isNew,
       wishFulfilled: Boolean(unlockRes.wishFulfilled),
@@ -4381,6 +4496,7 @@ function finalizePendingSinglePack({ silent = false } = {}) {
   });
 
   persistProfile({ immediate: true });
+  syncGradingFeatureGates({ announceUnlocks: !silent });
   updateHud();
 
   if (silent) return;
@@ -4535,21 +4651,24 @@ function flipCard(cardObj, { silentBanner = false, fromEscalation = false } = {}
   const activeAppraisal = gradingOn ? appraisal : null;
   if (wishFulfilled) {
     cardObj.view.setStatusBadge('wish', '★ 心愿达成');
-  } else if (activeAppraisal?.conditionGrade === 'SSS') {
-    cardObj.view.setStatusBadge('sss', `SSS ${activeAppraisal.wearPctStr}`);
+  } else if (activeAppraisal?.isBlackGold) {
+    cardObj.view.setStatusBadge('sss', `10★ ${activeAppraisal.wearPctStr}`);
+    sound.call('gradeSssChime');
+  } else if (activeAppraisal?.isGoldOrBetter) {
+    cardObj.view.setStatusBadge('sss', `10 ${activeAppraisal.wearPctStr}`);
     sound.call('gradeSssChime');
   } else if (activeAppraisal?.isRelic) {
-    cardObj.view.setStatusBadge('relic', `遗物 ${activeAppraisal.wearPctStr}`);
+    cardObj.view.setStatusBadge('relic', `R10 ${activeAppraisal.wearPctStr}`);
   } else if (activeAppraisal?.isLuckyWear) {
     cardObj.view.setStatusBadge('sss', `靓号 ${activeAppraisal.wearPctStr}`);
   } else if (isNew) {
     cardObj.view.setStatusBadge('new', 'NEW');
+  } else if (unlockRes.gradeEvolution?.outcome === 'upgraded' && activeAppraisal) {
+    cardObj.view.setStatusBadge('sss', `${activeAppraisal.gradeShort} ▲ +${stardustGain || 0}尘`);
   } else if (stardustGain > 0) {
     cardObj.view.setStatusBadge('dust', `+${stardustGain} 星尘`);
-  } else if (collectionScoreGain > 0 && activeAppraisal) {
-    cardObj.view.setStatusBadge('sss', `${activeAppraisal.conditionGrade} ▲+${collectionScoreGain}`);
   } else if (activeAppraisal) {
-    cardObj.view.setStatusBadge('dust', `${activeAppraisal.conditionGrade} · ${activeAppraisal.wearPctStr}`);
+    cardObj.view.setStatusBadge('dust', `${activeAppraisal.gradeShort} · ${activeAppraisal.wearPctStr}`);
   }
   cardObj.view.ensureTextureLoaded();
 
@@ -4840,7 +4959,7 @@ function hitTestHoveredCard(px = pointer.x, py = pointer.y) {
 }
 
 /* ---------- 视图切换（抽卡台 <-> 独立 3D 典藏赏卡展台） ---------- */
-function setAppView(nextView, cardId = null) {
+function setAppView(nextView, cardId = null, copyId = null) {
   if (nextView === 'gallery') {
     const packState = getActivePackState();
     const unlockedCount = Object.keys(packState.owned).length;
@@ -4869,7 +4988,7 @@ function setAppView(nextView, cardId = null) {
     navGalleryBtn.classList.add('active');
     syncTopShareButton();
     syncImmersiveChrome();
-    galleryStudio.open(cardId);
+    galleryStudio.open(cardId, copyId);
     return;
   }
 
@@ -4951,6 +5070,8 @@ function renderPackModal() {
     return;
   }
 
+  const gradingOn = isGradingAlchemyEnabled();
+
   packGrid.innerHTML = visiblePacks
     .map((pack) => {
       const ip = getIpForPack(pack.id);
@@ -4960,10 +5081,14 @@ function renderPackModal() {
       const pct = Math.round((unlocked / Math.max(1, total)) * 100);
       const liveCount = pack.cards.filter((c) => c.rarity === 'live').length;
       const isCur = pack.id === activePack.id;
+      const gradeSummary = gradingOn && unlocked > 0 ? computePackGradeSummary(pack, st) : null;
+      const avgGradeBadgeHtml = gradeSummary
+        ? `<span class="pack-avg-grade-pill${gradeSummary.isGoldMastered ? ' is-gold' : ''}" title="本系列已收录卡牌平均品相分">均分 ${gradeSummary.avgGradeStr}${gradeSummary.isGoldMastered ? ' ★' : ''}</span>`
+        : '';
 
       return `<button
         type="button"
-        class="pack-card${isCur ? ' active' : ''}"
+        class="pack-card${isCur ? ' active' : ''}${gradeSummary?.isGoldMastered ? ' is-gold-mastered' : ''}"
         data-pack-id="${pack.id}"
         style="--ip-accent:${ip.accent}"
       >
@@ -4978,7 +5103,10 @@ function renderPackModal() {
           <div>
             <div class="pack-card-top">
               <span class="pack-card-ip">${ip.name} · ${pack.code}</span>
-              ${isCur ? '<span class="pack-card-active-tag">当前展台</span>' : ''}
+              <span class="pack-card-top-tags">
+                ${avgGradeBadgeHtml}
+                ${isCur ? '<span class="pack-card-active-tag">当前展台</span>' : ''}
+              </span>
             </div>
             <h3 class="pack-card-name">${pack.name}</h3>
             <p class="pack-card-desc">${pack.subtitle}</p>
@@ -5194,7 +5322,7 @@ function renderCodexModal() {
   ).join('');
 
   const craftsHtml = CRAFT_CODEX.filter(
-    (c) => !c.featureFlag || Boolean(GAME_CONFIG.features?.[c.featureFlag])
+    (c) => !c.featureFlag || isFeatureFlagActive(c.featureFlag, profile)
   )
     .map((c) => {
       const iconHtml = Array.isArray(c.foilKeys)
@@ -5627,8 +5755,7 @@ function renderBinderGrid() {
   if (binderSortBtn) {
     binderSortBtn.hidden = !gradingOn;
     if (gradingOn) {
-      binderSortBtn.textContent =
-        binderSortMode === 'score' ? '珍稀分↓' : binderSortMode === 'wear' ? '低磨损↑' : '编号序';
+      binderSortBtn.textContent = binderSortMode === 'grade' ? '品相优先' : '编号序';
       binderSortBtn.classList.toggle('is-sorted', binderSortMode !== 'serial');
     }
   }
@@ -5651,22 +5778,14 @@ function renderBinderGrid() {
   }
 
   const visibleCards = [...baseVisibleCards];
-  if (gradingOn && binderSortMode === 'score') {
+  if (gradingOn && binderSortMode === 'grade') {
     visibleCards.sort((a, b) => {
       const appA = appraisalByCardId.get(a.id);
       const appB = appraisalByCardId.get(b.id);
       if (Boolean(appA) !== Boolean(appB)) return appA ? -1 : 1;
-      if (appA && appB && appB.rarityScore !== appA.rarityScore) {
-        return appB.rarityScore - appA.rarityScore;
-      }
-      return 0;
-    });
-  } else if (gradingOn && binderSortMode === 'wear') {
-    visibleCards.sort((a, b) => {
-      const appA = appraisalByCardId.get(a.id);
-      const appB = appraisalByCardId.get(b.id);
-      if (Boolean(appA) !== Boolean(appB)) return appA ? -1 : 1;
-      if (appA && appB && appA.wearBps !== appB.wearBps) {
+      if (appA && appB) {
+        if (appB.gradePriority !== appA.gradePriority) return appB.gradePriority - appA.gradePriority;
+        if (appB.pointScore !== appA.pointScore) return appB.pointScore - appA.pointScore;
         return appA.wearBps - appB.wearBps;
       }
       return 0;
@@ -5680,11 +5799,6 @@ function renderBinderGrid() {
       const bestApp = gradingOn ? appraisalByCardId.get(def.id) || null : null;
       const rank = RARITY_META[def.rarity]?.rank || 1;
       const canSelect = !unlocked && selectorCount > 0 && rank <= GAME_CONFIG.selectorMaxRank;
-      const forgeCost =
-        gradingOn && !unlocked && def.rarity !== 'live'
-          ? GAME_CONFIG.alchemy?.targetCraftDustCost?.[def.rarity]
-          : null;
-      const canForge = Boolean(gradingOn && !unlocked && !canSelect && forgeCost);
       const isWished = !unlocked && activeWishId === def.id;
       const isFav =
         unlocked &&
@@ -5703,15 +5817,11 @@ function renderBinderGrid() {
       const rarityCorner = unlocked
         ? `<span class="binder-rarity-corner" title="${RARITY_CN_SHORT[def.rarity] || def.rarityLabel}">${getRarityCrestSvg(def.rarity, 16)}</span>`
         : '';
-      const copyCount = unlocked
-        ? gradingOn
-          ? rec.copies?.length || rec.count || 1
-          : rec.count || rec.copies?.length || 1
-        : 0;
+      const copyCount = unlocked ? rec.count || rec.copies?.length || 1 : 0;
       const countTag = unlocked ? `<span class="binder-count-pill">x${copyCount}</span>` : '';
       const gradeTag =
         gradingOn && unlocked && bestApp
-          ? `<span class="binder-grade-pill grade-${bestApp.conditionGrade.toLowerCase()}" title="磨损度 ${bestApp.wearPctStr} · 珍稀评分 ${bestApp.rarityScore.toLocaleString()}（${bestApp.scarcityTitle} · 超越 ${bestApp.beatPctStr}）">${bestApp.conditionGrade} ${bestApp.wearPctStr}</span>`
+          ? `<span class="grade-micro-badge binder-grade-corner grade-vis-${bestApp.gradeVisual}" title="${bestApp.gradeShort} ${bestApp.gradeTitle} · 磨损 ${bestApp.wearPctStr}">${bestApp.gradeShort}</span>`
           : '';
       const favTag = isFav ? `<span class="binder-fav-pill" title="当前本命陪伴卡">${UI_ICONS.heartSolid}</span>` : '';
       const wishBtnTitle = isWished
@@ -5722,23 +5832,15 @@ function renderBinderGrid() {
       const wishBtn = !unlocked
         ? `<button type="button" class="binder-wish-btn${isWished ? ' is-wished' : wishCount <= 0 ? ' no-stock' : ''}" data-wish-id="${def.id}" title="${wishBtnTitle}">${UI_ICONS.wish}<span>${isWished ? '定轨中' : '心愿'}</span></button>`
         : '';
-      const selectTag = canSelect
-        ? '<span class="binder-select-pill">✦ 自选收录</span>'
-        : canForge
-          ? `<span class="binder-forge-pill">✦ ${forgeCost}尘可锻</span>`
-          : '';
+      const selectTag = canSelect ? '<span class="binder-select-pill">✦ 自选收录</span>' : '';
       const cropPct = `${Math.round((def.cropY ?? 0.35) * 100)}%`;
       const cnTitle = getCardCnName(def);
       const serialShort = String(def.serial || '').split('/')[0];
-      const subTextHtml =
-        gradingOn && unlocked && bestApp
-          ? `<span class="binder-rscore-txt" title="NO. ${serialShort} · 超越 ${bestApp.beatPctStr} 卡牌">珍稀 <b>${bestApp.rarityScore.toLocaleString()}</b></span>`
-          : `<span>NO. ${serialShort}</span>`;
 
       return `<div
-        class="binder-slot ${unlocked ? 'unlocked' : 'locked'}${canSelect ? ' selectable-locked' : ''}${canForge ? ' forgeable-locked' : ''}${isWished ? ' is-wished-slot' : ''} rarity-${def.rarity}${def.fullArt ? ' full-art-slot' : ''}"
+        class="binder-slot ${unlocked ? 'unlocked' : 'locked'}${canSelect ? ' selectable-locked' : ''}${isWished ? ' is-wished-slot' : ''} rarity-${def.rarity}${def.fullArt ? ' full-art-slot' : ''}"
         data-card-id="${def.id}"
-        ${unlocked || canSelect || canForge ? 'role="button" tabindex="0"' : ''}
+        ${unlocked || canSelect ? 'role="button" tabindex="0"' : ''}
         style="${unlocked ? `--slot-bg:${def.frameBg};--slot-plaque:${def.plaqueBg};--slot-ink:${def.textColor};--crop-y:${cropPct}` : `--crop-y:${cropPct}`}"
       >
         <div class="binder-slot-inner">
@@ -5755,7 +5857,7 @@ function renderBinderGrid() {
           <div class="binder-plaque">
             <span class="binder-meta-name">${cnTitle}</span>
             <div class="binder-meta-sub">
-              ${subTextHtml}
+              <span>NO. ${serialShort}</span>
               <span class="binder-crest-inline" title="${RARITY_CN_SHORT[def.rarity] || def.rarityLabel}">${getRarityCrestSvg(def.rarity, 16)}</span>
             </div>
           </div>
@@ -5790,8 +5892,7 @@ binderBackdrop.addEventListener('click', () => {
 binderSortBtn?.addEventListener('click', (e) => {
   e.stopPropagation();
   sound.call('click');
-  binderSortMode =
-    binderSortMode === 'serial' ? 'score' : binderSortMode === 'score' ? 'wear' : 'serial';
+  binderSortMode = binderSortMode === 'serial' ? 'grade' : 'serial';
   renderBinderGrid();
 });
 
@@ -6078,6 +6179,7 @@ async function applyLoadedAccountProfile(nextProfile, welcomeMsg) {
   profile = nextProfile;
   await syncRemoteBootstrapConfig({ announceMail: false, preferredPackId: profile.activePackId });
   const dailyRes = settleDailyAndNfc(profile, { isNfc: false });
+  syncGradingFeatureGates();
   const visiblePacks = getAllPacks();
   activePack =
     visiblePacks.length > 0 && isPackAllowed(profile.activePackId)
@@ -6165,6 +6267,7 @@ authLogoutBtn.addEventListener('click', async () => {
   await syncRemoteBootstrapConfig({ announceMail: false, preferredPackId: profile.activePackId });
   resetCompanionWhisperGreeting();
   settleDailyAndNfc(profile, { isNfc: false });
+  syncGradingFeatureGates();
   const visiblePacks = getAllPacks();
   activePack =
     visiblePacks.length > 0 && isPackAllowed(profile.activePackId)
@@ -6650,27 +6753,15 @@ function renderAlchemyPane(smartCandidates) {
 
 function renderAchModal() {
   const gradingOn = isGradingAlchemyEnabled();
-  if (!gradingOn && activeSanctuaryTab === 'alchemy') {
+  if (activeSanctuaryTab === 'alchemy') {
     activeSanctuaryTab = 'workshop';
   }
   const inboxCount = (profile.share?.inbox || []).length;
   const unclaimedList = getUnclaimedAchievements(profile);
   const unclaimedCount = unclaimedList.length;
   const claimedMap = profile.claimedAchievements || {};
-  const smartCandidates = gradingOn
-    ? getSmartDismantleCandidates(profile, {
-        keepLowWearBelowBps: alchemyKeepLowWear ? 500 : 0,
-        keepFoils: alchemyKeepFoils,
-      })
-    : { totalCount: 0, totalDust: 0, items: [] };
 
-  if (tabAlchemyBtn) tabAlchemyBtn.hidden = !gradingOn;
-  sanctuaryTabs?.classList.toggle('is-4tabs', !gradingOn);
-  if (tabAlchemyBadge) {
-    tabAlchemyBadge.textContent =
-      smartCandidates.totalCount > 99 ? '99+' : String(smartCandidates.totalCount);
-    tabAlchemyBadge.hidden = !gradingOn || smartCandidates.totalCount <= 0;
-  }
+  sanctuaryTabs?.classList.add('is-4tabs');
   if (tabAchBadge) {
     tabAchBadge.textContent = unclaimedCount > 99 ? '99+' : String(unclaimedCount);
     tabAchBadge.hidden = unclaimedCount <= 0;
@@ -6683,7 +6774,6 @@ function renderAchModal() {
     btn.classList.toggle('active', btn.dataset.stab === activeSanctuaryTab);
   });
   paneWorkshop.hidden = activeSanctuaryTab !== 'workshop';
-  if (paneAlchemy) paneAlchemy.hidden = !gradingOn || activeSanctuaryTab !== 'alchemy';
   paneMilestones.hidden = activeSanctuaryTab !== 'milestones';
   if (paneShare) paneShare.hidden = activeSanctuaryTab !== 'share';
   paneFortunes.hidden = activeSanctuaryTab !== 'fortunes';
@@ -6734,9 +6824,6 @@ function renderAchModal() {
     .join('');
 
   paneWorkshop.innerHTML = `<div class="workshop-grid workshop-grid-mini">${shopCardsHtml}</div>`;
-  if (gradingOn) {
-    renderAlchemyPane(smartCandidates);
-  }
 
   // 2. 五阶藏家头衔（默认居中当前等级卡片，左右滑动查看其他等级）+ 极简占卜 + 手动领奖成就池
   const rankInfo = getCollectorRankInfo(profile);
@@ -6965,8 +7052,8 @@ function renderAchModal() {
   const hiddenPct = Math.round((unlockedHiddenCount / Math.max(1, hiddenAchs.length)) * 100);
   const totalUnlockedActiveAch = unlockedVisibleCount + unlockedHiddenCount;
   const statStripHtml = gradingOn
-    ? `<span class="ach-mini-pill">总珍稀 <b>${(rankInfo.totalRarityScore || 0).toLocaleString()}</b>分</span>
-      <span class="ach-mini-pill">SSS无瑕 <b>${rankInfo.sssCount || 0}</b></span>
+    ? `<span class="ach-mini-pill">馆藏分 <b>${(rankInfo.totalRarityScore || 0).toLocaleString()}</b></span>
+      <span class="ach-mini-pill">金标 <b>${rankInfo.sssCount || 0}</b></span>
       <span class="ach-mini-pill">拆包 <b>${profile.stats.packsOpened || 0}</b></span>
       <span class="ach-mini-pill">异画 <b>${profile.stats.foilHits || 0}</b></span>
       <span class="ach-mini-pill">签到 <b>${profile.daily.loginStreak || 1}</b>天</span>`
@@ -9062,6 +9149,509 @@ adminClearAllPacksBtn?.addEventListener('click', (e) => {
   });
 });
 
+adminToggleGradingBtn?.addEventListener('click', (e) => {
+  if (!cloudSync.isAdminAccount()) return;
+  e.stopPropagation();
+  sound.call('click');
+  const nextOn = !isGradingGlobalEnabled();
+  setGradingGlobalEnabled(nextOn);
+  syncGradingFeatureGates();
+  updateHud();
+  if (!binderModal.hidden) renderBinderGrid();
+  if (!packModal.hidden) renderPackModal();
+  if (!codexModal.hidden) renderCodexModal();
+  showPullBanner(
+    '测试工具 · 品相总开关',
+    nextOn ? '已开启全局品相评级、五档着色器与藏友展馆' : '已关闭全局品相开关（所有评级徽章、磨损效果与社交入口已隐藏）',
+    { durationMs: 2800, tier: nextOn ? 'ultra' : 'info' }
+  );
+});
+
+adminSeedDemoGradesBtn?.addEventListener('click', (e) => {
+  if (!cloudSync.isAdminAccount()) return;
+  e.stopPropagation();
+  sound.call('click');
+  setGradingGlobalEnabled(true);
+  const res = seedDemoFiveTierGrades(profile, activePack.id);
+  if (!res.ok) return;
+  persistProfile({ immediate: true });
+  syncGradingFeatureGates();
+  updateHud();
+  if (mobileProfileModal) mobileProfileModal.hidden = true;
+  galleryReturnContext = 'profile';
+  setAppView('gallery', res.hero?.id || null);
+  showPullBanner(
+    '演示五档品相就绪',
+    `已为【${getCardCnName(res.hero)}】注入 无瑕(10★)/崭新(9)/轻痕(7)/战痕(5)/遗物(R10) 全五档品相，点击顶部评级标切换对比！`,
+    { durationMs: 3600, tier: 'live' }
+  );
+});
+
+/* ---------- 品相 2.0：典藏鉴定卡（#appraisalModal）与亚克力鉴卡海报（#posterModal） ---------- */
+let appraisalCtx = null; // { packId, cardId, copyId, polishCode }
+let lastPosterDataUrl = '';
+let lastPosterFilename = 'prism-slab-card.png';
+
+function closeAppraisalModal() {
+  if (appraisalModal) appraisalModal.hidden = true;
+  closeInfoBubble();
+}
+
+function closePosterModal() {
+  if (posterModal) posterModal.hidden = true;
+}
+
+closeAppraisalModalBtn?.addEventListener('click', () => {
+  sound.call('click');
+  closeAppraisalModal();
+});
+appraisalModalBackdrop?.addEventListener('click', () => {
+  closeAppraisalModal();
+});
+closePosterModalBtn?.addEventListener('click', () => {
+  sound.call('click');
+  closePosterModal();
+});
+posterModalBackdrop?.addEventListener('click', () => {
+  closePosterModal();
+});
+posterDownloadBtn?.addEventListener('click', () => {
+  if (!lastPosterDataUrl) return;
+  sound.call('click');
+  downloadPosterDataUrl(lastPosterDataUrl, lastPosterFilename);
+  showPullBanner('海报已保存', '亚克力封盒典藏鉴卡海报已开始下载', { durationMs: 2200, tier: 'ultra' });
+});
+
+function renderAppraisalModal() {
+  if (!appraisalModalBody || !appraisalCtx) return;
+  const pack = getPackById(appraisalCtx.packId);
+  const def = pack?.cards?.find((c) => c.id === appraisalCtx.cardId);
+  const st = pack ? getPackState(profile, pack.id) : null;
+  const rec = def && st ? st.owned?.[def.id] : null;
+  if (!pack || !def || !rec) {
+    closeAppraisalModal();
+    return;
+  }
+
+  const copies = sortCopiesByRarityScore(def, rec.copies || []);
+  const activeCopy = copies.find((c) => c.i === appraisalCtx.copyId) || getBestCopyForRecord(def, rec) || copies[0];
+  if (!activeCopy) {
+    closeAppraisalModal();
+    return;
+  }
+  appraisalCtx.copyId = activeCopy.i;
+  const app = evaluateCardAppraisal(def, activeCopy);
+  const cnName = getCardCnName(def);
+  const serialShort = String(def.serial || '').split('/')[0];
+  const skLv = getShopkeeperAffinityInfo(profile)?.level || 1;
+  const careQuota = getCardCareQuota(profile, skLv);
+  const normalCarePrev = previewCardCare(def, activeCopy, { isMaster: false });
+  const masterCarePrev = previewCardCare(def, activeCopy, { isMaster: true });
+  const canShowCare = isPolishCareEnabled();
+  const canShowPoster = isSlabPosterEnabled();
+  const canShowSocial = isSocialHubActive();
+  const isPinnedShowcase = Boolean(
+    profile.showcaseCards?.some((x) => x.packId === pack.id && x.cardId === def.id && (!x.copyId || x.copyId === activeCopy.i))
+  );
+
+  // 五档品相收藏切换栏（每档最多保留最佳 1 张）
+  const copyByCat = new Map();
+  for (const cp of copies) {
+    copyByCat.set(getWearCategoryMeta(cp.w).key, cp);
+  }
+  const catPillsHtml = WEAR_CATEGORIES.map((cat) => {
+    const cp = copyByCat.get(cat.key);
+    if (!cp) {
+      return `<div class="appraisal-cat-pill is-locked" title="${cat.label}（${cat.rangeText}）暂未收录">
+        <span class="acp-name">${cat.label}</span>
+        <small>未收录</small>
+      </div>`;
+    }
+    const cApp = evaluateCardAppraisal(def, cp);
+    const isSel = cp.i === activeCopy.i;
+    return `<button type="button" class="appraisal-cat-pill is-owned${isSel ? ' is-active' : ''}" data-app-switch-copy="${cp.i}" title="切换查看 ${cat.label} 品相（${cApp.wearPctStr}）">
+      <span class="acp-top">
+        <span class="acp-name">${cat.label}</span>
+        <span class="grade-inline-pill grade-vis-${cApp.gradeVisual}">${cApp.gradeShort}</span>
+      </span>
+      <small>${cApp.wearPctStr}</small>
+    </button>`;
+  }).join('');
+
+  const specialChips = [
+    app.isBlackGold ? '<span class="appraisal-tag is-gold">黑金典范</span>' : '',
+    app.isRelic ? '<span class="appraisal-tag is-relic">时光封印 · 不可抛光</span>' : '',
+    app.isLuckyWear ? '<span class="appraisal-tag is-lucky">吉祥靓号</span>' : '',
+    app.foilCode > 0 ? `<span class="appraisal-tag is-foil">${foilCodeToLabel(app.foilCode)}</span>` : '',
+  ].filter(Boolean).join('');
+
+  const careBtnDisabled = !normalCarePrev?.canCare || careQuota.remainingToday <= 0;
+  const careBtnSub = app.isRelic
+    ? '遗物受时光封印保护'
+    : !normalCarePrev?.canCare
+      ? app.isBlackGold
+        ? '已达 10★ 黑金巅峰'
+        : '已达 10 金标上限'
+      : careQuota.remainingToday <= 0
+        ? `今日次数已用完 (0/${careQuota.dailyLimit})`
+        : `消耗 ${normalCarePrev.dustCost} 星尘 · 今日余 ${careQuota.remainingToday}/${careQuota.dailyLimit}`;
+
+  const showMasterRow = canShowCare && !app.isRelic && app.wearBps > 0 && app.wearBps <= (GAME_CONFIG.cardCare?.masterEligibleMaxBps ?? 300);
+  const masterBtnDisabled = !masterCarePrev?.canCare || !careQuota.masterAvailable;
+  const masterBtnSub = !careQuota.masterUnlocked
+    ? `需店老板好感 Lv.${careQuota.masterMinLv} 解锁`
+    : careQuota.masterUsedThisWeek
+      ? '本周免费次数已用完'
+      : '免费 · 每周 1 次，可冲刺 10★ 黑金';
+
+  const canFriendPolish = canShowCare && !app.isRelic && app.wearBps > 100;
+  const polishCodeBoxHtml = appraisalCtx.polishCode
+    ? `<div class="appraisal-polish-code-box">
+        <div>
+          <small>好友擦卡求助口令（24小时有效）</small>
+          <strong id="appraisalPolishCodeVal">${appraisalCtx.polishCode}</strong>
+        </div>
+        <button type="button" class="appraisal-copy-code-btn" data-app-copy-code="${appraisalCtx.polishCode}">复制口令</button>
+      </div>`
+    : '';
+
+  appraisalModalBody.innerHTML = `
+    <section class="appraisal-hero grade-vis-${app.gradeVisual}">
+      <div class="appraisal-hero-badge">
+        <strong>${app.gradeShort}</strong>
+        <span>${app.gradeTitle}</span>
+      </div>
+      <div class="appraisal-hero-info">
+        <div class="appraisal-hero-title-row">
+          <h3>${cnName}</h3>
+          <span class="appraisal-hero-serial">NO.${serialShort}</span>
+        </div>
+        <div class="appraisal-hero-metrics">
+          <span>磨损 <b>${app.wearPctStr}</b></span>
+          <span>品相 <b>${app.wearCategoryLabel}</b></span>
+          <span>馆藏分 <b>${app.pointScore}</b></span>
+        </div>
+        <div class="appraisal-wear-bar" aria-hidden="true">
+          <i style="width:${Math.max(2, Math.min(100, app.wearPct))}%"></i>
+        </div>
+        ${specialChips ? `<div class="appraisal-tags-row">${specialChips}</div>` : ''}
+      </div>
+    </section>
+
+    <section class="appraisal-section">
+      <div class="appraisal-section-head">
+        <strong>五档品相收藏（${copies.length}/5）</strong>
+        <small>点击已收录档位可实时切换 3D 卡面质感</small>
+      </div>
+      <div class="appraisal-cat-grid">${catPillsHtml}</div>
+    </section>
+
+    <section class="appraisal-actions-grid">
+      ${
+        canShowCare
+          ? `<button type="button" class="appraisal-act-btn is-care" id="appraisalCareBtn" data-app-care="normal" ${careBtnDisabled ? 'disabled' : ''}>
+              <strong>品相养护</strong>
+              <small>${careBtnSub}</small>
+            </button>`
+          : ''
+      }
+      ${
+        showMasterRow
+          ? `<button type="button" class="appraisal-act-btn is-master" id="appraisalMasterCareBtn" data-app-care="master" ${masterBtnDisabled ? 'disabled' : ''}>
+              <strong>老板大师精修</strong>
+              <small>${masterBtnSub}</small>
+            </button>`
+          : ''
+      }
+      ${
+        canShowPoster
+          ? `<button type="button" class="appraisal-act-btn is-poster" id="appraisalPosterBtn" data-app-poster="1">
+              <strong>生成鉴卡海报</strong>
+              <small>亚克力封盒高清留念图</small>
+            </button>`
+          : ''
+      }
+      ${
+        canFriendPolish
+          ? `<button type="button" class="appraisal-act-btn is-friend" id="appraisalFriendPolishBtn" data-app-friend-polish="1">
+              <strong>求好友帮擦卡</strong>
+              <small>生成 8 位短口令，好友立得 +15 尘</small>
+            </button>`
+          : ''
+      }
+      ${
+        canShowSocial
+          ? `<button type="button" class="appraisal-act-btn is-showcase${isPinnedShowcase ? ' is-pinned' : ''}" id="appraisalShowcaseBtn" data-app-showcase="1">
+              <strong>${isPinnedShowcase ? '已入镇馆展柜' : '陈列至镇馆展柜'}</strong>
+              <small>${isPinnedShowcase ? '点击移出我的 3 卡展柜' : `展柜 ${profile.showcaseCards?.length || 0}/3 · 供藏友沾欧气`}</small>
+            </button>`
+          : ''
+      }
+    </section>
+    ${polishCodeBoxHtml}
+  `;
+}
+
+function openAppraisalModal(packId, cardId, copyId = null) {
+  if (!isGradingAlchemyEnabled() || !appraisalModal) return;
+  appraisalCtx = { packId, cardId, copyId, polishCode: '' };
+  renderAppraisalModal();
+  appraisalModal.hidden = false;
+}
+
+appraisalModalBody?.addEventListener('click', async (e) => {
+  if (!appraisalCtx) return;
+  const switchBtn = e.target.closest('[data-app-switch-copy]');
+  if (switchBtn) {
+    sound.call('click');
+    const cid = switchBtn.dataset.appSwitchCopy;
+    appraisalCtx.copyId = cid;
+    appraisalCtx.polishCode = '';
+    setPrimaryCardCopy(profile, appraisalCtx.packId, appraisalCtx.cardId, cid);
+    persistProfile();
+    galleryStudio?.selectCopyById(cid);
+    renderAppraisalModal();
+    if (!binderModal.hidden) renderBinderGrid();
+    return;
+  }
+
+  const careBtn = e.target.closest('[data-app-care]');
+  if (careBtn && !careBtn.disabled) {
+    e.stopPropagation();
+    sound.call('click');
+    const isMaster = careBtn.dataset.appCare === 'master';
+    const pack = getPackById(appraisalCtx.packId);
+    const def = pack?.cards?.find((c) => c.id === appraisalCtx.cardId);
+    const rec = pack ? getPackState(profile, pack.id).owned?.[appraisalCtx.cardId] : null;
+    const copy = rec?.copies?.find((c) => c.i === appraisalCtx.copyId);
+    if (!def || !copy) return;
+    const prev = previewCardCare(def, copy, { isMaster });
+    if (!prev?.canCare) {
+      showPullBanner('暂不可养护', prev?.blockedReason || '当前品相无法继续养护', { durationMs: 2400 });
+      return;
+    }
+    const dust = profile.stardust || 0;
+    const canAfford = isMaster || dust >= prev.dustCost;
+    openInfoBubble(careBtn, {
+      title: isMaster ? `老板大师精修 · ${getCardCnName(def)}` : `品相养护 · ${getCardCnName(def)}`,
+      badge: isMaster ? '店老板每周免费 1 次' : `消耗 ${prev.dustCost} 星尘 · 余额 ${dust}`,
+      body: canAfford
+        ? `当前磨损 ${prev.curApp.wearPctStr}（${prev.curApp.gradeShort}），本次预计降至 ${prev.estMinWearStr} ~ ${prev.estMaxWearStr}（最高可达 ${prev.estBestGrade}）。确认开始养护吗？`
+        : `品相养护需消耗 ${prev.dustCost} 星尘，当前星尘不足（差 ${prev.dustCost - dust}）。`,
+      cancelLabel: '取消',
+      actionLabel: canAfford ? (isMaster ? '确认大师精修' : `消耗 ${prev.dustCost} 星尘养护`) : '星尘不足',
+      actionTone: 'primary',
+      actionDisabled: !canAfford,
+      onAction: () => {
+        const skLv = getShopkeeperAffinityInfo(profile)?.level || 1;
+        const res = executeCardCare(profile, appraisalCtx.packId, appraisalCtx.cardId, appraisalCtx.copyId, {
+          useMasterCare: isMaster,
+          shopkeeperLv: skLv,
+        });
+        if (!res.ok) {
+          sound.call('boing');
+          showPullBanner('养护未完成', res.reason, { durationMs: 2600 });
+          return;
+        }
+        sound.call(res.afterApp.isTopTier ? 'gradeSssChime' : 'cardFlip', 'secret', 2);
+        appraisalCtx.copyId = res.copy?.i || appraisalCtx.copyId;
+        persistProfile({ immediate: true });
+        updateHud();
+        galleryStudio?.selectCopyById(appraisalCtx.copyId);
+        renderAppraisalModal();
+        if (!binderModal.hidden) renderBinderGrid();
+        showPullBanner(
+          isMaster ? '大师精修完成' : '品相养护完成',
+          `${getCardCnName(res.def)} 磨损 ${res.beforeApp.wearPctStr} → ${res.afterApp.wearPctStr}（${res.afterApp.gradeShort} ${res.afterApp.gradeTitle}）`,
+          { durationMs: 3200, tier: res.afterApp.isBlackGold ? 'live' : 'ultra' }
+        );
+        if (res.unlockedAchievements?.length > 0) {
+          setTimeout(() => announceNewAchievements(res.unlockedAchievements), 700);
+        }
+      },
+    });
+    return;
+  }
+
+  const posterBtn = e.target.closest('[data-app-poster]');
+  if (posterBtn) {
+    sound.call('click');
+    const pack = getPackById(appraisalCtx.packId);
+    const def = pack?.cards?.find((c) => c.id === appraisalCtx.cardId);
+    const rec = pack ? getPackState(profile, pack.id).owned?.[appraisalCtx.cardId] : null;
+    const copy = rec?.copies?.find((c) => c.i === appraisalCtx.copyId);
+    if (!pack || !def || !copy) return;
+    posterBtn.disabled = true;
+    try {
+      const user = cloudSync.getUser();
+      const rankInfo = getCollectorRankInfo(profile);
+      const dataUrl = await renderSlabPosterDataUrl({
+        pack,
+        def,
+        copy,
+        collectorName: user?.displayName || rankInfo.current.title || '星光藏家',
+      });
+      if (!dataUrl) {
+        showPullBanner('生成失败', '暂无法生成鉴卡海报，请稍后再试', { durationMs: 2400 });
+        return;
+      }
+      lastPosterDataUrl = dataUrl;
+      lastPosterFilename = `PRISM-${getCardCnName(def)}-${evaluateCardAppraisal(def, copy).gradeShort}.png`;
+      if (posterPreviewImg) posterPreviewImg.src = dataUrl;
+      if (posterModal) posterModal.hidden = false;
+    } finally {
+      posterBtn.disabled = false;
+    }
+    return;
+  }
+
+  const friendPolishBtn = e.target.closest('[data-app-friend-polish]');
+  if (friendPolishBtn) {
+    sound.call('click');
+    const pack = getPackById(appraisalCtx.packId);
+    const def = pack?.cards?.find((c) => c.id === appraisalCtx.cardId);
+    const rec = pack ? getPackState(profile, pack.id).owned?.[appraisalCtx.cardId] : null;
+    const copy = rec?.copies?.find((c) => c.i === appraisalCtx.copyId) || rec?.copies?.[0];
+    if (!def || !copy) return;
+    friendPolishBtn.disabled = true;
+    try {
+      const res = await cloudSync.createPolishRequest(
+        {
+          packId: appraisalCtx.packId,
+          cardId: appraisalCtx.cardId,
+          cardCnName: getCardCnName(def),
+          copyId: copy.i || appraisalCtx.copyId,
+          wearBps: copy.w,
+        },
+        profile
+      );
+      if (res?.code) {
+        appraisalCtx.polishCode = res.code;
+        renderAppraisalModal();
+        navigator.clipboard?.writeText?.(res.code).catch(() => {});
+        showPullBanner(
+          '擦卡口令已生成',
+          `口令 ${res.code} 已复制！发给好友在「藏友展馆」输入即可帮你擦卡`,
+          { durationMs: 3600, tier: 'ultra' }
+        );
+      }
+    } catch (err) {
+      if (err?.requireLogin) {
+        closeAppraisalModal();
+        openAuthModal();
+      } else {
+        showPullBanner('暂不可发起', err?.message || '发起擦卡求助失败', { durationMs: 2800 });
+      }
+    } finally {
+      friendPolishBtn.disabled = false;
+    }
+    return;
+  }
+
+  const copyCodeBtn = e.target.closest('[data-app-copy-code]');
+  if (copyCodeBtn) {
+    const code = copyCodeBtn.dataset.appCopyCode || '';
+    sound.call('click');
+    navigator.clipboard?.writeText?.(code).catch(() => {});
+    showPullBanner('已复制口令', `口令 ${code} 已复制，发给好友帮你擦卡吧！`, { durationMs: 2200, tier: 'ultra' });
+    return;
+  }
+
+  const showcaseBtn = e.target.closest('[data-app-showcase]');
+  if (showcaseBtn) {
+    sound.call('click');
+    const res = toggleShowcaseCard(profile, appraisalCtx.packId, appraisalCtx.cardId, appraisalCtx.copyId);
+    if (!res.ok) {
+      sound.call('boing');
+      showPullBanner('镇馆展柜已满', res.reason, { durationMs: 2600 });
+      return;
+    }
+    persistProfile({ immediate: true });
+    renderAppraisalModal();
+    showPullBanner(
+      res.pinned ? '已陈列至镇馆展柜' : '已移出镇馆展柜',
+      res.pinned ? '其他藏友可在「藏友展馆」欣赏并为你沾欧气！' : '可随时在「我的展柜」重新挑选展品',
+      { durationMs: 2600, tier: res.pinned ? 'ultra' : 'info' }
+    );
+    if (res.unlockedAchievements?.length > 0) {
+      setTimeout(() => announceNewAchievements(res.unlockedAchievements), 700);
+    }
+  }
+});
+
+/* ---------- 社交展馆控制器（#socialModal） ---------- */
+const socialHub = createSocialHubController({
+  modalEl: socialModal,
+  bodyEl: socialModalBody,
+  tabsEl: socialTabs,
+  getProfile: () => profile,
+  getUser: () => cloudSync.getUser(),
+  cloudSync,
+  onToggleShowcase: (packId, cardId, copyId) => {
+    sound.call('click');
+    const res = toggleShowcaseCard(profile, packId, cardId, copyId);
+    if (!res.ok) {
+      sound.call('boing');
+      showPullBanner('镇馆展柜已满', res.reason, { durationMs: 2400 });
+      return res;
+    }
+    persistProfile({ immediate: true });
+    updateHud();
+    if (res.unlockedAchievements?.length > 0) {
+      setTimeout(() => announceNewAchievements(res.unlockedAchievements), 700);
+    }
+    return res;
+  },
+  onProfileSynced: (nextProfileData) => {
+    profile = normalizeProfile(nextProfileData);
+    saveLocalProfile(cloudSync.getUser()?.id || null, profile);
+    syncGradingFeatureGates();
+    updateHud();
+  },
+  onOpenGalleryCard: async (packId, cardId, copyId) => {
+    if (packId && packId !== activePack.id && isPackAllowed(packId)) {
+      await switchActivePack(packId);
+    }
+    galleryReturnContext = null;
+    setAppView('gallery', cardId, copyId || null);
+  },
+  onRequireLogin: () => {
+    openAuthModal();
+  },
+  onNotify: (title, body, tier = 'ultra') => {
+    showPullBanner(title, body, { durationMs: 3000, tier });
+  },
+});
+
+function openSocialHubModal(tab = 'mine') {
+  if (!isSocialHubActive()) return;
+  sound.call('click');
+  pushModalReturnContext();
+  closeAllModals({ clearStack: false });
+  socialHub.open(tab);
+  syncMobileBottomNav();
+}
+
+topSocialBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  openSocialHubModal('mine');
+});
+mpSocialBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  openSocialHubModal('mine');
+});
+closeSocialModalBtn?.addEventListener('click', () => {
+  sound.call('click');
+  closeSubModal(socialModal);
+});
+socialModalBackdrop?.addEventListener('click', () => {
+  closeSubModal(socialModal);
+});
+refreshSocialBtn?.addEventListener('click', () => {
+  sound.call('click');
+  socialHub.refresh();
+});
+
 packA11yBtn.addEventListener('click', (e) => {
   if (stageState !== 'idle' && stageState !== 'enter') return;
   if (isShopClosedToday(profile)) {
@@ -9386,6 +9976,18 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.key === 'Escape' && audioMixerPopover && !audioMixerPopover.hidden) {
     closeAudioMixer();
+    return;
+  }
+  if (e.key === 'Escape' && posterModal && !posterModal.hidden) {
+    closePosterModal();
+    return;
+  }
+  if (e.key === 'Escape' && appraisalModal && !appraisalModal.hidden) {
+    closeAppraisalModal();
+    return;
+  }
+  if (e.key === 'Escape' && socialModal && !socialModal.hidden) {
+    closeSubModal(socialModal);
     return;
   }
   if (e.key === 'Escape' && !codexModal.hidden) {
@@ -9949,6 +10551,7 @@ async function bootstrap() {
 
   // 2. 结算今日签到、自动补给（无上限累积）与每日首次 NFC 碰一碰随机好礼
   const dailyEvents = settleDailyAndNfc(profile, { isNfc: nfcEntryInfo.isNfc });
+  syncGradingFeatureGates();
   persistProfile({ immediate: Boolean(restored.user) });
 
   syncActivePackChrome();
@@ -10087,68 +10690,16 @@ async function bootstrap() {
       }
       return true;
     },
-    onToggleCopyLock: (def, copyId) => {
-      const res = toggleCardCopyLock(profile, activePack.id, def.id, copyId);
-      if (res.ok) {
-        persistProfile();
-        showPullBanner(
-          res.locked ? 'COPY LOCKED · 已加收藏锁' : 'COPY UNLOCKED · 已解除收藏锁',
-          res.locked ? '该副本已受保护，不会被一键分解或误作副卡消耗' : '该副本已允许参与分解或作为合成材料',
-          { durationMs: 2000 }
-        );
-      }
-    },
-    onSetPrimaryCopy: (def, copyId) => {
-      const res = setPrimaryCardCopy(profile, activePack.id, def.id, copyId);
-      if (res.ok) {
-        persistProfile();
-        updateHud();
-        showPullBanner('SHOWCASE UPDATED · 主卡已切换', `已将该副本设为【${getCardCnName(def)}】图鉴与展台展示主卡`, {
-          durationMs: 2200,
-          tier: 'ultra',
-        });
-      }
-    },
-    onDismantleCopy: (def, copyId) => {
-      const res = dismantleSingleCopy(profile, activePack.id, def.id, copyId);
-      if (!res.ok) {
-        sound.call('boing');
-        showPullBanner('DISMANTLE PROTECTED', res.reason, { durationMs: 2400 });
-        return false;
-      }
-      sound.call('dismantleCrystal');
-      persistProfile({ immediate: true });
-      updateHud();
-      showPullBanner(
-        'STARDUST REFINED · 副本已分解',
-        `提炼【${getCardCnName(def)}】多余副本，获得 +${res.stardustGain} 璀璨星尘`,
-        { durationMs: 2400, tier: 'ultra' }
-      );
-      if (res.unlockedAchievements?.length > 0) {
-        setTimeout(() => announceNewAchievements(res.unlockedAchievements), 900);
-      }
-      return true;
-    },
-    onJumpToPolish: (def, mainCopyId) => {
-      voice.stop();
-      galleryReturnContext = null;
-      wasMultiActiveBeforeGallery = false;
-      setAppView('pack');
-      syncImmersiveChrome();
-      alchemyMode = 'polish';
-      alchemyPolishSelection = {
-        packId: activePack.id,
-        cardId: def.id,
-        mainCopyId: mainCopyId || '',
-        subCopyId: '',
-      };
-      openAchModal('alchemy');
+    onOpenAppraisal: (def, activeCopy) => {
+      openAppraisalModal(activePack.id, def.id, activeCopy?.i || null);
     },
     onPlayCardVoice: (def) => {
       voice.playCardVoice(def);
     },
     onBackToBinder: () => {
       voice.stop();
+      closeAppraisalModal();
+      closePosterModal();
       const target = galleryReturnContext;
       galleryReturnContext = null;
       if (multiStage.isActive()) {
@@ -10162,14 +10713,14 @@ async function bootstrap() {
       syncImmersiveChrome();
       if (target === 'profile') {
         openMobileProfile();
-      } else if (target === 'alchemy' && isGradingAlchemyEnabled()) {
-        openAchModal('alchemy');
       } else {
         openBinder();
       }
     },
     onBackToPack: () => {
       galleryReturnContext = null;
+      closeAppraisalModal();
+      closePosterModal();
       voice.stop();
       setAppView('pack');
     },
@@ -10188,24 +10739,7 @@ async function bootstrap() {
 
   app.stage.addChild(backdropRenderer.container, packSceneLayer, galleryStudio.container);
 
-  const gradingEnabledAtBoot = isGradingAlchemyEnabled();
-  document.documentElement.classList.toggle('grading-alchemy-hidden', !gradingEnabledAtBoot);
-  if (!gradingEnabledAtBoot && binderWishInfoBtn) {
-    binderWishInfoBtn.dataset.infoTitle = '图鉴心愿定轨与自选';
-    binderWishInfoBtn.dataset.infoBody =
-      '点击未拥有卡上的「心愿」即可开启同阶 60% 定向优先率；拥有「自选典藏契约」时，可直接点击未收录卡牌（最高至 SECRET 秘藏）立即点亮图鉴。';
-    binderWishInfoBtn.setAttribute('aria-label', '查看图鉴心愿定轨与自选说明');
-  }
-  const workshopInfoBtn = $('#workshopInfoBtn');
-  if (!gradingEnabledAtBoot && workshopInfoBtn) {
-    workshopInfoBtn.dataset.infoTitle = '星尘工坊说明';
-    workshopInfoBtn.dataset.infoBody =
-      '重复抽到的卡牌会自动凝结为璀璨星尘，也可通过听声鉴卡、成就领奖与好友分享获取。星尘可在工坊兑换补充包、欧皇增幅道具、自选典藏契约，或在 3D 赏析室解锁异画闪膜工艺。';
-    workshopInfoBtn.setAttribute('aria-label', '查看星尘工坊说明');
-    workshopInfoBtn.title = '星尘工坊说明';
-  }
-  if (tabAlchemyBtn) tabAlchemyBtn.hidden = !gradingEnabledAtBoot;
-  sanctuaryTabs?.classList.toggle('is-4tabs', !gradingEnabledAtBoot);
+  syncGradingFeatureGates();
 
   let savedLight = 'dark';
   try {

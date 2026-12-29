@@ -148,12 +148,19 @@ export function createCloudSyncController({ onStateChange } = {}) {
       saveLocalProfile(ADMIN_TEST_ACCOUNT.id, preset);
       return preset;
     }
+    let changed = false;
     if (!existing._adminWishSeeded) {
       existing._adminWishSeeded = true;
       if (!existing.buffs) existing.buffs = {};
       existing.buffs.wish = Math.max(Number(existing.buffs.wish) || 0, 5);
-      saveLocalProfile(ADMIN_TEST_ACCOUNT.id, existing);
+      changed = true;
     }
+    if (!existing.unlocks.grading || !existing.unlocks.socialHub) {
+      existing.unlocks.grading = true;
+      existing.unlocks.socialHub = true;
+      changed = true;
+    }
+    if (changed) saveLocalProfile(ADMIN_TEST_ACCOUNT.id, existing);
     return existing;
   }
 
@@ -618,6 +625,131 @@ export function createCloudSyncController({ onStateChange } = {}) {
     }
   }
 
+  /** 拉取全服藏友镇馆展柜与四项趣味榜单（支持离线静默降级） */
+  async function fetchSocialShowcase() {
+    try {
+      const res = await pb.send('/api/prism/social/showcase', {
+        method: 'GET',
+        requestKey: null,
+      });
+      return {
+        ok: true,
+        showcases: Array.isArray(res?.showcases) ? res.showcases : [],
+        leaderboards: res?.leaderboards || {
+          cleanest: [],
+          mostRelic: [],
+          luckyCollectors: [],
+          goldCollectors: [],
+        },
+        myLikesGivenToday: Array.isArray(res?.myLikesGivenToday) ? res.myLikesGivenToday : [],
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        offline: !err?.status,
+        message: err?.response?.message || '当前处于离线模式，登录后可同步藏友展馆与全服榜单',
+        showcases: [],
+        leaderboards: { cleanest: [], mostRelic: [], luckyCollectors: [], goldCollectors: [] },
+        myLikesGivenToday: [],
+      };
+    }
+  }
+
+  /** 为藏友展柜点赞「沾欧气」（同对象每日 1 次，每日首次点赞获 +5 星尘） */
+  async function likeSocialShowcase(targetUserId, currentProfile) {
+    if (!isCloudAuthenticated()) {
+      const err = new Error('请先登录云端账号后再给藏友展柜沾欧气');
+      err.requireLogin = true;
+      throw err;
+    }
+    if (pendingProfile || currentProfile) {
+      await pushNow(pendingProfile || currentProfile).catch(() => {});
+    }
+    try {
+      const res = await pb.send('/api/prism/social/like', {
+        method: 'POST',
+        body: { targetUserId },
+        requestKey: null,
+      });
+      const user = getUser();
+      if (user && res?.profileData) {
+        clearTimeout(pushTimer);
+        pushTimer = null;
+        pendingProfile = null;
+        saveLocalProfile(user.id, res.profileData);
+      }
+      return res;
+    } catch (err) {
+      const msg = err?.response?.message || translateAuthError(err);
+      const wrapped = new Error(msg);
+      wrapped.status = err?.status || 0;
+      wrapped.code = err?.response?.error || '';
+      throw wrapped;
+    }
+  }
+
+  /** 发起「求好友帮擦卡」短口令（8 位 PRxxxxxx，每日上限 1 次） */
+  async function createPolishRequest(payload, currentProfile) {
+    if (!isCloudAuthenticated()) {
+      const err = new Error('请先登录云端账号后再发起好友擦卡求助');
+      err.requireLogin = true;
+      throw err;
+    }
+    if (pendingProfile || currentProfile) {
+      await pushNow(pendingProfile || currentProfile).catch(() => {});
+    }
+    try {
+      return await pb.send('/api/prism/social/polish-request', {
+        method: 'POST',
+        body: payload,
+        requestKey: null,
+      });
+    } catch (err) {
+      const msg = err?.response?.message || translateAuthError(err);
+      const wrapped = new Error(msg);
+      wrapped.status = err?.status || 0;
+      wrapped.code = err?.response?.error || '';
+      throw wrapped;
+    }
+  }
+
+  /** 输入好友短口令「帮好友擦擦卡」（降低对方磨损 -16%，自己立得 +15 星尘） */
+  async function assistPolishRequest(rawCode, currentProfile) {
+    const code = String(rawCode || '').trim().toUpperCase();
+    if (!code) {
+      throw new Error('请输入有效的擦卡求助口令');
+    }
+    if (!isCloudAuthenticated()) {
+      const err = new Error('请先登录云端账号后再帮好友擦卡');
+      err.requireLogin = true;
+      throw err;
+    }
+    if (pendingProfile || currentProfile) {
+      await pushNow(pendingProfile || currentProfile).catch(() => {});
+    }
+    try {
+      const res = await pb.send('/api/prism/social/polish-assist', {
+        method: 'POST',
+        body: { code },
+        requestKey: null,
+      });
+      const user = getUser();
+      if (user && res?.profileData) {
+        clearTimeout(pushTimer);
+        pushTimer = null;
+        pendingProfile = null;
+        saveLocalProfile(user.id, res.profileData);
+      }
+      return res;
+    } catch (err) {
+      const msg = err?.response?.message || translateAuthError(err);
+      const wrapped = new Error(msg);
+      wrapped.status = err?.status || 0;
+      wrapped.code = err?.response?.error || '';
+      throw wrapped;
+    }
+  }
+
   // 页面切后台或关闭前尽力把未上传的防抖存档立刻同步上云
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && pendingProfile && !localAdminActive) {
@@ -653,5 +785,9 @@ export function createCloudSyncController({ onStateChange } = {}) {
     redeemCode,
     publishLuckyShare,
     lookupLuckyShare,
+    fetchSocialShowcase,
+    likeSocialShowcase,
+    createPolishRequest,
+    assistPolishRequest,
   };
 }

@@ -1,18 +1,18 @@
 # PRISM · 全息典藏拆包台 项目交接与开发规范总览
 
 > **文档用途**：供新开对话窗口快速恢复完整项目上下文（技术架构、代码地图、已定型的产品/文案/整体 UI 视觉与交互规范、功能开关、测试账号、构建与发布流程、后续待办）。  
-> **更新日期**：2026-12-27 | **当前分支**：`feat/prism-admin-integration`（基于 `master` `06c2380` 切出）  
+> **更新日期**：2026-12-29 | **当前分支**：`feat/grading-social-v2`（配套 `prism-admin` 同名分支）  
 > **配套独立后台仓库**：`ski-lodge/prism-admin`（PocketBase v0.40.6 + React 19 运营后台 + Caddy 自动 HTTPS）  
 > **线上静态预览（Google Cloud Run）**：`https://prism-pack-preview-16223970576.asia-southeast1.run.app`（项目 `feisty-oasis-34flp`，区域 `asia-southeast1`）  
-> **全解锁内置测试账号**：账号 `admin`，密码 `112233`（兼容云端 PocketBase 与纯静态预览模式，内置 `Lv.4 知交` 店老板好感度及完整卡盒/图鉴测试态）
+> **全解锁内置测试账号**：账号 `admin`，密码 `112233`（兼容云端 PocketBase 与纯静态预览模式，内置 `Lv.4 知交` 店老板好感度、五档品相主卡及完整卡盒/图鉴/社交测试态）
 
 ---
 
 ## 1. 产品定位与核心闭环
 
 - **产品形态**：面向朋友间娱乐赠送的 **NFC 实体玩具联名全息抽卡 H5 / PWA Web 应用**（非商业化，零微信包体/审核限制，**以现代手机端 `402×740` 为核心体验基准**，同时完整适配 `360×640` 短屏与桌面端 `1280×800` 及以上全分辨率）。
-- **核心使用链路**：朋友用手机 NFC 碰一碰实体玩具（携带 `?nfc=1` 或 `?src=nfc` 参数跳转）或直接访问网址 → 启动时自动向 `prism-admin` 后端请求 `GET /api/prism/bootstrap`（纯静态/离线自动静默降级至内置配置），按当前账号**严格卡包白名单**动态同步可见卡包/卡牌、6 阶稀有度权重与保底、签语手札、道具与未读邮件汇总 → 按当前已授权 IP 全量预加载并持久化缓存至 `prism-media-v2` → 自主注册/登录极简账号（支持中英文昵称，停用账号自动拦截）→ 查收**馆长邮件信箱**（支持全服通知与定向道具/卡牌/卡包白名单解锁附件原子领取）→ 每日领取免费补给、签语日历与 NFC 碰一碰随机好礼 → 单包撕开后延迟至**翻开卡牌瞬间**入库并弹出对应提醒 → 底部 4 格导航切换典藏册、星尘工坊与「我的」中心 → 3D 赏卡展台鉴赏与跨设备云端自动合并存档。
-- **技术路线**：前端 **PixiJS v8 (`^8.9.2`) WebGL2 自定义 3D 透视着色器 + Vite 6 + VitePWA Workbox (`dist/sw.js`) & 开发期 `public/sw.js`**；后端对接独立仓库 **`ski-lodge/prism-admin`**（PocketBase v0.40.6 单文件云存档、严格白名单配置与邮件系统，支持过渡期通过 `.env.local` 中的 `VITE_POCKETBASE_URL` 跨域直连阿里云 HTTPS 后端，也支持后期 `dist/` 迁入阿里云同域直连，断网/纯静态预览自动静默降级为本地 `localStorage` 模式）。
+- **核心使用链路**：朋友用手机 NFC 碰一碰实体玩具（携带 `?nfc=1` 或 `?src=nfc` 参数跳转）或直接访问网址 → 启动时自动向 `prism-admin` 后端请求 `GET /api/prism/bootstrap`（纯静态/离线自动静默降级至内置配置），按当前账号**严格卡包白名单**动态同步可见卡包/卡牌、6 阶稀有度权重与保底、签语手札、道具、全局功能开关与未读邮件汇总 → 按当前已授权 IP 全量预加载并持久化缓存至 `prism-media-v2` → 自主注册/登录极简账号（支持中英文昵称，停用账号自动拦截）→ 查收**馆长邮件信箱**（支持全服通知与定向道具/卡牌/卡包白名单解锁附件原子领取）→ 每日领取免费补给、签语日历与 NFC 碰一碰随机好礼 → 单包撕开后延迟至**翻开卡牌瞬间**入库并弹出对应提醒 → 底部 4 格导航切换典藏册、星尘工坊与「我的」中心 → 3D 赏卡展台鉴赏、品相鉴定 2.0（数字黑金标/五档品相养护/亚克力鉴卡海报）、藏友展馆社交与跨设备云端自动合并存档。
+- **技术路线**：前端 **PixiJS v8 (`^8.9.2`) WebGL2 自定义 3D 透视着色器 + Vite 6 + VitePWA Workbox (`dist/sw.js`) & 开发期 `public/sw.js`**；后端对接独立仓库 **`ski-lodge/prism-admin`**（PocketBase v0.40.6 单文件云存档、严格白名单配置、邮件系统与社交展馆/互助擦卡 API，支持过渡期通过 `.env.local` 中的 `VITE_POCKETBASE_URL` 跨域直连阿里云 HTTPS 后端，也支持后期 `dist/` 迁入阿里云同域直连，断网/纯静态预览自动静默降级为本地 `localStorage` 模式）。
 
 ---
 
@@ -30,8 +30,9 @@
   - 配置文件：`.firebaserc`（项目 `feisty-oasis-34flp`）、`Procfile`、`.gcloudignore`、`server/static-server.mjs`；
   - 标准流程：`npm ci && VITE_POCKETBASE_URL=https://api.your-domain.com npm run build && npm prune --omit=dev`（纯静态不连后端可省略 `VITE_POCKETBASE_URL`）→
     `CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF gcloud alpha run deploy prism-pack-preview --source . --project="feisty-oasis-34flp" --billing-project="feisty-oasis-34flp" --region=asia-southeast1 --allow-unauthenticated --no-build --base-image=nodejs22 --run-upload --max=1 --no-cpu-boost --labels=managed-by=antigravity --quiet`。
-- **全局验收工作流约束**：
-  - 每次前端改动并 `npm run build` 通过后，必须以 **`402×740`（暗房 + 白昼双主题）为主**在真实浏览器下逐项验证交互与截图，优先使用新本地端口避免旧端口 `sw.js` 缓存干扰。
+- **全局验收工作流约束（AI 开发验证规范）**：
+  - 每次前端改动并 `npm run build` 通过后，以 **`402×740` 移动端视口**在真实浏览器下逐项验证交互与截图，优先使用新本地端口避免旧端口 `sw.js` 缓存干扰。
+  - **AI 开发验证规范（仅验暗房）**：后续所有 AI 自动化浏览器实测、截屏与视觉验收**一律仅验证默认暗房场景（Darkroom）**，不再切换白昼主题重复跑用例或截双份图，以严格控制 Token 消耗并提升验证效率（仅在用户明确要求排查白昼模式视觉缺陷时再单独验证白昼）。
 
 ---
 
@@ -56,9 +57,11 @@
 | `src/game/engine.js` & `src/game/profile.js` | **延迟翻卡入库引擎、消耗型定轨与无损云存档合并** |
 | `src/game/lucky-share.js` & `src/game/cloud-sync.js` | **≤20 字符好运口令分享 & `prism-admin` 云端对接控制器**：新增 `resolveRemoteFileUrl`、`ACCOUNT_BANNED` 停用拦截、`fetchBootstrap`、`fetchMails`、`markMailRead`、`claimMail`（领奖前自动冲刷防抖存档防丢卡） |
 | `src/game/sound-challenge.js` & `src/ui/feature-guide.js` | 「听声鉴卡」每日 3 次 100% 全覆盖 5 卡盲测玩法与新功能解锁聚光引导 |
-| `src/game/card-grading.js` | 卡片磨损度、双轨珍稀评分与炼金合成引擎（由 `gradingAndAlchemy = false` 暂隐，可由后台全局开关控制） |
-| `src/game/reveal-choreography.js`, `src/render/*`, `src/ui/multi-stage.js` | 翻卡蓄力与连续多阶平滑光效跃迁编排、三 IP 定制压边与开包舞台特效、暗房/白昼穹拱展厅、3D 卡面着色器与零遮挡 3D 展台 |
-| `src/config/game-config.js`, `src/cards-config.js`, `src/packs-registry.js`, `src/gacha.js` | 支持 `applyRemoteCatalog` 动态卡包/卡牌热替换与严格白名单过滤（保留内置 3 IP 93 卡离线兜底）、动态五槽权重抽卡与大保底定向秘藏 |
+| `src/ui/slab-poster.js` | **纯 Canvas 亚克力封盒「典藏鉴卡海报」生成器**：输出 `720×1180` 高清 PNG（`#posterModal` 预览与一键保存），内置 8 档金属铭牌渐变主题 |
+| `src/ui/social-hub.js` | **「藏友展馆」社交展柜与趣味榜单控制器（`#socialModal`）**：3 槽位「我的展柜」、藏友展馆卡墙与每日「沾欧气 👍」（`+5` 星尘）、8 位口令「帮好友擦擦卡」（`-16%` 磨损 / `+15` 星尘）以及 4 项趣味吉尼斯榜（最洁净无瑕 / 千年遗物 / 靓号藏家 / 金标藏家） |
+| `src/game/card-grading.js` | **品相鉴定 2.0 核心引擎**：8 档视觉显著区分的数字黑金标评级（`10★` 黑金无瑕 / `10` 璀璨金标 / `R10` 千年遗物 / `9`~`1`）、五档品相分类（`无瑕 / 崭新 / 轻痕 / 战痕 / 遗物`，每档至多保留最佳 1 张并自动进化继承最高异画）、经典重复卡即时凝结星尘、品相养护预览与馆藏分统计（与 `prism-admin` 服务端 `evaluateServerCardGrade` 严格一致） |
+| `src/game/reveal-choreography.js`, `src/render/*`, `src/ui/multi-stage.js` | 翻卡蓄力与连续多阶平滑光效跃迁编排、三 IP 定制压边与开包舞台特效、暗房/白昼穹拱展厅、3D 卡面着色器（含 `uWear >= 0.0` 总开关门控，默认 `-1` 零磨损渲染 + 5 档明显视觉做旧与面部清晰保护）、3D 展台单一可点击数字评级胶囊 |
+| `src/config/game-config.js`, `src/cards-config.js`, `src/packs-registry.js`, `src/gacha.js` | 支持 `applyRemoteCatalog` 动态卡包/卡牌热替换与严格白名单过滤、`GAME_CONFIG.features.gradingSystem` 全局开关与账号进度解锁门控函数（`isGradingGlobalEnabled` / `isGradingUnlockedForProfile` / `isSocialHubUnlockedForProfile` 等）、动态五槽权重抽卡与大保底定向秘藏 |
 | `public/assets/audio/` | `bgm/`（6 首立体声 MP3，10.97 MB）、`sfx/`（11 条 Foley 音效 MP3）、`voices/`（54 条 III~VI 阶角色语音 MP3） |
 
 ---
@@ -73,11 +76,17 @@
 
 ---
 
-## 5. 功能开关与暂隐模块说明
+## 5. 功能开关与品相鉴定 2.0 / 社交展馆架构
 
-- **`GAME_CONFIG.features.gradingAndAlchemy`**（位于 `src/config/game-config.js`，当前默认 **`false`**）：
-  - 评分（SSS~C / 双轨珍稀分）、磨损度百分比（0.00%~100.00% + Shader 边缘做旧）、实体多副本抽屉与工坊「炼金」（智能分解 / 5 合 1 升阶 / 2 合 1 精修 / 缺卡锻造）完整代码均保留在仓库中。
-  - 关闭时自动挂 `html.grading-alchemy-hidden`，隐藏全部评分/磨损/炼金 UI、Shader 与 6 项专属成就/占卜线索，并自动切换为**经典重复卡即时凝结星尘**（异画闪膜重复卡额外 ×1.5）与 `110` 星尘「自选典藏契约」循环。
+- **全局总开关 + 进度解锁（`GAME_CONFIG.features.gradingSystem`，同步 `gradingAndAlchemy` 与后台 `settings.features`）**：
+  - 总开关关闭时自动挂载 `html.grading-alchemy-hidden`，**100% 隐藏**所有品相角标、鉴定卡、鉴卡海报、社交展馆入口，并将 WebGL Shader `uWear` 置为 `-1`（零磨损渲染）；
+  - 默认解锁模式 `'progress'`（可选 `'always'`）：**品相鉴定**在 `loginDays >= 2 || packsOpened >= 3` 时自动解锁；**藏友展馆**在 `loginDays >= 3 || packsOpened >= 5` 时自动解锁，并持久化于 `profile.unlocks.grading` / `profile.unlocks.socialHub`（`prism-admin` 玩家管理页可单人覆盖，`admin / 112233` 默认全开并自带 `#adminToggleGradingBtn` 与 `#adminSeedDemoGradesBtn` 测试按钮）；
+  - 支持 4 个独立子开关：`enableWearShader`、`enablePolishCare`、`enableSlabPoster`、`enableSocialHub`。
+- **精简品相鉴定 2.0（已退役厚重炼金页签，星尘工坊恒定 4 选项卡）**：
+  - **数字黑金标（8 档差异化视觉）**：`10★` 黑金无瑕 / `10` 璀璨金标 / `R10` 千年遗物 / `9` 银标 / `8` 翡翠 / `7` 冰蓝 / `5-6` 青铜 / `1-4` 黑铁；
+  - **五档品相收藏（每档至多保留最佳 1 张）**：`无瑕 / 崭新 / 轻痕 / 战痕 / 遗物`，重复抽卡自动按同档择优进化并无损继承最高异画闪膜，且**始终**走经典重复卡即时凝结星尘；
+  - **3D 展台单一可点击评级胶囊 → 「典藏鉴定卡」（`#appraisalModal`）**：实时切换 5 档 3D 卡面质感、每日 3 次星尘「品相养护」（最高至 `10` 金标 `≤1.00%`，`R10` 遗物受时光封印不可抛光）、店老板 `Lv.3+` 每周 1 次免费「大师精修」（冲刺 `10★ ≤0.10%`）、生成 `720×1180` 亚克力鉴卡海报、发起 8 位 `PRxxxxxx` 求好友擦卡口令与陈列至镇馆展柜；
+  - **图鉴 & 卡包展馆轻量化透出**：图鉴角标微缩数字评级 + 2 档排序（`编号序 / 品相优先`）；卡包展馆展示平均品相分徽章（`≥9.0` 点亮 `.is-gold-mastered` 金标满贯框）。
 
 ---
 
@@ -103,7 +112,9 @@
 
 ### 7.1 视觉基调：暗房聚光（Darkroom）与白昼展厅（Daylight）双光效体系
 - **核心气质**：轻奢典藏馆质感——通透毛玻璃、精致 1px 描边与内高光、克制的暖金（`#f3cf78` / `#ffe07d`）与翡翠（`#6ee7b7` / `#0e6f41`）点缀、清晰的层级对比与留白节奏，拒绝花哨高饱和拼贴与厚重阴影。
-- **双主题强制同步约束**：新增任何弹窗、卡片、徽章、按钮或浮层，**必须同时编写暗房与白昼（`html[data-studio-light="day"]`）两套完整配色**，并在 `402×740` 下截图验收：
+- **双主题编码与仅验暗房规范**：
+  - **样式编写**：新增任何弹窗、卡片、徽章、按钮或浮层，代码层面仍须同步编写暗房与白昼（`html[data-studio-light="day"]`）两套完整配色；
+  - **AI 验收口径（控制 Token 消耗与效率）**：后续所有 AI 自动化浏览器实测、截屏与视觉验收**一律仅验证默认暗房场景（`402×740` 移动端基准）**，不再切换白昼模式重复跑测试或截双份图；仅在用户明确要求排查白昼主题问题时才单独加测白昼。
   - **暗房（默认）**：底面 `#0e1812`~`#16201a`，卡片 `rgba(255,255,255,0.03~0.04)` + `1px solid rgba(255,255,255,0.08~0.14)`，标题暖白/鎏金，正文 `rgba(242,248,246,0.92)`，次要信息 `rgba(214,226,220,0.68)`。
   - **白昼**：弹窗与页签底面统一 `linear-gradient(180deg, #f3f7f4 0%, #e9f0ec 100%)`，卡片 `#ffffff` + `rgba(18,44,32,0.13~0.22)` 轮廓，标题/关闭按钮深墨绿 `#102219`，强调金 `#8c5500`、强调翠 `#0e6f41`；**严禁出现白昼模式下弹窗外框仍为暗底或浅底配浅字的情况**。
 - **字体层级**：装饰标题 `var(--font-art)`、UI 正文 `var(--font-ui)`、数值/百分比/等级 `var(--font-mono)`，优先紧凑字号（正文 `11.5px~13px`，标题 `14px~17px`），确保 `402×740` 单屏信息密度舒适且零横向溢出。
@@ -150,12 +161,12 @@
 
 ## 9. 后续迭代待办（按优先级）
 
-1. **评分、磨损与合成系统二期精简重设计**：
-   - 完整代码已沉淀在 `src/game/card-grading.js` 并由 `GAME_CONFIG.features.gradingAndAlchemy = false` 开关隔离，待后续确定更轻量直觉的交互方案后再精简重开。
+1. **品相鉴定 2.0 与社交展馆（已完成 ✅）**：
+   - 数字黑金标（8 档视觉区分）、五档品相收藏与 Shader 做旧、典藏鉴定卡与品相养护、亚克力鉴卡海报（`720×1180` PNG）、好友擦卡互助（`PRxxxxxx`）与藏友展馆 4 项趣味榜单均已落地在 `feat/grading-social-v2`，支持全局开关与账号进度解锁控制。后续可按需扩展好友展柜互动评论或赛季周期榜单。
 2. **素材品质持续升级**：
    - 替换剩余 10 条占位日语 TTS 为真实动漫声优原声切片；替换芙莉莲 S01 2 张占位 GIF LIVE 卡为高清 MP4 视频卡；按需扩充电锯人 / 银魂等新 IP 卡包。
 3. **正式云端后端与实体 NFC / PWA 实机联调**：
-   - 当前 Cloud Run 托管纯前端静态预览（游客本地存档 + 内置 `admin / 112233` 全解锁演示账号）；正式上线时将 `dist/` 与 PocketBase（含 `server/pb_migrations/`）部署至带 HTTPS 域名的服务器，写入 `https://<your-domain>/?src=nfc` 至 NFC 贴纸完成实机碰一碰联调。
+   - 当前 Cloud Run 托管纯前端静态预览（游客本地存档 + 内置 `admin / 112233` 全解锁演示账号）；正式上线时将 `dist/` 与 `prism-admin` 部署至带 HTTPS 域名的阿里云轻量服务器，写入 `https://<your-domain>/?src=nfc` 至 NFC 贴纸完成实机碰一碰联调。
 
 ---
 

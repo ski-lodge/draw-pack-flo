@@ -139,8 +139,35 @@ function applyRemoteSettings(settings = {}, activeEvent = null) {
       }
     }
 
-    if (settings.features && typeof settings.features === 'object' && settings.features.gradingAndAlchemy !== undefined) {
-      GAME_CONFIG.features.gradingAndAlchemy = Boolean(settings.features.gradingAndAlchemy);
+    if (settings.features && typeof settings.features === 'object') {
+      const f = settings.features;
+      const gs = GAME_CONFIG.features.gradingSystem;
+      if (f.gradingAndAlchemy !== undefined) {
+        const masterOn = Boolean(f.gradingAndAlchemy);
+        GAME_CONFIG.features.gradingAndAlchemy = masterOn;
+        if (gs) gs.enabled = masterOn;
+      }
+      if (gs) {
+        if (f.gradingUnlockMode === 'always' || f.gradingUnlockMode === 'progress') {
+          gs.unlockMode = f.gradingUnlockMode;
+        }
+        if (Number(f.gradingUnlockMinDays) >= 1) {
+          gs.unlockCriteria.minLoginDays = Math.floor(Number(f.gradingUnlockMinDays));
+        }
+        if (Number(f.gradingUnlockMinPacks) >= 1) {
+          gs.unlockCriteria.minPacksOpened = Math.floor(Number(f.gradingUnlockMinPacks));
+        }
+        if (f.enableWearShader !== undefined) gs.enableWearShader = Boolean(f.enableWearShader);
+        if (f.enablePolishCare !== undefined) gs.enablePolishCare = Boolean(f.enablePolishCare);
+        if (f.enableSlabPoster !== undefined) gs.enableSlabPoster = Boolean(f.enableSlabPoster);
+        if (f.enableSocialHub !== undefined) gs.enableSocialHub = Boolean(f.enableSocialHub);
+        if (Number(f.socialUnlockMinDays) >= 1) {
+          gs.socialUnlockCriteria.minLoginDays = Math.floor(Number(f.socialUnlockMinDays));
+        }
+        if (Number(f.socialUnlockMinPacks) >= 1) {
+          gs.socialUnlockCriteria.minPacksOpened = Math.floor(Number(f.socialUnlockMinPacks));
+        }
+      }
     }
 
     if (Number(settings.selectorMaxRank) >= 1) {

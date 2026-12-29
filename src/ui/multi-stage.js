@@ -823,21 +823,24 @@ export function createMultiStageController({
     const app = gradingOn ? rec.appraisal || null : null;
     if (rec.wishFulfilled) {
       cardObj.view.setStatusBadge('wish', '★ 心愿达成');
-    } else if (app?.conditionGrade === 'SSS') {
-      cardObj.view.setStatusBadge('sss', `SSS ${app.wearPctStr}`);
+    } else if (app?.isBlackGold) {
+      cardObj.view.setStatusBadge('sss', `10★ ${app.wearPctStr}`);
+      sound.call('gradeSssChime');
+    } else if (app?.isGoldOrBetter) {
+      cardObj.view.setStatusBadge('sss', `10 ${app.wearPctStr}`);
       sound.call('gradeSssChime');
     } else if (app?.isRelic) {
-      cardObj.view.setStatusBadge('relic', `遗物 ${app.wearPctStr}`);
+      cardObj.view.setStatusBadge('relic', `R10 ${app.wearPctStr}`);
     } else if (app?.isLuckyWear) {
       cardObj.view.setStatusBadge('sss', `靓号 ${app.wearPctStr}`);
     } else if (rec.isNew) {
       cardObj.view.setStatusBadge('new', 'NEW');
+    } else if (rec.gradeEvolution?.outcome === 'upgraded' && app) {
+      cardObj.view.setStatusBadge('sss', `${app.gradeShort} ▲ +${rec.stardustGain || 0}尘`);
     } else if (rec.stardustGain > 0) {
       cardObj.view.setStatusBadge('dust', `+${rec.stardustGain} 星尘`);
-    } else if (rec.collectionScoreGain > 0 && app) {
-      cardObj.view.setStatusBadge('sss', `${app.conditionGrade} ▲+${rec.collectionScoreGain}`);
     } else if (app) {
-      cardObj.view.setStatusBadge('dust', `${app.conditionGrade} · ${app.wearPctStr}`);
+      cardObj.view.setStatusBadge('dust', `${app.gradeShort} · ${app.wearPctStr}`);
     }
     cardObj.view.ensureTextureLoaded();
 

@@ -8,7 +8,7 @@
 
 import { Container, Mesh, MeshGeometry } from 'pixi.js';
 import { RARITY_META } from '../cards-config.js';
-import { isGradingAlchemyEnabled } from '../config/game-config.js';
+import { isWearShaderActive } from '../config/game-config.js';
 import {
   clamp,
   isFaceFrontFacing,
@@ -296,31 +296,45 @@ export class Card3DView {
 
   setCardCopy(copy) {
     this.cardCopy = copy || null;
-    const gradingOn = isGradingAlchemyEnabled();
+    const wearOn = isWearShaderActive();
     const sub = deriveCopySubMetrics(copy || { w: 450, s: 2048 });
     const hu = this.frontShader.resources.holoUniforms.uniforms;
-    hu.uWear = gradingOn ? sub.wearNorm : 0;
-    hu.uWearSeed = gradingOn ? sub.shaderSeed : 0;
+    hu.uWear = wearOn ? sub.wearNorm : -1;
+    hu.uWearSeed = wearOn ? sub.shaderSeed : 0;
 
     const baseRgb = this._edgeBaseRgb || [0.5, 0.5, 0.5];
-    const isSss = gradingOn && sub.wearBps <= 100;
-    const isScarred = gradingOn && sub.wearBps > 5500;
+    const isBlackGold = wearOn && sub.wearBps <= 10;
+    const isGold = wearOn && sub.wearBps > 10 && sub.wearBps <= 100;
+    const isRelic = wearOn && sub.wearBps >= 9800;
+    const isWorn = wearOn && sub.wearBps > 2800 && sub.wearBps < 9800;
     for (const edge of this.edges) {
       const su = edge.shader.resources.solidUniforms.uniforms;
-      if (isSss && !edge.isCore) {
-        const gMix = 0.52;
+      if (isBlackGold) {
+        if (edge.isCore) {
+          su.uColorVec.set([0.11 * edge.shade, 0.09 * edge.shade, 0.07 * edge.shade, 1]);
+        } else {
+          su.uColorVec.set([0.98 * edge.shade, 0.80 * edge.shade, 0.30 * edge.shade, 1]);
+        }
+      } else if (isGold && !edge.isCore) {
+        const gMix = 0.56;
         su.uColorVec.set([
           (baseRgb[0] * (1 - gMix) + 1.0 * gMix) * edge.shade,
           (baseRgb[1] * (1 - gMix) + 0.86 * gMix) * edge.shade,
           (baseRgb[2] * (1 - gMix) + 0.42 * gMix) * edge.shade,
           1,
         ]);
-      } else if (isScarred) {
-        const dim = edge.isCore ? 0.92 : 0.78;
+      } else if (isRelic) {
+        if (edge.isCore) {
+          su.uColorVec.set([0.62 * edge.shade, 0.28 * edge.shade, 0.16 * edge.shade, 1]);
+        } else {
+          su.uColorVec.set([0.36 * edge.shade, 0.24 * edge.shade, 0.16 * edge.shade, 1]);
+        }
+      } else if (isWorn) {
+        const dim = edge.isCore ? 0.9 : 0.74;
         su.uColorVec.set([
           baseRgb[0] * edge.shade * dim,
-          baseRgb[1] * edge.shade * dim * 0.97,
-          baseRgb[2] * edge.shade * dim * 0.93,
+          baseRgb[1] * edge.shade * dim * 0.95,
+          baseRgb[2] * edge.shade * dim * 0.89,
           1,
         ]);
       } else {
