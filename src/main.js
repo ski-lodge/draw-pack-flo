@@ -303,6 +303,9 @@ const galleryVoiceSpeaker = $('#galleryVoiceSpeaker');
 const galleryVoiceJp = $('#galleryVoiceJp');
 const galleryVoiceCn = $('#galleryVoiceCn');
 const galleryVoiceBtnEl = $('#galleryVoiceBtn');
+const gallerySubtitleToggleBtn = $('#gallerySubtitleToggleBtn');
+const stagePackPrevBtn = $('#stagePackPrevBtn');
+const stagePackNextBtn = $('#stagePackNextBtn');
 const posterModal = $('#posterModal');
 const posterModalBackdrop = $('#posterModalBackdrop');
 const closePosterModalBtn = $('#closePosterModalBtn');
@@ -377,6 +380,8 @@ const mpAudioBtn = $('#mpAudioBtn');
 const mpMotionShakeBtn = $('#mpMotionShakeBtn');
 const mpMotionShakeLabel = $('#mpMotionShakeLabel');
 const mpMotionShakePill = $('#mpMotionShakePill');
+const mpSubtitleToggleBtn = $('#mpSubtitleToggleBtn');
+const mpSubtitleTogglePill = $('#mpSubtitleTogglePill');
 const infoPopoverLayer = $('#infoPopoverLayer');
 const infoPopoverBackdrop = $('#infoPopoverBackdrop');
 const infoPopoverBubble = $('#infoPopoverBubble');
@@ -676,6 +681,113 @@ function updateVoiceBadgePosition() {
   voiceCaption.style.setProperty('--voice-badge-top', `${anchorTop}px`);
 }
 
+const GALLERY_SUBTITLE_PREF_KEY = 'prism-gallery-subtitles-v1';
+let userGallerySubtitlesEnabled = (() => {
+  try {
+    const raw = localStorage.getItem(GALLERY_SUBTITLE_PREF_KEY);
+    return raw === null ? true : raw !== '0';
+  } catch {
+    return true;
+  }
+})();
+let lastGalleryVoicePayload = null;
+
+function isGallerySubtitlesBackendEnabled() {
+  return GAME_CONFIG.features?.galleryVoiceSubtitles !== false;
+}
+
+function isGallerySubtitlesActive() {
+  return isGallerySubtitlesBackendEnabled() && userGallerySubtitlesEnabled;
+}
+
+function renderGalleryVoiceSubtitlePayload(payload) {
+  if (!galleryVoiceSubtitle) return;
+  if (!payload || !isGallerySubtitlesActive()) {
+    galleryVoiceSubtitle.hidden = true;
+    galleryVoiceSubtitle.classList.remove('is-playing');
+    return;
+  }
+  galleryVoiceSubtitle.dataset.rarity = payload.rarity || 'secret';
+  if (galleryVoiceSpeaker) galleryVoiceSpeaker.textContent = payload.speaker || '角色语音';
+  if (galleryVoiceCn) {
+    const cn = String(payload.lineCn || '').trim();
+    galleryVoiceCn.textContent = cn;
+    galleryVoiceCn.hidden = !cn;
+  }
+  if (galleryVoiceJp) {
+    const jp = String(payload.lineJp || '').trim();
+    galleryVoiceJp.textContent = jp;
+    galleryVoiceJp.hidden = !jp;
+  }
+  galleryVoiceSubtitle.hidden = false;
+  galleryVoiceSubtitle.classList.remove('is-playing');
+  void galleryVoiceSubtitle.offsetWidth;
+  galleryVoiceSubtitle.classList.add('is-playing');
+}
+
+function syncGallerySubtitleToggleUi() {
+  const backendOn = isGallerySubtitlesBackendEnabled();
+  const active = isGallerySubtitlesActive();
+
+  if (mpSubtitleToggleBtn) {
+    mpSubtitleToggleBtn.classList.toggle('is-on', active);
+    mpSubtitleToggleBtn.disabled = !backendOn;
+    mpSubtitleToggleBtn.setAttribute('aria-pressed', String(active));
+  }
+  if (mpSubtitleTogglePill) {
+    mpSubtitleTogglePill.textContent = !backendOn ? '后台已关闭' : active ? '已开启' : '已关闭';
+  }
+
+  if (gallerySubtitleToggleBtn) {
+    gallerySubtitleToggleBtn.hidden = !backendOn;
+    gallerySubtitleToggleBtn.classList.toggle('active', active);
+    gallerySubtitleToggleBtn.setAttribute('aria-pressed', String(active));
+    const tip = active ? '双语字幕：开（点击关闭）' : '双语字幕：关（点击开启）';
+    gallerySubtitleToggleBtn.title = tip;
+    gallerySubtitleToggleBtn.setAttribute('aria-label', tip);
+  }
+
+  if (appView === 'gallery') {
+    if (!active) {
+      if (galleryVoiceSubtitle) {
+        galleryVoiceSubtitle.hidden = true;
+        galleryVoiceSubtitle.classList.remove('is-playing');
+      }
+    } else if (lastGalleryVoicePayload) {
+      renderGalleryVoiceSubtitlePayload(lastGalleryVoicePayload);
+    }
+  }
+}
+
+function toggleUserGallerySubtitles({ announce = false } = {}) {
+  sound.call('click');
+  if (!isGallerySubtitlesBackendEnabled()) {
+    sound.call('boing');
+    showPullBanner('字幕未开放', '当前后台已关闭展台语音字幕功能', { durationMs: 2200 });
+    return;
+  }
+  userGallerySubtitlesEnabled = !userGallerySubtitlesEnabled;
+  try {
+    localStorage.setItem(GALLERY_SUBTITLE_PREF_KEY, userGallerySubtitlesEnabled ? '1' : '0');
+  } catch {}
+  syncGallerySubtitleToggleUi();
+  if (announce) {
+    showPullBanner(
+      '展台双语字幕',
+      userGallerySubtitlesEnabled ? '已开启 3D 展台角色语音双语字幕' : '已关闭 3D 展台角色语音双语字幕',
+      { durationMs: 1800 }
+    );
+  }
+}
+
+mpSubtitleToggleBtn?.addEventListener('click', () => {
+  toggleUserGallerySubtitles({ announce: true });
+});
+gallerySubtitleToggleBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  toggleUserGallerySubtitles({ announce: true });
+});
+
 voice = createVoiceController({
   getMuted: () => audioPrefs.sfxMuted,
   getVolume: () => audioPrefs.sfxVolume,
@@ -687,33 +799,21 @@ voice = createVoiceController({
         voiceCaption.classList.remove('is-floating');
       }
       document.body.classList.remove('has-voice-caption');
-      if (!galleryVoiceSubtitle) return;
+      lastGalleryVoicePayload = payload || null;
       if (!payload) {
-        galleryVoiceSubtitle.hidden = true;
-        galleryVoiceSubtitle.classList.remove('is-playing');
+        if (galleryVoiceSubtitle) {
+          galleryVoiceSubtitle.hidden = true;
+          galleryVoiceSubtitle.classList.remove('is-playing');
+        }
         galleryVoiceBtnEl?.classList.remove('is-playing');
         return;
       }
-      galleryVoiceSubtitle.dataset.rarity = payload.rarity || 'secret';
-      if (galleryVoiceSpeaker) galleryVoiceSpeaker.textContent = payload.speaker || '角色语音';
-      if (galleryVoiceJp) {
-        const jp = String(payload.lineJp || '').trim();
-        galleryVoiceJp.textContent = jp;
-        galleryVoiceJp.hidden = !jp;
-      }
-      if (galleryVoiceCn) {
-        const cn = String(payload.lineCn || '').trim();
-        galleryVoiceCn.textContent = cn;
-        galleryVoiceCn.hidden = !cn;
-      }
-      galleryVoiceSubtitle.hidden = false;
-      galleryVoiceSubtitle.classList.remove('is-playing');
-      void galleryVoiceSubtitle.offsetWidth;
-      galleryVoiceSubtitle.classList.add('is-playing');
       galleryVoiceBtnEl?.classList.add('is-playing');
+      renderGalleryVoiceSubtitlePayload(payload);
       return;
     }
 
+    lastGalleryVoicePayload = null;
     if (galleryVoiceSubtitle) {
       galleryVoiceSubtitle.hidden = true;
       galleryVoiceSubtitle.classList.remove('is-playing');
@@ -918,6 +1018,7 @@ let cardsContainer = null;
 let galleryStudio = null;
 let coverEmblemImg = null;
 let appView = 'pack'; // 'pack' | 'gallery'
+syncGallerySubtitleToggleUi();
 
 function applyStudioLight(mode, instant = false) {
   const next = mode === 'day' ? 'day' : 'dark';
@@ -1314,8 +1415,9 @@ async function syncRemoteBootstrapConfig({
   redeemController.syncAuthPrompt();
   syncEventBoostHud();
 
-  // 同步后台总开关与渐进解锁状态（gradingSystem.*）
+  // 同步后台总开关与渐进解锁状态（gradingSystem.* / galleryVoiceSubtitles）
   syncGradingFeatureGates();
+  syncGallerySubtitleToggleUi();
 
   // 严格卡包白名单：确保当前选中的卡包与 IP 筛选器始终在允许列表中
   const visiblePacks = getAllPacks();
@@ -1368,6 +1470,35 @@ function persistProfile({ immediate = false } = {}) {
   cloudSync.scheduleSave(profile, { immediate });
 }
 
+function syncStagePackArrows() {
+  if (!stagePackPrevBtn || !stagePackNextBtn) return;
+  const packs = getAllPacks();
+  const showLobbyHud =
+    appView === 'pack' &&
+    !multiStage.isActive() &&
+    (stageState === 'enter' || stageState === 'idle') &&
+    !isTearing;
+  const canCycle =
+    showLobbyHud &&
+    !hasZeroAllowedPacks() &&
+    packs.length > 1 &&
+    !isShopClosedToday(profile);
+  stagePackPrevBtn.hidden = !canCycle;
+  stagePackNextBtn.hidden = !canCycle;
+  if (canCycle) {
+    const curIdx = packs.findIndex((p) => p.id === activePack?.id);
+    const baseIdx = curIdx >= 0 ? curIdx : 0;
+    const prevPack = packs[(baseIdx - 1 + packs.length) % packs.length];
+    const nextPack = packs[(baseIdx + 1) % packs.length];
+    const prevTitle = prevPack ? `上一个卡包：${prevPack.shortLabel || prevPack.name}` : '切换上一个卡包';
+    const nextTitle = nextPack ? `下一个卡包：${nextPack.shortLabel || nextPack.name}` : '切换下一个卡包';
+    stagePackPrevBtn.title = prevTitle;
+    stagePackPrevBtn.setAttribute('aria-label', prevTitle);
+    stagePackNextBtn.title = nextTitle;
+    stagePackNextBtn.setAttribute('aria-label', nextTitle);
+  }
+}
+
 function syncActivePackChrome() {
   if (hasZeroAllowedPacks()) {
     packSwitchLabel.textContent = '暂无开放卡包';
@@ -1386,6 +1517,7 @@ function syncActivePackChrome() {
     'aria-label',
     `${activeIp.name} ${activePack.name} 补充包（含 5 张典藏卡牌）。按住顶部封口横向拖动撕开包装，或按回车/点击直接拆包。`
   );
+  syncStagePackArrows();
 }
 
 const packPose = createSpringGroup({ x: 0, y: 0, rx: 0, ry: 0, rz: 0 }, 0.7, 0.28);
@@ -2338,6 +2470,7 @@ function syncStageLobbyHud() {
   if (stageStockPill) stageStockPill.hidden = !showLobbyHud;
   if (stageRightTools) stageRightTools.hidden = !showLobbyHud;
   if (stagePityText) stagePityText.hidden = !showLobbyHud;
+  syncStagePackArrows();
   if (!showLobbyHud) closeItemsPopover();
 }
 
@@ -4503,9 +4636,9 @@ function advanceSingleMobileStack() {
 }
 
 function finalizePendingSinglePack({ silent = false } = {}) {
-  if (!activePackContext || activePackContext.finalized) return;
+  if (!activePackContext || activePackContext.finalized || activePackContext._finalizing) return;
   const ctx = activePackContext;
-  ctx.finalized = true;
+  ctx._finalizing = true;
 
   // 若玩家在未翻完全部 5 张卡时提前退出/切包/关页，静默补录未翻卡，确保已扣券的卡绝不丢失
   for (const c of cards) {
@@ -4520,6 +4653,9 @@ function finalizePendingSinglePack({ silent = false } = {}) {
   }
 
   const fin = finalizePackSettlement(profile, activePack, currentPackRoll, ctx);
+  ctx.finalized = true;
+  ctx._finalizing = false;
+  syncBoxSlotsWithPityAndWish(ipBoxSessions.get(activePack.id));
 
   // 本包全部揭晓完毕后，再记录本包战绩供店老板点评与连黑安慰，防止翻卡前剧透
   const rollEntries = currentPackRoll?.entries || [];
@@ -5042,6 +5178,7 @@ function setAppView(nextView, cardId = null, copyId = null) {
   appView = 'pack';
   document.body.classList.remove('view-gallery');
   $('#galleryView')?.classList.remove('is-appraisal-live');
+  lastGalleryVoicePayload = null;
   if (galleryVoiceSubtitle) {
     galleryVoiceSubtitle.hidden = true;
     galleryVoiceSubtitle.classList.remove('is-playing');
@@ -5336,6 +5473,35 @@ async function switchActivePack(packId) {
 packSwitchBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   openPackModal();
+});
+
+let isCyclingStagePack = false;
+async function cycleActivePack(delta) {
+  if (isCyclingStagePack || isTearing || multiStage.isActive() || appView !== 'pack') return;
+  if (stageState !== 'enter' && stageState !== 'idle') return;
+  if (isShopClosedToday(profile) || hasZeroAllowedPacks()) return;
+  const packs = getAllPacks();
+  if (packs.length <= 1) return;
+  const curIdx = packs.findIndex((p) => p.id === activePack?.id);
+  const nextIdx = ((curIdx >= 0 ? curIdx : 0) + delta + packs.length) % packs.length;
+  const target = packs[nextIdx];
+  if (!target || target.id === activePack?.id) return;
+  isCyclingStagePack = true;
+  sound.call('click');
+  try {
+    await switchActivePack(target.id);
+  } finally {
+    isCyclingStagePack = false;
+  }
+}
+
+stagePackPrevBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  cycleActivePack(-1);
+});
+stagePackNextBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  cycleActivePack(1);
 });
 closePackModalBtn.addEventListener('click', () => {
   sound.call('click');
@@ -10895,6 +11061,7 @@ async function bootstrap() {
     },
     onActiveCardChange: (def, activeCopy) => {
       voice.stop();
+      lastGalleryVoicePayload = null;
       if (galleryVoiceSubtitle) {
         galleryVoiceSubtitle.hidden = true;
         galleryVoiceSubtitle.classList.remove('is-playing');

@@ -651,8 +651,10 @@ export function finalizePackSettlement(profile, packDef, packRoll, packContext) 
 
   const packState = getPackState(profile, packDef.id);
   const hardPityRarity = getPackHardPityRarity(packDef);
+  const softMinRarity = GAME_CONFIG.pity?.soft?.minRarity || 'ultra';
+  const softMinRank = RARITY_META[softMinRarity]?.rank || 4;
   const topPackRank = packContext?.topPackRank || RARITY_META[hardPityRarity]?.rank || 5;
-  const hitSoftTier = (packRoll.maxRank || 1) >= 4;
+  const hitSoftTier = (packRoll.maxRank || 1) >= softMinRank;
   const hitHardTier = (packRoll.maxRank || 1) >= topPackRank;
 
   packState.pity.soft = hitSoftTier ? 0 : (packState.pity.soft || 0) + 1;

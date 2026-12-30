@@ -94,6 +94,8 @@ export class GalleryStudioController {
     const $ = (s) => rootEl.querySelector(s);
     this.hudTopEl = $('.gallery-hud-top');
     this.dockWrapEl = $('.gallery-dock-wrap');
+    this.dockBarEl = this.dockWrapEl?.querySelector('.gallery-dock-bar') || null;
+    this.dockDrawerEl = $('#galleryDockDrawer');
     this.dockToggleBtn = $('#galleryDockToggleBtn');
     this.dockCountEl = $('#galleryDockCount');
     this.titleEl = $('#galleryCardName');
@@ -119,6 +121,7 @@ export class GalleryStudioController {
     this.copyDrawerOpen = false;
     this.dockCollapsed = isCoarsePointer || window.innerWidth <= 860;
     this.liveOverlayBottomInset = 0;
+    this._smoothCenterY = null;
 
     // 渲染逆闪 / 棱镜纯矢量图标（未解锁置灰，解锁后高亮可切换）
     this.foilOptionBtns.forEach((btn) => {
@@ -202,6 +205,7 @@ export class GalleryStudioController {
 
   _syncDockCollapsedUI() {
     this.dockWrapEl?.classList.toggle('is-collapsed', this.dockCollapsed);
+    this.rootEl?.classList.toggle('is-dock-expanded', !this.dockCollapsed);
     if (this.dockToggleBtn) {
       this.dockToggleBtn.setAttribute('aria-expanded', String(!this.dockCollapsed));
     }
@@ -211,9 +215,21 @@ export class GalleryStudioController {
     }
   }
 
+  _applySmoothResize() {
+    if (!this.active) return;
+    const prevW = this.cardView?.cardW || 0;
+    const prevScale = this.scaleSpring.x || 1;
+    this.resize(this.vw, this.vh);
+    const nextW = this.cardView?.cardW || 0;
+    if (prevW > 0 && nextW > 0 && Math.abs(prevW - nextW) > 1 && !this.prefersReducedMotion) {
+      this.scaleSpring.x = clamp((prevW * prevScale) / nextW, 0.65, 1.45);
+      this.scaleSpring.to = 1.0;
+    }
+  }
+
   setLiveOverlayBottomInset(px = 0) {
     this.liveOverlayBottomInset = Math.max(0, Number(px) || 0);
-    if (this.active) this.resize(this.vw, this.vh);
+    if (this.active) this._applySmoothResize();
   }
 
   _bindEvents() {
@@ -222,9 +238,13 @@ export class GalleryStudioController {
       this.sound.call('click');
       this.dockCollapsed = !this.dockCollapsed;
       this._syncDockCollapsedUI();
-      requestAnimationFrame(() => {
-        if (this.active) this.resize(this.vw, this.vh);
-      });
+      this._applySmoothResize();
+    });
+
+    this.dockDrawerEl?.addEventListener('transitionend', (e) => {
+      if (e.propertyName === 'max-height' && this.active) {
+        this.resize(this.vw, this.vh);
+      }
     });
 
     this.backBinderBtn.addEventListener('click', (e) => {
@@ -513,10 +533,18 @@ export class GalleryStudioController {
     const dockRect = this.dockWrapEl?.getBoundingClientRect();
     const hudBottom = hudRect && hudRect.bottom > 24 ? hudRect.bottom : isNarrow ? 94 : 114;
     const topBound = hudBottom + 10;
-    const dockTop =
-      dockRect && dockRect.top > topBound + 100
-        ? dockRect.top - 8
-        : this.vh - (isNarrow ? 54 : 96);
+
+    // 严格按折叠/展开目标态计算底栏净高，避免读到 CSS 过渡中途高度导致“折叠反缩、展开反大”
+    const dockBottom =
+      dockRect && dockRect.bottom > this.vh * 0.5
+        ? dockRect.bottom
+        : this.vh - (isNarrow ? 12 : 16);
+    const barH = this.dockBarEl?.offsetHeight || 40;
+    const rawDrawerH = this.dockEl?.scrollHeight ? this.dockEl.scrollHeight + 8 : isNarrow ? 82 : 94;
+    const drawerTargetH = Math.min(112, Math.max(76, rawDrawerH));
+    const targetDockH = this.dockCollapsed ? barH : barH + 6 + drawerTargetH;
+    const dockTop = Math.max(topBound + 120, dockBottom - targetDockH - 8);
+
     const liveBound =
       this.liveOverlayBottomInset > 0
         ? Math.max(topBound + 132, this.vh - this.liveOverlayBottomInset)
@@ -603,6 +631,7 @@ export class GalleryStudioController {
     this.scaleSpring.x = 0.84;
     this.scaleSpring.to = 1.0;
     this.scaleSpring.v = 0;
+    this._smoothCenterY = null;
     this.holo = 1.0;
     this.glitter = 1.0;
     this.glare = 1.0;
@@ -653,6 +682,7 @@ export class GalleryStudioController {
     this.container.visible = false;
     this.rootEl.hidden = true;
     this.liveOverlayBottomInset = 0;
+    this._smoothCenterY = null;
     this._setMenuOpen(false);
     this._setCopyDrawerOpen(false);
     this.dragging = false;
@@ -910,14 +940,23 @@ export class GalleryStudioController {
     const persp = 1400 / 1290;
     const { topBound, bottomBound, hudBottom, availH } = this._measureCardBand();
     const baseCardW = this._computeCardWidth();
-    const screenW = baseCardW * persp;
-    const screenH = (baseCardW / CARD_ASPECT) * persp;
+    if (this.cardView && Math.abs((this.cardView.cardW || 0) - baseCardW) > 1.5) {
+      this._applySmoothResize();
+    }
+    const effectiveW = this.cardView?.cardW || baseCardW;
+    const screenW = effectiveW * persp;
+    const screenH = (effectiveW / CARD_ASPECT) * persp;
     const dynamicScale = this.scaleSpring.x;
 
     // 严格居中于顶部标题文字与底部多卡卡册之间的净空区域，上下留白对称且永不被底栏遮挡
     const targetScreenY = topBound + availH * 0.5;
     const baseCenterY = (targetScreenY - this.vh * 0.4) / persp - this.vh * 0.1;
-    const cardCenterY = baseCenterY + Math.sin(clockSec * 1.55) * 4 * motion;
+    if (this._smoothCenterY === null || this.prefersReducedMotion) {
+      this._smoothCenterY = baseCenterY;
+    } else {
+      this._smoothCenterY += (baseCenterY - this._smoothCenterY) * Math.min(1, dt * 14);
+    }
+    const cardCenterY = this._smoothCenterY + Math.sin(clockSec * 1.55) * 4 * motion;
     const screenCardX = this.vw * 0.5;
     const screenCardY = this.vh * 0.4 + (this.vh * 0.1 + cardCenterY) * persp;
     const cardWNow = screenW * dynamicScale;

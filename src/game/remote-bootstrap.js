@@ -147,6 +147,11 @@ function applyRemoteSettings(settings = {}, activeEvent = null) {
         GAME_CONFIG.features.gradingAndAlchemy = masterOn;
         if (gs) gs.enabled = masterOn;
       }
+      if (f.enableGallerySubtitles !== undefined) {
+        GAME_CONFIG.features.galleryVoiceSubtitles = Boolean(f.enableGallerySubtitles);
+      } else {
+        GAME_CONFIG.features.galleryVoiceSubtitles = true;
+      }
       if (gs) {
         if (f.gradingUnlockMode === 'always' || f.gradingUnlockMode === 'progress') {
           gs.unlockMode = f.gradingUnlockMode;

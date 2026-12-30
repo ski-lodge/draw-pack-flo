@@ -14,6 +14,7 @@ export const GAME_CONFIG = {
   /** 功能总开关与渐进解锁配置（远端 prism-admin 实时覆盖；设为 false 时 100% 隐藏品相/养护/海报/社交展馆） */
   features: {
     gradingAndAlchemy: true,
+    galleryVoiceSubtitles: true,
     gradingSystem: {
       enabled: true,
       unlockMode: 'progress', // 'progress' | 'always'
