@@ -708,15 +708,21 @@ function renderGalleryVoiceSubtitlePayload(payload) {
     return;
   }
   galleryVoiceSubtitle.dataset.rarity = payload.rarity || 'secret';
-  if (galleryVoiceSpeaker) galleryVoiceSpeaker.textContent = payload.speaker || '角色语音';
+  if (galleryVoiceSpeaker) {
+    const spk = String(payload.speaker || '角色语音').trim();
+    galleryVoiceSpeaker.textContent = spk;
+    galleryVoiceSpeaker.dataset.text = spk;
+  }
   if (galleryVoiceCn) {
     const cn = String(payload.lineCn || '').trim();
     galleryVoiceCn.textContent = cn;
+    galleryVoiceCn.dataset.text = cn;
     galleryVoiceCn.hidden = !cn;
   }
   if (galleryVoiceJp) {
     const jp = String(payload.lineJp || '').trim();
     galleryVoiceJp.textContent = jp;
+    galleryVoiceJp.dataset.text = jp;
     galleryVoiceJp.hidden = !jp;
   }
   galleryVoiceSubtitle.hidden = false;
@@ -1472,26 +1478,28 @@ function persistProfile({ immediate = false } = {}) {
 
 function syncStagePackArrows() {
   if (!stagePackPrevBtn || !stagePackNextBtn) return;
-  const packs = getAllPacks();
   const showLobbyHud =
     appView === 'pack' &&
     !multiStage.isActive() &&
     (stageState === 'enter' || stageState === 'idle') &&
     !isTearing;
+  const boxUnlocked = isPackBoxUnlocked(profile);
+  const sess = boxUnlocked && !hasZeroAllowedPacks() ? ensureActiveBoxSession() : null;
+  const slotCount = sess?.slots?.length || 0;
   const canCycle =
     showLobbyHud &&
     !hasZeroAllowedPacks() &&
-    packs.length > 1 &&
+    boxUnlocked &&
+    slotCount > 1 &&
     !isShopClosedToday(profile);
   stagePackPrevBtn.hidden = !canCycle;
   stagePackNextBtn.hidden = !canCycle;
   if (canCycle) {
-    const curIdx = packs.findIndex((p) => p.id === activePack?.id);
-    const baseIdx = curIdx >= 0 ? curIdx : 0;
-    const prevPack = packs[(baseIdx - 1 + packs.length) % packs.length];
-    const nextPack = packs[(baseIdx + 1) % packs.length];
-    const prevTitle = prevPack ? `上一个卡包：${prevPack.shortLabel || prevPack.name}` : '切换上一个卡包';
-    const nextTitle = nextPack ? `下一个卡包：${nextPack.shortLabel || nextPack.name}` : '切换下一个卡包';
+    const curIdx = Math.max(0, Math.min(slotCount - 1, Number(sess.activeIdx) || 0));
+    const prevNum = ((curIdx - 1 + slotCount) % slotCount) + 1;
+    const nextNum = ((curIdx + 1) % slotCount) + 1;
+    const prevTitle = `切换卡盒上一包（第 ${prevNum}/${slotCount} 包）`;
+    const nextTitle = `切换卡盒下一包（第 ${nextNum}/${slotCount} 包）`;
     stagePackPrevBtn.title = prevTitle;
     stagePackPrevBtn.setAttribute('aria-label', prevTitle);
     stagePackNextBtn.title = nextTitle;
@@ -3025,6 +3033,7 @@ function renderPackBoxTray() {
   if (!showOnStage) {
     packBoxTray.hidden = true;
     syncShopClosedUi();
+    syncStagePackArrows();
     return;
   }
 
@@ -3046,6 +3055,7 @@ function renderPackBoxTray() {
     `;
     packBoxTray.hidden = false;
     syncShopClosedUi();
+    syncStagePackArrows();
     return;
   }
 
@@ -3142,9 +3152,10 @@ function renderPackBoxTray() {
     nextListEl.scrollTop = prevScrollTop;
   }
   syncShopClosedUi();
+  syncStagePackArrows();
 }
 
-function selectPackBoxSlot(idx) {
+function selectPackBoxSlot(idx, { dirOverride = 0, scrollIntoView = false } = {}) {
   if ((stageState !== 'idle' && stageState !== 'enter') || tearState.p.to > 0.05) return;
   if (!isPackBoxUnlocked(profile)) return;
   if (isShopClosedToday(profile)) {
@@ -3189,7 +3200,7 @@ function selectPackBoxSlot(idx) {
     return;
   }
 
-  const dir = idx > sess.activeIdx ? 1 : -1;
+  const dir = dirOverride || (idx > sess.activeIdx ? 1 : -1);
   sess.activeIdx = idx;
   sess.slotVisitCounts[idx] = (sess.slotVisitCounts[idx] || 0) + 1;
   const slot = sess.slots[idx];
@@ -3208,6 +3219,10 @@ function selectPackBoxSlot(idx) {
     packPose.rz.x = dir * 9;
   }
   renderPackBoxTray();
+  if (scrollIntoView) {
+    const activeSlotEl = packBoxTray?.querySelector(`.pbox-slot[data-box-slot="${idx}"]`);
+    activeSlotEl?.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth', block: 'nearest', inline: 'nearest' });
+  }
   renderDevShakeInspector();
   maybeTriggerShopkeeperNag(sess, { source: 'switch' });
 }
@@ -5475,33 +5490,32 @@ packSwitchBtn.addEventListener('click', (e) => {
   openPackModal();
 });
 
-let isCyclingStagePack = false;
-async function cycleActivePack(delta) {
-  if (isCyclingStagePack || isTearing || multiStage.isActive() || appView !== 'pack') return;
+function cycleBoxPackSlot(delta) {
+  if (isTearing || tearState.p.to > 0.05 || multiStage.isActive() || appView !== 'pack') return;
   if (stageState !== 'enter' && stageState !== 'idle') return;
-  if (isShopClosedToday(profile) || hasZeroAllowedPacks()) return;
-  const packs = getAllPacks();
-  if (packs.length <= 1) return;
-  const curIdx = packs.findIndex((p) => p.id === activePack?.id);
-  const nextIdx = ((curIdx >= 0 ? curIdx : 0) + delta + packs.length) % packs.length;
-  const target = packs[nextIdx];
-  if (!target || target.id === activePack?.id) return;
-  isCyclingStagePack = true;
-  sound.call('click');
-  try {
-    await switchActivePack(target.id);
-  } finally {
-    isCyclingStagePack = false;
+  if (hasZeroAllowedPacks() || !isPackBoxUnlocked(profile)) return;
+  if (isShopClosedToday(profile)) {
+    nudgeShopClosedFeedback();
+    return;
   }
+  const sess = ensureActiveBoxSession();
+  const len = sess?.slots?.length || 0;
+  if (len <= 1) return;
+  const curIdx = Math.max(0, Math.min(len - 1, Number(sess.activeIdx) || 0));
+  const targetIdx = (curIdx + delta + len) % len;
+  selectPackBoxSlot(targetIdx, {
+    dirOverride: delta >= 0 ? 1 : -1,
+    scrollIntoView: true,
+  });
 }
 
 stagePackPrevBtn?.addEventListener('click', (e) => {
   e.stopPropagation();
-  cycleActivePack(-1);
+  cycleBoxPackSlot(-1);
 });
 stagePackNextBtn?.addEventListener('click', (e) => {
   e.stopPropagation();
-  cycleActivePack(1);
+  cycleBoxPackSlot(1);
 });
 closePackModalBtn.addEventListener('click', () => {
   sound.call('click');
