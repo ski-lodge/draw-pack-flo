@@ -501,15 +501,18 @@ export function registerRemoteCardVoices(cards = []) {
     delete REMOTE_VOICE_LINES[key];
   }
   for (const c of cards || []) {
-    if (!c?.id || !c?.voiceUrl) continue;
+    if (!c?.id) continue;
     const base = CARD_VOICE_LINES[c.id] || {};
+    const voiceUrl = c.voiceUrl || base.voiceUrl || '';
+    const hasRemoteSubs = Boolean(c.voiceSpeaker || c.voiceLineJp || c.voiceLineCn);
+    if (!c.voiceUrl && !hasRemoteSubs) continue;
     REMOTE_VOICE_LINES[c.id] = {
       packId: c.packId || base.packId || '',
       rarity: c.rarity || base.rarity || 'holo',
-      speaker: base.speaker || c.cnName || c.name || '典藏角色',
-      lineJp: base.lineJp || '',
-      lineCn: base.lineCn || c.trait || c.cnName || '',
-      voiceUrl: c.voiceUrl,
+      speaker: c.voiceSpeaker || base.speaker || c.cnName || c.name || '典藏角色',
+      lineJp: c.voiceLineJp || base.lineJp || '',
+      lineCn: c.voiceLineCn || base.lineCn || c.trait || c.cnName || '',
+      voiceUrl,
     };
   }
 }
@@ -517,15 +520,15 @@ export function registerRemoteCardVoices(cards = []) {
 export function getCardVoiceEntry(def) {
   if (!def) return null;
   if (REMOTE_VOICE_LINES[def.id]) return REMOTE_VOICE_LINES[def.id];
-  if (def.voiceUrl) {
-    const base = CARD_VOICE_LINES[def.id] || {};
+  const base = CARD_VOICE_LINES[def.id] || {};
+  if (def.voiceUrl || def.voiceSpeaker || def.voiceLineJp || def.voiceLineCn) {
     return {
       packId: def.packId || base.packId || '',
       rarity: def.rarity || base.rarity || 'holo',
-      speaker: base.speaker || def.cnName || def.name || '典藏角色',
-      lineJp: base.lineJp || '',
-      lineCn: base.lineCn || def.trait || def.cnName || '',
-      voiceUrl: def.voiceUrl,
+      speaker: def.voiceSpeaker || base.speaker || def.cnName || def.name || '典藏角色',
+      lineJp: def.voiceLineJp || base.lineJp || '',
+      lineCn: def.voiceLineCn || base.lineCn || def.trait || def.cnName || '',
+      voiceUrl: def.voiceUrl || base.voiceUrl || '',
     };
   }
   if (!VOICED_RARITIES.has(def.rarity)) return null;

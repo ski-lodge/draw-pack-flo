@@ -1001,9 +1001,13 @@ function hydrateRemoteCard(rc, resolveUrl) {
   });
 
   if (cnName) card.cnName = cnName;
+  if (rc.packId) card.packId = rc.packId;
   if (rc.frameBg && !builtin?.frameBg) card.frameBg = rc.frameBg;
   if (rc.isLive !== undefined) card.isLive = Boolean(rc.isLive) || Boolean(liveMedia);
   if (voiceUrl) card.voiceUrl = voiceUrl;
+  if (rc.voiceSpeaker) card.voiceSpeaker = String(rc.voiceSpeaker).trim();
+  if (rc.voiceLineJp) card.voiceLineJp = String(rc.voiceLineJp).trim();
+  if (rc.voiceLineCn) card.voiceLineCn = String(rc.voiceLineCn).trim();
   return card;
 }
 

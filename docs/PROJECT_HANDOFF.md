@@ -21,6 +21,7 @@
 - **本地项目根目录**：`d:\AI-coding\draw-pack-flo\project`（配套后台：`d:\AI-coding\draw-pack-flo\project-admin`；远程容器：`/home/antigravity/ski-lodge/draw-pack-flo`）
 - **双仓库本地联调保姆级教程**：[`docs/LOCAL_DEBUG_GUIDE.md`](./LOCAL_DEBUG_GUIDE.md)（含 Windows PowerShell 三窗口启动、PocketBase v0.40.6 下载初始化、严格白名单与邮件联调清单、局域网真机调试与排障）
 - **未备案无域名 · 阿里云 Ubuntu 24.04 裸 IP 实测部署、一键脚本与整机迁移手册（纯小白零 Docker）**：[`docs/UBUNTU_IP_TEST_DEPLOY_GUIDE.md`](./UBUNTU_IP_TEST_DEPLOY_GUIDE.md)（单文件 PocketBase 托管 `/` 游戏 + `/admin/` 后台 + `/api/*`，附完整目录地图、Windows 便携版 `一键拉取并打包.bat`、服务端 `/opt/prism/deploy.sh`、自动冷备回滚与 5 阶段零丢档服务器迁移对照清单）
+- **批量新增卡牌、Gemini 任务模式提示词与语音全自动响度均衡手册（方案 C）**：[`docs/BATCH_CARD_IMPORT_GUIDE.md`](./BATCH_CARD_IMPORT_GUIDE.md)（`game_cards` 双语台词入库 + 运营后台「导入标准卡包」文件夹一键上传 + CLI 批量导入脚本 + 前端双阶人声门限 `-16 dBFS` 自动响度均衡与动态限幅器）
 - **常用命令**：
   - 安装依赖（部署前执行过 `npm prune --omit=dev` 后，再次构建前必须先执行）：`npm ci`
   - 环境变量配置：复制 `.env.example` 为 `.env.local`，过渡期前端在 Cloud Run 联调阿里云后台时配置 `VITE_POCKETBASE_URL=https://api.your-domain.com`；同域部署或本地 Vite 代理时留空即可。
