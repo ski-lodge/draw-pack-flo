@@ -307,7 +307,7 @@ export function applyRemoteBootstrap(bootstrapData, { pbBaseUrl = '' } = {}) {
   applyRemoteSettings(bootstrapData.settings, bootstrapData.activeEvent || null);
   applyRemoteItems(bootstrapData.items);
   applyRemoteFortunes(bootstrapData.fortunes);
-  applyRemoteShopkeeperLines(bootstrapData.shopkeeperLines || []);
+  applyRemoteShopkeeperLines(bootstrapData.shopkeeperLines || [], bootstrapData.shopkeeperOverrides || []);
 
   const catalogMeta = applyRemoteCatalog(bootstrapData, { resolveUrl });
 

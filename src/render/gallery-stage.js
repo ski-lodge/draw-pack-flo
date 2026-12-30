@@ -45,6 +45,7 @@ export class GalleryStudioController {
     onSublimateFoil,
     onOpenAppraisal,
     onPlayCardVoice,
+    onActiveCardChange,
     onBackToBinder,
     onBackToPack,
   }) {
@@ -60,6 +61,7 @@ export class GalleryStudioController {
     this.onSublimateFoil = onSublimateFoil;
     this.onOpenAppraisal = onOpenAppraisal;
     this.onPlayCardVoice = onPlayCardVoice;
+    this.onActiveCardChange = onActiveCardChange;
     this.onBackToBinder = onBackToBinder;
     this.onBackToPack = onBackToPack;
 
@@ -92,6 +94,8 @@ export class GalleryStudioController {
     const $ = (s) => rootEl.querySelector(s);
     this.hudTopEl = $('.gallery-hud-top');
     this.dockWrapEl = $('.gallery-dock-wrap');
+    this.dockToggleBtn = $('#galleryDockToggleBtn');
+    this.dockCountEl = $('#galleryDockCount');
     this.titleEl = $('#galleryCardName');
     this.traitEl = $('#galleryCardTrait');
     this.metaEl = $('#galleryCardMeta');
@@ -113,6 +117,8 @@ export class GalleryStudioController {
     this.stageHitEl = $('#galleryHitLayer');
     this.activeCopyId = null;
     this.copyDrawerOpen = false;
+    this.dockCollapsed = isCoarsePointer || window.innerWidth <= 860;
+    this.liveOverlayBottomInset = 0;
 
     // 渲染逆闪 / 棱镜纯矢量图标（未解锁置灰，解锁后高亮可切换）
     this.foilOptionBtns.forEach((btn) => {
@@ -162,6 +168,7 @@ export class GalleryStudioController {
     this.menuOpen = false;
     this._lastCardRect = { left: 48, top: 136, width: 300, height: 420 };
 
+    this._syncDockCollapsedUI();
     this._bindEvents();
   }
 
@@ -193,7 +200,33 @@ export class GalleryStudioController {
     this._syncControlsUI();
   }
 
+  _syncDockCollapsedUI() {
+    this.dockWrapEl?.classList.toggle('is-collapsed', this.dockCollapsed);
+    if (this.dockToggleBtn) {
+      this.dockToggleBtn.setAttribute('aria-expanded', String(!this.dockCollapsed));
+    }
+    if (this.dockCountEl) {
+      const total = this.unlockedDefs.length;
+      this.dockCountEl.textContent = total > 0 ? `${this.activeIdx + 1} / ${total}` : '0 / 0';
+    }
+  }
+
+  setLiveOverlayBottomInset(px = 0) {
+    this.liveOverlayBottomInset = Math.max(0, Number(px) || 0);
+    if (this.active) this.resize(this.vw, this.vh);
+  }
+
   _bindEvents() {
+    this.dockToggleBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.sound.call('click');
+      this.dockCollapsed = !this.dockCollapsed;
+      this._syncDockCollapsedUI();
+      requestAnimationFrame(() => {
+        if (this.active) this.resize(this.vw, this.vh);
+      });
+    });
+
     this.backBinderBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       this.sound.call('click');
@@ -264,21 +297,24 @@ export class GalleryStudioController {
     const stopHudPtr = (e) => e.stopPropagation();
     this.rootEl.querySelector('.gallery-nav-left')?.addEventListener('pointerdown', stopHudPtr);
     this.rootEl.querySelector('.gallery-nav-right')?.addEventListener('pointerdown', stopHudPtr);
+    this.metaEl?.addEventListener('pointerdown', stopHudPtr);
     this.appraisalBarEl?.addEventListener('pointerdown', stopHudPtr);
     this.copyDrawerEl?.addEventListener('pointerdown', stopHudPtr);
+    this.dockWrapEl?.addEventListener('pointerdown', stopHudPtr);
 
-    this.appraisalBarEl?.addEventListener('click', (e) => {
+    const handleOpenAppraisal = (e) => {
+      if (!e.target.closest('[data-gal-open-appraisal]')) return;
       e.stopPropagation();
       const def = this.unlockedDefs[this.activeIdx];
       if (!def) return;
-      if (e.target.closest('[data-gal-open-appraisal]')) {
-        this.sound.call('click');
-        const rec = this.getBinderState()?.owned?.[def.id];
-        const copies = sortCopiesByRarityScore(def, rec?.copies || []);
-        const activeCopy = copies.find((c) => c.i === this.activeCopyId) || getBestCopyForRecord(def, rec) || copies[0];
-        this.onOpenAppraisal?.(def, activeCopy || null);
-      }
-    });
+      this.sound.call('click');
+      const rec = this.getBinderState()?.owned?.[def.id];
+      const copies = sortCopiesByRarityScore(def, rec?.copies || []);
+      const activeCopy = copies.find((c) => c.i === this.activeCopyId) || getBestCopyForRecord(def, rec) || copies[0];
+      this.onOpenAppraisal?.(def, activeCopy || null);
+    };
+    this.metaEl?.addEventListener('click', handleOpenAppraisal);
+    this.appraisalBarEl?.addEventListener('click', handleOpenAppraisal);
 
     this.voiceBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -475,26 +511,31 @@ export class GalleryStudioController {
     const isNarrow = this.vw <= 860;
     const hudRect = this.hudTopEl?.getBoundingClientRect();
     const dockRect = this.dockWrapEl?.getBoundingClientRect();
-    const hudBottom = hudRect && hudRect.bottom > 24 ? hudRect.bottom : isNarrow ? 102 : 124;
-    const topBound = hudBottom + 14;
-    const bottomBound =
-      dockRect && dockRect.top > topBound + 120
-        ? dockRect.top - 10
-        : this.vh - (isNarrow ? 86 : 112);
-    return { topBound, bottomBound, hudBottom, availH: Math.max(160, bottomBound - topBound) };
+    const hudBottom = hudRect && hudRect.bottom > 24 ? hudRect.bottom : isNarrow ? 94 : 114;
+    const topBound = hudBottom + 10;
+    const dockTop =
+      dockRect && dockRect.top > topBound + 100
+        ? dockRect.top - 8
+        : this.vh - (isNarrow ? 54 : 96);
+    const liveBound =
+      this.liveOverlayBottomInset > 0
+        ? Math.max(topBound + 132, this.vh - this.liveOverlayBottomInset)
+        : this.vh;
+    const bottomBound = Math.min(dockTop, liveBound);
+    return { topBound, bottomBound, hudBottom, availH: Math.max(140, bottomBound - topBound) };
   }
 
   _computeCardWidth() {
-    // 严格依据顶部文字底边与底部多卡卡册顶边的实测净高计算尺寸，居中对称、零遮挡、永不缩卡
+    // 严格依据顶部文字底边与底部卡册/实时鉴定抽屉顶边的实测净高计算尺寸，居中对称、零遮挡
     const isNarrow = this.vw <= 860;
     const persp = 1400 / 1290;
     const { availH } = this._measureCardBand();
-    const maxScreenH = Math.max(150, availH * 0.92);
+    const maxScreenH = Math.max(132, availH * 0.94);
     const maxWFromH = (maxScreenH / persp) * CARD_ASPECT;
     const maxWFromW = isNarrow
-      ? Math.min(310, (this.vw * 0.78) / persp)
-      : Math.min(316, ((this.vw - 120) * 0.64) / persp);
-    return Math.max(144, Math.min(maxWFromW, maxWFromH));
+      ? Math.min(340, (this.vw * 0.84) / persp)
+      : Math.min(326, ((this.vw - 120) * 0.66) / persp);
+    return Math.max(128, Math.min(maxWFromW, maxWFromH));
   }
 
   getCardScreenRect() {
@@ -539,6 +580,7 @@ export class GalleryStudioController {
     const navDisabled = this.unlockedDefs.length <= 1;
     this.prevBtn.disabled = navDisabled;
     this.nextBtn.disabled = navDisabled;
+    this._syncDockCollapsedUI();
   }
 
   open(cardId, preferredCopyId = null) {
@@ -564,6 +606,7 @@ export class GalleryStudioController {
     this.holo = 1.0;
     this.glitter = 1.0;
     this.glare = 1.0;
+    this._syncDockCollapsedUI();
 
     this.selectByIndex(this.activeIdx, { spinKick: true, preferredCopyId });
     requestAnimationFrame(() => {
@@ -609,6 +652,7 @@ export class GalleryStudioController {
     this.active = false;
     this.container.visible = false;
     this.rootEl.hidden = true;
+    this.liveOverlayBottomInset = 0;
     this._setMenuOpen(false);
     this._setCopyDrawerOpen(false);
     this.dragging = false;
@@ -726,7 +770,9 @@ export class GalleryStudioController {
       this.scaleSpring.to = 1.0;
     }
 
+    this._syncDockCollapsedUI();
     this._syncControlsUI();
+    this.onActiveCardChange?.(def, bestCopy || null);
     requestAnimationFrame(() => {
       if (this.active) this.resize(this.vw, this.vh);
     });
@@ -771,38 +817,21 @@ export class GalleryStudioController {
           .join('')}</span>`
       : '';
 
-    this.metaEl.innerHTML = `${getRarityCrestSvg(def.rarity, 16)}<span class="gallery-meta-serial">NO. ${serialShort}</span><span class="gallery-meta-sep" aria-hidden="true">·</span><span class="gallery-meta-count">×${holdCount}</span>${foilBadgesHtml}`;
+    let inlineGradeHtml = '';
+    if (gradingOn && activeCopy) {
+      const app = evaluateCardAppraisal(def, activeCopy);
+      const luckyHtml = app.isLuckyWear ? '<em class="gal-grade-tag is-lucky">靓号</em>' : '';
+      inlineGradeHtml = `<button type="button" class="gal-grade-pill gal-grade-inline grade-vis-${app.gradeVisual}" id="galleryGradePill" data-gal-open-appraisal="1" title="点击打开典藏鉴定卡 · 实时切换品相 / 养护 / 鉴卡海报"><span class="gal-grade-num">${app.gradeShort}</span><span class="gal-grade-cat">${app.wearCategoryLabel}</span>${luckyHtml}<span class="gal-grade-caret" aria-hidden="true">▾</span></button>`;
+    }
+
+    this.metaEl.innerHTML = `${getRarityCrestSvg(def.rarity, 16)}<span class="gallery-meta-serial">NO. ${serialShort}</span><span class="gallery-meta-sep" aria-hidden="true">·</span><span class="gallery-meta-count">×${holdCount}</span>${foilBadgesHtml}${inlineGradeHtml}`;
     this.metaEl.dataset.rarity = def.rarity;
 
+    // 评级徽章已合并至 #galleryCardMeta 同行排布，独立行彻底隐藏以释放 3D 卡牌纵向空间
+    if (this.copyDrawerEl) this.copyDrawerEl.hidden = true;
     if (this.appraisalBarEl) {
-      if (this.copyDrawerEl) this.copyDrawerEl.hidden = true;
-      if (!gradingOn || !activeCopy) {
-        this.appraisalBarEl.hidden = true;
-        this.appraisalBarEl.innerHTML = '';
-      } else {
-        this.appraisalBarEl.hidden = false;
-        const app = evaluateCardAppraisal(def, activeCopy);
-        const luckyHtml = app.isLuckyWear ? '<em class="gal-grade-tag is-lucky">靓号</em>' : '';
-        const catCountHtml =
-          copies.length > 1 ? `<em class="gal-grade-cats">${copies.length}/5档</em>` : '';
-        this.appraisalBarEl.innerHTML = `
-          <button
-            type="button"
-            class="gal-grade-pill grade-vis-${app.gradeVisual}"
-            id="galleryGradePill"
-            data-gal-open-appraisal="1"
-            title="点击打开典藏鉴定卡 · 切换品相 / 养护 / 鉴卡海报"
-          >
-            <span class="gal-grade-num">${app.gradeShort}</span>
-            <span class="gal-grade-sep" aria-hidden="true">·</span>
-            <span class="gal-grade-wear">${app.wearPctStr}</span>
-            <span class="gal-grade-cat">${app.wearCategoryLabel}</span>
-            ${luckyHtml}
-            ${catCountHtml}
-            <span class="gal-grade-caret" aria-hidden="true">›</span>
-          </button>
-        `;
-      }
+      this.appraisalBarEl.hidden = true;
+      this.appraisalBarEl.innerHTML = '';
     }
   }
 

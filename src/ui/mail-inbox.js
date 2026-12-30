@@ -8,6 +8,10 @@
 import { getCardCnName } from '../cards-config.js';
 import { BUFF_META } from '../config/game-config.js';
 import { findAnyCardById, getBuiltinPackName } from '../packs-registry.js';
+import { getBuffIconSvg } from './icons.js';
+
+const GRANT_PACK_SVG = `<svg class="v-icon" viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><path d="M3.4 7.4 10 3.6l6.6 3.8v5.2L10 16.4l-6.6-3.8Z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M3.4 7.4 10 11l6.6-3.6M10 11v5.4" fill="none" stroke="currentColor" stroke-width="1.35"/></svg>`;
+const CARD_ATT_SVG = `<svg class="v-icon" viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><rect x="4.5" y="2.6" width="11" height="14.8" rx="1.9" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.5"/><path d="M10 6.5 11.4 9.2 14 10 11.4 10.8 10 13.5 8.6 10.8 6 10 8.6 9.2Z" fill="currentColor"/></svg>`;
 
 const CATEGORY_LABELS = {
   reward: { label: '福利发放', cls: 'cat-reward' },
@@ -37,29 +41,33 @@ function formatMailTime(isoStr) {
   return `${mm}/${dd} ${hh}:${mi}`;
 }
 
-function buildAttachmentChips(att = {}) {
+export function buildAttachmentChips(att = {}) {
   const chips = [];
   if (!att || typeof att !== 'object') return chips;
 
   const tickets = Math.max(0, Math.floor(Number(att.tickets) || 0));
-  if (tickets > 0) chips.push({ text: `补充包 ×${tickets}`, cls: '' });
+  if (tickets > 0) chips.push({ text: `补充包 ×${tickets}`, cls: 'is-pack-ticket', iconHtml: getBuffIconSvg('pack', 14) });
 
   const stardust = Math.max(0, Math.floor(Number(att.stardust) || 0));
-  if (stardust > 0) chips.push({ text: `璀璨星尘 ×${stardust}`, cls: '' });
+  if (stardust > 0) chips.push({ text: `璀璨星尘 ×${stardust}`, cls: 'is-dust', iconHtml: getBuffIconSvg('stardust', 14) });
 
   if (att.buffs && typeof att.buffs === 'object') {
     for (const [k, rawVal] of Object.entries(att.buffs)) {
       const n = Math.max(0, Math.floor(Number(rawVal) || 0));
       if (n <= 0) continue;
       const meta = BUFF_META[k];
-      chips.push({ text: `${meta?.name || k} ×${n}`, cls: '' });
+      chips.push({
+        text: `${meta?.name || k} ×${n}`,
+        cls: `is-buff-${k}`,
+        iconHtml: getBuffIconSvg(meta?.iconKey || k, 14),
+      });
     }
   }
 
   if (Array.isArray(att.grantPacks)) {
     for (const pid of att.grantPacks) {
       const packName = att.grantPackNames?.[pid] || getBuiltinPackName(pid);
-      chips.push({ text: `解锁卡包 · ${packName}`, cls: 'is-pack' });
+      chips.push({ text: `解锁卡包 · ${packName}`, cls: 'is-pack', iconHtml: GRANT_PACK_SVG });
     }
   }
 
@@ -69,7 +77,7 @@ function buildAttachmentChips(att = {}) {
       const def = findAnyCardById(c.cardId);
       const cnName = c.cnName || att.cardNames?.[c.cardId] || (def ? getCardCnName(def) : c.cardId);
       const foilText = c.foil === 'prism' ? '（棱镜星尘）' : c.foil === 'reverse' ? '（逆闪异画）' : '';
-      chips.push({ text: `典藏卡 · ${cnName}${foilText}`, cls: 'is-card' });
+      chips.push({ text: `典藏卡 · ${cnName}${foilText}`, cls: 'is-card', iconHtml: CARD_ATT_SVG });
     }
   }
 
@@ -311,7 +319,10 @@ export function createMailInboxController({
             ${
               chips.length > 0
                 ? `<div class="mail-attachments">${chips
-                    .map((c) => `<span class="mail-att-chip ${c.cls}">${escapeHtml(c.text)}</span>`)
+                    .map(
+                      (c) =>
+                        `<span class="mail-att-chip ${c.cls}"><span class="mail-att-icon" aria-hidden="true">${c.iconHtml || ''}</span><span>${escapeHtml(c.text)}</span></span>`
+                    )
                     .join('')}</div>`
                 : ''
             }

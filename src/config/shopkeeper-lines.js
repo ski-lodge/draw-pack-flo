@@ -239,25 +239,103 @@ export const REOPEN_LOOP_LINES = [
 
 let remoteShopkeeperLines = [];
 
+const FACTORY_DAY3 = JSON.parse(JSON.stringify(DAY3_UNLOCK_DIALOGUE));
+const FACTORY_FESTIVALS = JSON.parse(JSON.stringify(FESTIVAL_GREETINGS));
+const FACTORY_COMEBACK = JSON.parse(JSON.stringify(COMEBACK_GREETINGS));
+const FACTORY_TIME = JSON.parse(JSON.stringify(TIME_GREETINGS));
+const FACTORY_HISTORY = JSON.parse(JSON.stringify(HISTORY_LINES));
+const FACTORY_FRIEND_GOSSIP = JSON.parse(JSON.stringify(FRIEND_GOSSIP_LINES));
+const FACTORY_MOOD_GIFTS = JSON.parse(JSON.stringify(MOOD_GIFT_LINES));
+const FACTORY_SECRETS = JSON.parse(JSON.stringify(SECRET_TIP_LINES));
+const FACTORY_CASUAL = JSON.parse(JSON.stringify(CASUAL_CHAT_LINES));
+const FACTORY_STRIKE = JSON.parse(JSON.stringify(STRIKE_CLOSE_LINES));
+const FACTORY_CLOSED = [...CLOSED_REJECT_LINES];
+const FACTORY_REOPEN = JSON.parse(JSON.stringify(REOPEN_DIALOGUES));
+const FACTORY_REOPEN_LOOP = [...REOPEN_LOOP_LINES];
+
+function applyOverridesToArray(target, factoryArr, overrideMap, keyPrefix = null) {
+  const next = [];
+  for (let i = 0; i < factoryArr.length; i++) {
+    const raw = factoryArr[i];
+    const isString = typeof raw === 'string';
+    const bKey = isString ? `${keyPrefix}-${i + 1}` : raw.id;
+    const ov = bKey ? overrideMap.get(bKey) : null;
+    if (ov && ov.enabled === false) continue;
+    if (isString) {
+      next.push(ov && ov.text ? ov.text : raw);
+    } else {
+      next.push(ov && ov.text ? { ...raw, text: ov.text } : { ...raw });
+    }
+  }
+  target.length = 0;
+  // 若全部内置台词都被停用，保留原数组第 1 条兜底避免运行时空引用异常
+  if (next.length === 0 && factoryArr.length > 0) {
+    target.push(typeof factoryArr[0] === 'string' ? factoryArr[0] : { ...factoryArr[0] });
+  } else {
+    target.push(...next);
+  }
+}
+
+function applyOverridesToMapOfArrays(targetMap, factoryMap, overrideMap) {
+  for (const key of Object.keys(factoryMap)) {
+    if (!Array.isArray(targetMap[key])) targetMap[key] = [];
+    applyOverridesToArray(targetMap[key], factoryMap[key], overrideMap);
+  }
+}
+
 /**
- * 同步后台热更新的店老板语录、节日问候与好友专属定向彩蛋
+ * 同步后台热更新的店老板语录、节日问候、好友专属定向彩蛋及内置台词热覆盖/禁用状态
  */
-export function applyRemoteShopkeeperLines(lines = []) {
+export function applyRemoteShopkeeperLines(lines = [], overrides = []) {
   if (!Array.isArray(lines)) {
     remoteShopkeeperLines = [];
-    return;
+  } else {
+    remoteShopkeeperLines = lines
+      .filter((item) => item && typeof item.text === 'string' && item.text.trim())
+      .map((item) => ({
+        id: `remote-${item.id || Math.random().toString(36).slice(2, 8)}`,
+        rawId: String(item.id || ''),
+        category: String(item.category || 'greeting'),
+        title: String(item.title || '').trim(),
+        text: String(item.text || '').trim(),
+        minAffinity: Math.max(0, Number(item.minAffinity) || 0),
+        isPersonal: Boolean(item.isPersonal),
+      }));
   }
-  remoteShopkeeperLines = lines
-    .filter((item) => item && typeof item.text === 'string' && item.text.trim())
-    .map((item) => ({
-      id: `remote-${item.id || Math.random().toString(36).slice(2, 8)}`,
-      rawId: String(item.id || ''),
-      category: String(item.category || 'greeting'),
-      title: String(item.title || '').trim(),
-      text: String(item.text || '').trim(),
-      minAffinity: Math.max(0, Number(item.minAffinity) || 0),
-      isPersonal: Boolean(item.isPersonal),
-    }));
+
+  const ovMap = new Map();
+  if (Array.isArray(overrides)) {
+    for (const ov of overrides) {
+      if (ov && ov.builtinKey) {
+        ovMap.set(String(ov.builtinKey), {
+          text: typeof ov.text === 'string' && ov.text.trim() ? ov.text.trim() : '',
+          enabled: ov.enabled !== false,
+        });
+      }
+    }
+  }
+
+  // 1. 第 3 天见面礼
+  const d3Ov = ovMap.get(FACTORY_DAY3.id);
+  DAY3_UNLOCK_DIALOGUE.text = d3Ov && d3Ov.text ? d3Ov.text : FACTORY_DAY3.text;
+  // 2. 节日问候 Map
+  for (const fk of Object.keys(FACTORY_FESTIVALS)) {
+    const fBase = FACTORY_FESTIVALS[fk];
+    const fOv = ovMap.get(fBase.id);
+    FESTIVAL_GREETINGS[fk] = fOv && fOv.text ? { ...fBase, text: fOv.text } : { ...fBase };
+  }
+  // 3. 其余分组数组
+  applyOverridesToMapOfArrays(COMEBACK_GREETINGS, FACTORY_COMEBACK, ovMap);
+  applyOverridesToMapOfArrays(TIME_GREETINGS, FACTORY_TIME, ovMap);
+  applyOverridesToMapOfArrays(HISTORY_LINES, FACTORY_HISTORY, ovMap);
+  applyOverridesToMapOfArrays(FRIEND_GOSSIP_LINES, FACTORY_FRIEND_GOSSIP, ovMap);
+  applyOverridesToArray(MOOD_GIFT_LINES, FACTORY_MOOD_GIFTS, ovMap);
+  applyOverridesToMapOfArrays(SECRET_TIP_LINES, FACTORY_SECRETS, ovMap);
+  applyOverridesToArray(CASUAL_CHAT_LINES, FACTORY_CASUAL, ovMap);
+  applyOverridesToArray(STRIKE_CLOSE_LINES, FACTORY_STRIKE, ovMap);
+  applyOverridesToArray(CLOSED_REJECT_LINES, FACTORY_CLOSED, ovMap, 'closed');
+  applyOverridesToArray(REOPEN_DIALOGUES, FACTORY_REOPEN, ovMap);
+  applyOverridesToArray(REOPEN_LOOP_LINES, FACTORY_REOPEN_LOOP, ovMap, 'reopen-loop');
 }
 
 export function getRemoteShopkeeperLines(categories = null, affinityPoints = 0) {

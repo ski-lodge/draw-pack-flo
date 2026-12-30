@@ -5,7 +5,7 @@
  * - 核销成功后即时入账补充包、星尘、道具、典藏卡与卡包白名单解锁，全程纯中文结果反馈
  */
 
-import { formatGrantedSummaryText } from './mail-inbox.js';
+import { buildAttachmentChips, formatGrantedSummaryText } from './mail-inbox.js';
 
 const PENDING_REDEEM_KEY = 'prism_pending_redeem_code';
 
@@ -105,6 +105,16 @@ export function createRedeemModalController({
       return;
     }
     const batchLine = res.batchName ? `<div class="redeem-result-batch">${escapeHtml(res.batchName)}</div>` : '';
+    const chips = buildAttachmentChips(res.granted || {});
+    const rewardHtml =
+      chips.length > 0
+        ? `<div class="mail-attachments redeem-result-chips">${chips
+            .map(
+              (c) =>
+                `<span class="mail-att-chip ${c.cls}"><span class="mail-att-icon" aria-hidden="true">${c.iconHtml || ''}</span><span>${escapeHtml(c.text)}</span></span>`
+            )
+            .join('')}</div>`
+        : `<div class="redeem-result-summary">${escapeHtml(summaryText)}</div>`;
     resultEl.hidden = false;
     resultEl.innerHTML = `
       <div class="redeem-result-head">
@@ -112,7 +122,7 @@ export function createRedeemModalController({
         <span class="redeem-result-code">${escapeHtml(res.code || '')}</span>
       </div>
       ${batchLine}
-      <div class="redeem-result-summary">${escapeHtml(summaryText)}</div>
+      ${rewardHtml}
     `;
   }
 

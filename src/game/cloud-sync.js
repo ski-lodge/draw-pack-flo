@@ -108,6 +108,7 @@ export function createCloudSyncController({ onStateChange } = {}) {
   pb.autoCancellation(false);
 
   let localAdminActive = readLocalAdminSession();
+  let remoteTestAdminFlag = false;
   let status = localAdminActive ? 'synced' : pb.authStore.isValid ? 'syncing' : 'guest'; // 'guest' | 'synced' | 'syncing' | 'offline'
   let profileRecordId = null;
   let pushTimer = null;
@@ -118,16 +119,22 @@ export function createCloudSyncController({ onStateChange } = {}) {
       return {
         id: ADMIN_TEST_ACCOUNT.id,
         displayName: ADMIN_TEST_ACCOUNT.displayName,
+        role: 'admin',
         isAdmin: true,
       };
     }
     const rec = pb.authStore.record;
     if (!pb.authStore.isValid || !rec) return null;
     const displayName = rec.name || (rec.email || '').split('@')[0] || '藏家';
+    const isAdminRole =
+      rec.role === 'admin' ||
+      remoteTestAdminFlag ||
+      displayName.toLowerCase() === ADMIN_TEST_ACCOUNT.username;
     return {
       id: rec.id,
       displayName,
-      isAdmin: displayName.toLowerCase() === ADMIN_TEST_ACCOUNT.username,
+      role: isAdminRole ? 'admin' : 'player',
+      isAdmin: isAdminRole,
     };
   }
 
@@ -241,6 +248,18 @@ export function createCloudSyncController({ onStateChange } = {}) {
     }
   }
 
+  function resolveAuthoritativeMerge(localProf, remoteData) {
+    if (!remoteData) return localProf;
+    const remoteAdminTs = Number(remoteData.adminSavedAt) || 0;
+    const localAdminTs = Number(localProf?.adminSavedAt) || 0;
+    const remoteAdminRev = Number(remoteData.adminRev) || 0;
+    const localAdminRev = Number(localProf?.adminRev) || 0;
+    if (remoteAdminTs > localAdminTs || remoteAdminRev > localAdminRev) {
+      return normalizeProfile(remoteData);
+    }
+    return mergeProfiles(localProf, remoteData);
+  }
+
   /** 页面启动时：若本地存有登录 Token 或内置测试账号会话，自动恢复档案 */
   async function restoreSession() {
     if (localAdminActive) {
@@ -265,22 +284,29 @@ export function createCloudSyncController({ onStateChange } = {}) {
         refreshedUser.displayName,
         localProf
       );
-      let merged = rec?.data ? mergeProfiles(localProf, rec.data) : localProf;
+      let merged = rec?.data ? resolveAuthoritativeMerge(localProf, rec.data) : localProf;
       if (refreshedUser.isAdmin && isProfileEmpty(merged)) {
         merged = createAdminFullUnlockProfile();
       }
       saveLocalProfile(refreshedUser.id, merged);
-      await pb.collection('profiles').update(
-        rec.id,
-        { user: refreshedUser.id, nickname: refreshedUser.displayName, data: merged },
-        { requestKey: null }
-      );
+      const isFreshAdminOverride =
+        rec?.data &&
+        ((Number(rec.data.adminSavedAt) || 0) > (Number(localProf?.adminSavedAt) || 0) ||
+          (Number(rec.data.adminRev) || 0) > (Number(localProf?.adminRev) || 0));
+      if (!isFreshAdminOverride) {
+        await pb.collection('profiles').update(
+          rec.id,
+          { user: refreshedUser.id, nickname: refreshedUser.displayName, data: merged },
+          { requestKey: null }
+        );
+      }
       setStatus('synced');
       return { user: refreshedUser, profile: merged };
     } catch (err) {
       if (err?.status === 401 || err?.status === 403) {
         pb.authStore.clear();
         profileRecordId = null;
+        remoteTestAdminFlag = false;
         setStatus('guest');
         return { user: null, profile: loadLocalProfile(null) };
       }
@@ -304,6 +330,7 @@ export function createCloudSyncController({ onStateChange } = {}) {
 
     try {
       localAdminActive = false;
+      remoteTestAdminFlag = false;
       writeLocalAdminSession(false);
       await pb.collection('users').create(
         {
@@ -352,7 +379,7 @@ export function createCloudSyncController({ onStateChange } = {}) {
         const user = getUser();
         const localAccountProf = loadLocalProfile(user.id);
         const rec = await fetchOrCreateRemoteRecord(user.id, user.displayName, createAdminFullUnlockProfile());
-        let merged = rec?.data ? mergeProfiles(localAccountProf, rec.data) : createAdminFullUnlockProfile();
+        let merged = rec?.data ? resolveAuthoritativeMerge(localAccountProf, rec.data) : createAdminFullUnlockProfile();
         if (!merged.unlocks?.shake || !merged.packBoxUnlocked) {
           merged = mergeProfiles(createAdminFullUnlockProfile(), merged);
         }
@@ -377,6 +404,7 @@ export function createCloudSyncController({ onStateChange } = {}) {
 
     try {
       localAdminActive = false;
+      remoteTestAdminFlag = false;
       writeLocalAdminSession(false);
       await pb.collection('users').authWithPassword(email, password, { requestKey: null });
       if (pb.authStore.record?.status === 'banned') {
@@ -387,7 +415,7 @@ export function createCloudSyncController({ onStateChange } = {}) {
       const localAccountProf = loadLocalProfile(user.id);
       const rec = await fetchOrCreateRemoteRecord(user.id, user.displayName, localAccountProf);
 
-      let merged = rec?.data ? mergeProfiles(localAccountProf, rec.data) : localAccountProf;
+      let merged = rec?.data ? resolveAuthoritativeMerge(localAccountProf, rec.data) : localAccountProf;
       // 如果该账号云端还是全新空档，而玩家刚在游客状态拆过包，贴心一并带入
       if (isProfileEmpty(merged) && currentGuestProfile && !isProfileEmpty(currentGuestProfile)) {
         merged = mergeProfiles(merged, currentGuestProfile);
@@ -415,6 +443,7 @@ export function createCloudSyncController({ onStateChange } = {}) {
     pendingProfile = null;
     profileRecordId = null;
     localAdminActive = false;
+    remoteTestAdminFlag = false;
     writeLocalAdminSession(false);
     pb.authStore.clear();
     setStatus('guest');
@@ -439,6 +468,11 @@ export function createCloudSyncController({ onStateChange } = {}) {
       if (!data || typeof data !== 'object' || !Array.isArray(data.packs)) {
         return { ok: false, offline: true };
       }
+      const nextAdmin = Boolean(data.isTestAdmin && pb.authStore.isValid && !localAdminActive);
+      if (nextAdmin !== remoteTestAdminFlag) {
+        remoteTestAdminFlag = nextAdmin;
+        onStateChange?.({ status, user: getUser() });
+      }
       return { ok: true, data, pbBaseUrl: PB_BASE_URL };
     } catch (err) {
       const errCode = err?.response?.error || err?.data?.error || '';
@@ -446,6 +480,7 @@ export function createCloudSyncController({ onStateChange } = {}) {
         pb.authStore.clear();
         profileRecordId = null;
         localAdminActive = false;
+        remoteTestAdminFlag = false;
         writeLocalAdminSession(false);
         setStatus('guest');
         return {

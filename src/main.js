@@ -293,8 +293,16 @@ const topSocialBtn = $('#topSocialBtn');
 const mpSocialBtn = $('#mpSocialBtn');
 const appraisalModal = $('#appraisalModal');
 const appraisalModalBackdrop = $('#appraisalModalBackdrop');
+const appraisalModalTitle = $('#appraisalModalTitle');
+const appraisalGuideBtn = $('#appraisalGuideBtn');
+const appraisalGuideBtnText = $('#appraisalGuideBtnText');
 const closeAppraisalModalBtn = $('#closeAppraisalModalBtn');
 const appraisalModalBody = $('#appraisalModalBody');
+const galleryVoiceSubtitle = $('#galleryVoiceSubtitle');
+const galleryVoiceSpeaker = $('#galleryVoiceSpeaker');
+const galleryVoiceJp = $('#galleryVoiceJp');
+const galleryVoiceCn = $('#galleryVoiceCn');
+const galleryVoiceBtnEl = $('#galleryVoiceBtn');
 const posterModal = $('#posterModal');
 const posterModalBackdrop = $('#posterModalBackdrop');
 const closePosterModalBtn = $('#closePosterModalBtn');
@@ -673,6 +681,45 @@ voice = createVoiceController({
   getVolume: () => audioPrefs.sfxVolume,
   onDuckBgm: (active) => bgm?.duck(active),
   onCaptionChange: (payload) => {
+    if (appView === 'gallery') {
+      if (voiceCaption) {
+        voiceCaption.hidden = true;
+        voiceCaption.classList.remove('is-floating');
+      }
+      document.body.classList.remove('has-voice-caption');
+      if (!galleryVoiceSubtitle) return;
+      if (!payload) {
+        galleryVoiceSubtitle.hidden = true;
+        galleryVoiceSubtitle.classList.remove('is-playing');
+        galleryVoiceBtnEl?.classList.remove('is-playing');
+        return;
+      }
+      galleryVoiceSubtitle.dataset.rarity = payload.rarity || 'secret';
+      if (galleryVoiceSpeaker) galleryVoiceSpeaker.textContent = payload.speaker || '角色语音';
+      if (galleryVoiceJp) {
+        const jp = String(payload.lineJp || '').trim();
+        galleryVoiceJp.textContent = jp;
+        galleryVoiceJp.hidden = !jp;
+      }
+      if (galleryVoiceCn) {
+        const cn = String(payload.lineCn || '').trim();
+        galleryVoiceCn.textContent = cn;
+        galleryVoiceCn.hidden = !cn;
+      }
+      galleryVoiceSubtitle.hidden = false;
+      galleryVoiceSubtitle.classList.remove('is-playing');
+      void galleryVoiceSubtitle.offsetWidth;
+      galleryVoiceSubtitle.classList.add('is-playing');
+      galleryVoiceBtnEl?.classList.add('is-playing');
+      return;
+    }
+
+    if (galleryVoiceSubtitle) {
+      galleryVoiceSubtitle.hidden = true;
+      galleryVoiceSubtitle.classList.remove('is-playing');
+    }
+    galleryVoiceBtnEl?.classList.remove('is-playing');
+
     if (!voiceCaption) return;
     if (!payload) {
       voiceCaption.hidden = true;
@@ -4994,6 +5041,12 @@ function setAppView(nextView, cardId = null, copyId = null) {
 
   appView = 'pack';
   document.body.classList.remove('view-gallery');
+  $('#galleryView')?.classList.remove('is-appraisal-live');
+  if (galleryVoiceSubtitle) {
+    galleryVoiceSubtitle.hidden = true;
+    galleryVoiceSubtitle.classList.remove('is-playing');
+  }
+  galleryVoiceBtnEl?.classList.remove('is-playing');
   if (wasMultiActiveBeforeGallery && multiStage.isActive()) {
     document.body.classList.add('multi-stage-active');
   }
@@ -5351,11 +5404,26 @@ function renderCodexModal() {
     })
     .join('');
 
+  const gradingCodexHtml = isGradingAlchemyEnabled()
+    ? `<h3 class="codex-sec-title">${UI_ICONS.trophy}<span>数字品相评级与养护规则</span></h3>
+    <div class="codex-craft-grid">
+      <article class="codex-craft-card codex-grading-card">
+        <ul class="codex-craft-rules">
+          <li class="codex-craft-rule"><strong>五档品相</strong><span>按磨损度划分为 <b>无瑕</b>(0~1.0%)、<b>崭新</b>(1.0~10%)、<b>轻痕</b>(10~35%)、<b>战痕</b>(35~98%)、<b>遗物</b>(98~100%)，每档独立保留最佳 1 张供实时切换。</span></li>
+          <li class="codex-craft-rule"><strong>数字黑金标</strong><span>极低磨损获 <b>10★</b> 黑金 / <b>10</b> 金标，极高自然做旧获 <b>R10</b> 千年遗物，其余按品相评定 <b>9~1</b> 级。</span></li>
+          <li class="codex-craft-rule"><strong>馆藏分</strong><span>综合稀有度、品相评级与异画加成计算的收藏分，计入藏家等级与藏友展馆榜单。</span></li>
+          <li class="codex-craft-rule"><strong>养护与靓号</strong><span>可通过「品相养护」「老板大师精修」或「好友擦卡」降低磨损；遗物受<b>时光封印</b>保护不可抛光；如 6.66%/8.88% 等尾数获<b>吉祥靓号</b>印记。</span></li>
+        </ul>
+      </article>
+    </div>`
+    : '';
+
   codexBody.innerHTML = `
     <h3 class="codex-sec-title">${UI_ICONS.codex}<span>六阶稀有度与出货概率</span></h3>
     <div class="codex-tier-grid">${tiersHtml}</div>
     <h3 class="codex-sec-title">${UI_ICONS.stardust}<span>异画闪膜与保底规则</span></h3>
     <div class="codex-craft-grid">${craftsHtml}</div>
+    ${gradingCodexHtml}
   `;
 }
 
@@ -6129,12 +6197,16 @@ function renderAuthModal() {
         : '离线暂存中';
   const rankInfo = getCollectorRankInfo(profile);
 
+  const checkinDays = Math.max(Number(profile.stats?.loginDays) || 0, Number(profile.daily?.loginStreak) || 0, 1);
+  const adminBadgeHtml = user.isAdmin
+    ? '<span class="auth-admin-pill">测试管理员 · 免白名单</span>'
+    : '';
   authUserCard.innerHTML = `
     <div class="auth-user-left">
       ${getRankCrestSvg(rankInfo.current.level, 34)}
       <div>
-        <span class="auth-user-tag">Lv.${rankInfo.current.level} ${rankInfo.current.title}</span>
-        <strong class="auth-user-name">${user.displayName}</strong>
+        <span class="auth-user-tag">Lv.${rankInfo.current.level} ${rankInfo.current.title} · 签到 ${checkinDays} 天</span>
+        <strong class="auth-user-name">${user.displayName} ${adminBadgeHtml}</strong>
       </div>
     </div>
     <span class="auth-sync-pill">${syncText}</span>
@@ -7051,15 +7123,16 @@ function renderAchModal() {
 
   const hiddenPct = Math.round((unlockedHiddenCount / Math.max(1, hiddenAchs.length)) * 100);
   const totalUnlockedActiveAch = unlockedVisibleCount + unlockedHiddenCount;
+  const checkinDays = Math.max(Number(profile.stats?.loginDays) || 0, Number(profile.daily?.loginStreak) || 0, 1);
   const statStripHtml = gradingOn
     ? `<span class="ach-mini-pill">馆藏分 <b>${(rankInfo.totalRarityScore || 0).toLocaleString()}</b></span>
       <span class="ach-mini-pill">金标 <b>${rankInfo.sssCount || 0}</b></span>
       <span class="ach-mini-pill">拆包 <b>${profile.stats.packsOpened || 0}</b></span>
       <span class="ach-mini-pill">异画 <b>${profile.stats.foilHits || 0}</b></span>
-      <span class="ach-mini-pill">签到 <b>${profile.daily.loginStreak || 1}</b>天</span>`
+      <span class="ach-mini-pill">签到 <b>${checkinDays}</b>天</span>`
     : `<span class="ach-mini-pill">拆包 <b>${profile.stats.packsOpened || 0}</b></span>
       <span class="ach-mini-pill">异画 <b>${profile.stats.foilHits || 0}</b></span>
-      <span class="ach-mini-pill">签到 <b>${profile.daily.loginStreak || 1}</b>天</span>
+      <span class="ach-mini-pill">签到 <b>${checkinDays}</b>天</span>
       <span class="ach-mini-pill">成就 <b>${totalUnlockedActiveAch}</b>/${activeAchs.length}</span>`;
 
   paneMilestones.innerHTML = `
@@ -8837,6 +8910,9 @@ function renderSoundStage() {
     </button>`;
   }).join('');
 
+  const submitLabel =
+    round.listensUsed <= 0 ? '请先摇包听声' : !round.selectedGuess ? '请选择稀有度' : '揭封鉴卡';
+
   soundStageMain.innerHTML = `
     ${stageHeaderHtml}
     <div class="acoustic-pack-stage">
@@ -8849,8 +8925,8 @@ function renderSoundStage() {
     </div>
     <div class="acoustic-guess-grid" role="radiogroup" aria-label="选择本包最高稀有度">${tierButtonsHtml}</div>
     <div class="acoustic-action-bar">
-      <button type="button" class="dock-btn secondary" data-sound-action="listen" ${listensLeft <= 0 ? 'disabled' : ''}>摇包听声 (${listensLeft})</button>
-      <button type="button" class="dock-btn primary" data-sound-action="submit" ${canGuess ? '' : 'disabled'}>揭封鉴卡</button>
+      <button type="button" class="dock-btn secondary" data-sound-action="listen" ${listensLeft <= 0 ? 'disabled aria-disabled="true"' : 'aria-disabled="false"'}>摇包听声 (${listensLeft})</button>
+      <button type="button" class="dock-btn primary" data-sound-action="submit" ${canGuess ? 'aria-disabled="false"' : 'disabled aria-disabled="true"'}>${submitLabel}</button>
     </div>`;
 }
 
@@ -8902,7 +8978,7 @@ soundStageMain?.addEventListener('click', (e) => {
   }
 
   const actBtn = e.target.closest('[data-sound-action]');
-  if (!actBtn) return;
+  if (!actBtn || actBtn.disabled || actBtn.getAttribute('aria-disabled') === 'true') return;
   const action = actBtn.dataset.soundAction;
 
   if (action === 'listen' && activeSoundRound && !activeSoundRound.settled) {
@@ -8997,7 +9073,9 @@ adminPreviewGuideBtn?.addEventListener('click', () => {
   if (!profile.unlocks) profile.unlocks = { shake: true, shakeParticles: true, guidedFeatures: [] };
   profile.unlocks.shake = true;
   ensureAdminReadyOnPackStage();
-  queueUnlockGuides(['packBox', 'shake', 'soundChallenge'], { force: true, delayMs: 180 });
+  const keys = ['packBox', 'shake', 'soundChallenge'];
+  if (isGradingAlchemyEnabled()) keys.push('grading');
+  queueUnlockGuides(keys, { force: true, delayMs: 180 });
 });
 
 adminToggleParticlesBtn?.addEventListener('click', () => {
@@ -9188,12 +9266,40 @@ adminSeedDemoGradesBtn?.addEventListener('click', (e) => {
 });
 
 /* ---------- 品相 2.0：典藏鉴定卡（#appraisalModal）与亚克力鉴卡海报（#posterModal） ---------- */
-let appraisalCtx = null; // { packId, cardId, copyId, polishCode }
+let appraisalCtx = null; // { packId, cardId, copyId, polishCode, showGuide }
 let lastPosterDataUrl = '';
 let lastPosterFilename = 'prism-slab-card.png';
 
+function syncAppraisalLiveInset() {
+  if (!appraisalModal || appraisalModal.hidden || !appraisalModal.classList.contains('is-gallery-live')) {
+    galleryStudio?.setLiveOverlayBottomInset?.(0);
+    return;
+  }
+  requestAnimationFrame(() => {
+    const sheet = appraisalModal.querySelector('.appraisal-sheet');
+    const h = sheet ? Math.ceil(sheet.getBoundingClientRect().height) : 320;
+    galleryStudio?.setLiveOverlayBottomInset?.(Math.min(Math.round(window.innerHeight * 0.58), h + 10));
+  });
+}
+
+function syncAppraisalHeaderChrome() {
+  const showGuide = Boolean(appraisalCtx?.showGuide);
+  if (appraisalModalTitle) {
+    appraisalModalTitle.textContent = showGuide ? '品相评级 · 玩法指引' : '典藏鉴定卡';
+  }
+  if (appraisalGuideBtnText) {
+    appraisalGuideBtnText.textContent = showGuide ? '返回鉴定' : '玩法指引';
+  }
+  appraisalGuideBtn?.classList.toggle('is-active', showGuide);
+}
+
 function closeAppraisalModal() {
-  if (appraisalModal) appraisalModal.hidden = true;
+  if (appraisalModal) {
+    appraisalModal.hidden = true;
+    appraisalModal.classList.remove('is-gallery-live');
+  }
+  $('#galleryView')?.classList.remove('is-appraisal-live');
+  galleryStudio?.setLiveOverlayBottomInset?.(0);
   closeInfoBubble();
 }
 
@@ -9201,11 +9307,21 @@ function closePosterModal() {
   if (posterModal) posterModal.hidden = true;
 }
 
+appraisalGuideBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (!appraisalCtx) return;
+  sound.call('click');
+  appraisalCtx.showGuide = !appraisalCtx.showGuide;
+  syncAppraisalHeaderChrome();
+  renderAppraisalModal();
+  syncAppraisalLiveInset();
+});
 closeAppraisalModalBtn?.addEventListener('click', () => {
   sound.call('click');
   closeAppraisalModal();
 });
 appraisalModalBackdrop?.addEventListener('click', () => {
+  if (appraisalModal?.classList.contains('is-gallery-live')) return;
   closeAppraisalModal();
 });
 closePosterModalBtn?.addEventListener('click', () => {
@@ -9222,8 +9338,63 @@ posterDownloadBtn?.addEventListener('click', () => {
   showPullBanner('海报已保存', '亚克力封盒典藏鉴卡海报已开始下载', { durationMs: 2200, tier: 'ultra' });
 });
 
+function getGradeEmblemSvg(gradeVisual) {
+  if (gradeVisual === 'black-gold') {
+    return `<svg class="v-icon ahb-crest" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3.5 17.5 5 7.5l4.4 4L12 5l2.6 6.5 4.4-4 1.5 10Z" fill="currentColor" fill-opacity="0.32" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M4.5 19.5h15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+  }
+  if (gradeVisual === 'gold') {
+    return `<svg class="v-icon ahb-crest" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 2.8 14.8 9l6.7.6-5.1 4.4 1.6 6.6L12 17l-6 3.6 1.6-6.6-5.1-4.4L9.2 9Z" fill="currentColor"/></svg>`;
+  }
+  if (gradeVisual === 'relic') {
+    return `<svg class="v-icon ahb-crest" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M6.5 3.8h11M6.5 20.2h11M8 3.8c0 3.7 2.6 5.6 4 8.2-1.4 2.6-4 4.5-4 8.2M16 3.8c0 3.7-2.6 5.6-4 8.2 1.4 2.6 4 4.5 4 8.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  }
+  return `<svg class="v-icon ahb-crest" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M12 3 20 12 12 21 4 12Z" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>`;
+}
+
 function renderAppraisalModal() {
   if (!appraisalModalBody || !appraisalCtx) return;
+  syncAppraisalHeaderChrome();
+
+  if (appraisalCtx.showGuide) {
+    appraisalModalBody.innerHTML = `
+      <div class="appraisal-guide-panel">
+        <section class="ag-card">
+          <h4>① 数字黑金标评级（10★ / 10 / R10 / 9~1）</h4>
+          <p>每张卡牌抽到时都会随机生成独立磨损度，并据此评定数字评级：<b>10★ 黑金典范</b>为极低磨损巅峰孤品；<b>10 璀璨金标</b>为近乎完美的满评卡；<b>R10 千年遗物</b>为 98%~100% 极端做旧孤品；其余按磨损高低依次评为 <b>9~1</b> 级。</p>
+        </section>
+        <section class="ag-card">
+          <h4>② 五档品相收藏与磨损百分比</h4>
+          <div class="ag-tier-list">
+            <span class="ag-tier-chip is-pristine"><b>无瑕</b> 0% ~ 1.0%</span>
+            <span class="ag-tier-chip is-mint"><b>崭新</b> 1.0% ~ 10%</span>
+            <span class="ag-tier-chip is-light"><b>轻痕</b> 10% ~ 35%</span>
+            <span class="ag-tier-chip is-worn"><b>战痕</b> 35% ~ 98%</span>
+            <span class="ag-tier-chip is-relic"><b>遗物</b> 98% ~ 100%</span>
+          </div>
+          <p>同一张卡在五个品相档位中<b>各自独立保留最佳 1 张</b>；在下方点击任意已收录档位即可<b>实时预览上方 3D 卡面光学质感变化</b>，无需关闭窗口。</p>
+        </section>
+        <section class="ag-card">
+          <h4>③ 馆藏分（收藏总实力）</h4>
+          <p><b>馆藏分</b>综合了卡牌稀有度、数字评级与异画闪膜工艺倍率，是衡量单张藏品与全馆珍稀度的核心分数，会同步计入你的藏家头衔晋升与「藏友展馆」趣味榜单。</p>
+        </section>
+        <section class="ag-card">
+          <h4>④ 养护、时光封印与吉祥靓号</h4>
+          <ul>
+            <li><b>品相养护</b>：消耗星尘轻柔抛光降磨（每日限额随店老板好感度提升）。</li>
+            <li><b>老板大师精修</b>：店老板好感 Lv.3 起每周免费 1 次，可冲刺 <b>10★ 黑金</b>。</li>
+            <li><b>好友帮擦卡</b>：生成 8 位短口令求助好友互助降磨，好友立得星尘奖励。</li>
+            <li><b>时光封印</b>：<b>R10 遗物</b>受历史印记保护，不可抛光养护，永存自然沧桑质感。</li>
+            <li><b>吉祥靓号</b>：如 6.66%、8.88%、5.20% 等特殊磨损尾数将自动加盖靓号印记。</li>
+          </ul>
+        </section>
+        <button type="button" class="appraisal-act-btn is-poster ag-back-btn" data-app-close-guide="1">
+          <strong>← 返回典藏鉴定卡</strong>
+        </button>
+      </div>
+    `;
+    return;
+  }
+
   const pack = getPackById(appraisalCtx.packId);
   const def = pack?.cards?.find((c) => c.id === appraisalCtx.cardId);
   const st = pack ? getPackState(profile, pack.id) : null;
@@ -9254,11 +9425,12 @@ function renderAppraisalModal() {
     profile.showcaseCards?.some((x) => x.packId === pack.id && x.cardId === def.id && (!x.copyId || x.copyId === activeCopy.i))
   );
 
-  // 五档品相收藏切换栏（每档最多保留最佳 1 张）
+  // 五档品相收藏切换栏（每档最多保留最佳 1 张，实时切换上方 3D 卡面质感）
   const copyByCat = new Map();
   for (const cp of copies) {
     copyByCat.set(getWearCategoryMeta(cp.w).key, cp);
   }
+  const activeCatMeta = getWearCategoryMeta(activeCopy.w);
   const catPillsHtml = WEAR_CATEGORIES.map((cat) => {
     const cp = copyByCat.get(cat.key);
     if (!cp) {
@@ -9269,7 +9441,7 @@ function renderAppraisalModal() {
     }
     const cApp = evaluateCardAppraisal(def, cp);
     const isSel = cp.i === activeCopy.i;
-    return `<button type="button" class="appraisal-cat-pill is-owned${isSel ? ' is-active' : ''}" data-app-switch-copy="${cp.i}" title="切换查看 ${cat.label} 品相（${cApp.wearPctStr}）">
+    return `<button type="button" class="appraisal-cat-pill is-owned${isSel ? ' is-active' : ''}" data-app-switch-copy="${cp.i}" title="实时预览 ${cat.label} 品相（${cApp.wearPctStr}）">
       <span class="acp-top">
         <span class="acp-name">${cat.label}</span>
         <span class="grade-inline-pill grade-vis-${cApp.gradeVisual}">${cApp.gradeShort}</span>
@@ -9293,16 +9465,16 @@ function renderAppraisalModal() {
         ? '已达 10★ 黑金巅峰'
         : '已达 10 金标上限'
       : careQuota.remainingToday <= 0
-        ? `今日次数已用完 (0/${careQuota.dailyLimit})`
-        : `消耗 ${normalCarePrev.dustCost} 星尘 · 今日余 ${careQuota.remainingToday}/${careQuota.dailyLimit}`;
+        ? `今日已用完 (0/${careQuota.dailyLimit})`
+        : `消耗 ${normalCarePrev.dustCost} 尘 · 余 ${careQuota.remainingToday}/${careQuota.dailyLimit}`;
 
   const showMasterRow = canShowCare && !app.isRelic && app.wearBps > 0 && app.wearBps <= (GAME_CONFIG.cardCare?.masterEligibleMaxBps ?? 300);
   const masterBtnDisabled = !masterCarePrev?.canCare || !careQuota.masterAvailable;
   const masterBtnSub = !careQuota.masterUnlocked
-    ? `需店老板好感 Lv.${careQuota.masterMinLv} 解锁`
+    ? `需好感 Lv.${careQuota.masterMinLv} 解锁`
     : careQuota.masterUsedThisWeek
-      ? '本周免费次数已用完'
-      : '免费 · 每周 1 次，可冲刺 10★ 黑金';
+      ? '本周免费已用完'
+      : '免费 · 可冲 10★ 黑金';
 
   const canFriendPolish = canShowCare && !app.isRelic && app.wearBps > 100;
   const polishCodeBoxHtml = appraisalCtx.polishCode
@@ -9318,21 +9490,33 @@ function renderAppraisalModal() {
   appraisalModalBody.innerHTML = `
     <section class="appraisal-hero grade-vis-${app.gradeVisual}">
       <div class="appraisal-hero-badge">
+        ${getGradeEmblemSvg(app.gradeVisual)}
         <strong>${app.gradeShort}</strong>
         <span>${app.gradeTitle}</span>
       </div>
       <div class="appraisal-hero-info">
         <div class="appraisal-hero-title-row">
-          <h3>${cnName}</h3>
+          <h3>${getRarityCrestSvg(def.rarity, 14)}<span>${cnName}</span></h3>
           <span class="appraisal-hero-serial">NO.${serialShort}</span>
         </div>
-        <div class="appraisal-hero-metrics">
-          <span>磨损 <b>${app.wearPctStr}</b></span>
-          <span>品相 <b>${app.wearCategoryLabel}</b></span>
-          <span>馆藏分 <b>${app.pointScore}</b></span>
-        </div>
-        <div class="appraisal-wear-bar" aria-hidden="true">
-          <i style="width:${Math.max(2, Math.min(100, app.wearPct))}%"></i>
+        <div class="appraisal-metrics-trio">
+          <div class="app-metric-cell is-wear">
+            <span class="amc-label">磨损度</span>
+            <strong class="amc-val">${app.wearPctStr}</strong>
+            <div class="appraisal-wear-bar" aria-hidden="true">
+              <i style="width:${Math.max(2, Math.min(100, app.wearPct))}%"></i>
+            </div>
+          </div>
+          <div class="app-metric-cell is-cat cat-${activeCatMeta.key}">
+            <span class="amc-label">品相档位</span>
+            <strong class="amc-val">${app.wearCategoryLabel}</strong>
+            <small class="amc-sub">${activeCatMeta.rangeText || ''}</small>
+          </div>
+          <div class="app-metric-cell is-score">
+            <span class="amc-label">馆藏分</span>
+            <strong class="amc-val">${app.pointScore}<small>分</small></strong>
+            <small class="amc-sub">${app.foilCode > 0 ? '含异画加成' : '基准评级'}</small>
+          </div>
         </div>
         ${specialChips ? `<div class="appraisal-tags-row">${specialChips}</div>` : ''}
       </div>
@@ -9341,7 +9525,7 @@ function renderAppraisalModal() {
     <section class="appraisal-section">
       <div class="appraisal-section-head">
         <strong>五档品相收藏（${copies.length}/5）</strong>
-        <small>点击已收录档位可实时切换 3D 卡面质感</small>
+        <small>点击上方 3D 卡面实时预览质感</small>
       </div>
       <div class="appraisal-cat-grid">${catPillsHtml}</div>
     </section>
@@ -9367,7 +9551,7 @@ function renderAppraisalModal() {
         canShowPoster
           ? `<button type="button" class="appraisal-act-btn is-poster" id="appraisalPosterBtn" data-app-poster="1">
               <strong>生成鉴卡海报</strong>
-              <small>亚克力封盒高清留念图</small>
+              <small>稀有度×评级定制封盒</small>
             </button>`
           : ''
       }
@@ -9375,7 +9559,7 @@ function renderAppraisalModal() {
         canFriendPolish
           ? `<button type="button" class="appraisal-act-btn is-friend" id="appraisalFriendPolishBtn" data-app-friend-polish="1">
               <strong>求好友帮擦卡</strong>
-              <small>生成 8 位短口令，好友立得 +15 尘</small>
+              <small>8位短口令 · 好友 +15 尘</small>
             </button>`
           : ''
       }
@@ -9383,7 +9567,7 @@ function renderAppraisalModal() {
         canShowSocial
           ? `<button type="button" class="appraisal-act-btn is-showcase${isPinnedShowcase ? ' is-pinned' : ''}" id="appraisalShowcaseBtn" data-app-showcase="1">
               <strong>${isPinnedShowcase ? '已入镇馆展柜' : '陈列至镇馆展柜'}</strong>
-              <small>${isPinnedShowcase ? '点击移出我的 3 卡展柜' : `展柜 ${profile.showcaseCards?.length || 0}/3 · 供藏友沾欧气`}</small>
+              <small>${isPinnedShowcase ? '点击移出 3 卡展柜' : `展柜 ${profile.showcaseCards?.length || 0}/3`}</small>
             </button>`
           : ''
       }
@@ -9394,13 +9578,25 @@ function renderAppraisalModal() {
 
 function openAppraisalModal(packId, cardId, copyId = null) {
   if (!isGradingAlchemyEnabled() || !appraisalModal) return;
-  appraisalCtx = { packId, cardId, copyId, polishCode: '' };
+  appraisalCtx = { packId, cardId, copyId, polishCode: '', showGuide: false };
+  const isLiveGallery = appView === 'gallery';
+  appraisalModal.classList.toggle('is-gallery-live', isLiveGallery);
+  $('#galleryView')?.classList.toggle('is-appraisal-live', isLiveGallery);
   renderAppraisalModal();
   appraisalModal.hidden = false;
+  syncAppraisalLiveInset();
 }
 
 appraisalModalBody?.addEventListener('click', async (e) => {
   if (!appraisalCtx) return;
+  if (e.target.closest('[data-app-close-guide]')) {
+    sound.call('click');
+    appraisalCtx.showGuide = false;
+    syncAppraisalHeaderChrome();
+    renderAppraisalModal();
+    syncAppraisalLiveInset();
+    return;
+  }
   const switchBtn = e.target.closest('[data-app-switch-copy]');
   if (switchBtn) {
     sound.call('click');
@@ -9411,6 +9607,7 @@ appraisalModalBody?.addEventListener('click', async (e) => {
     persistProfile();
     galleryStudio?.selectCopyById(cid);
     renderAppraisalModal();
+    syncAppraisalLiveInset();
     if (!binderModal.hidden) renderBinderGrid();
     return;
   }
@@ -10695,6 +10892,25 @@ async function bootstrap() {
     },
     onPlayCardVoice: (def) => {
       voice.playCardVoice(def);
+    },
+    onActiveCardChange: (def, activeCopy) => {
+      voice.stop();
+      if (galleryVoiceSubtitle) {
+        galleryVoiceSubtitle.hidden = true;
+        galleryVoiceSubtitle.classList.remove('is-playing');
+      }
+      galleryVoiceBtnEl?.classList.remove('is-playing');
+      if (appraisalModal && !appraisalModal.hidden && appView === 'gallery' && def) {
+        appraisalCtx = {
+          packId: activePack.id,
+          cardId: def.id,
+          copyId: activeCopy?.i || null,
+          polishCode: '',
+          showGuide: Boolean(appraisalCtx?.showGuide),
+        };
+        renderAppraisalModal();
+        syncAppraisalLiveInset();
+      }
     },
     onBackToBinder: () => {
       voice.stop();

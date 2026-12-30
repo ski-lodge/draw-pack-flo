@@ -37,6 +37,22 @@ export const FEATURE_GUIDE_CATALOG = {
     desc: '恭喜达成听声验包成就！今后在主抽卡台摇包验包时，铝箔封口两端将同步绽放对应稀有度色彩的荧光粒子提示。',
     cta: '太棒了',
   },
+  grading: {
+    key: 'grading',
+    selector: '#mTabBinder',
+    badge: '新系统解锁 · 品相评级',
+    title: '数字黑金标与五档品相',
+    desc: '每张卡牌现已拥有独立磨损度与数字评级（10★ / 10 / R10 / 9~1）。进入 3D 展台点击编号行末的评级徽章，可实时切换五档卡面质感、养护降磨或生成鉴卡海报！',
+    cta: '我知道了',
+  },
+  socialHub: {
+    key: 'socialHub',
+    selector: '#topSocialBtn',
+    badge: '新玩法解锁 · 藏友展馆',
+    title: '镇馆展柜与好友擦卡',
+    desc: '最多陈列 3 张得意藏品供藏友点赞沾欧气，还能发起好友擦卡求助口令互助降磨、冲刺四大趣味收藏榜单！',
+    cta: '去逛逛看',
+  },
 };
 
 export function createFeatureGuideController({

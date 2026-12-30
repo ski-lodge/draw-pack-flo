@@ -21111,3 +21111,539 @@ html[data-studio-light="day"] .social-rank-main small {
 html[data-studio-light="day"] .social-rank-metric b {
   color: #92400e;
 }
+
+/* =========================================================================
+ * 26. 展台卡片核心布局 / 无模糊实时品相预览 / 双语字幕 / 鉴卡指引 / 禁用态强化
+ * ========================================================================= */
+
+/* 26.1 按钮禁用态强反馈（听声鉴卡未摇包/未选稀有度时明确灰置且不可点击） */
+.dock-btn:disabled,
+.dock-btn[aria-disabled="true"],
+.dock-btn.primary:disabled,
+.dock-btn.primary[aria-disabled="true"],
+.dock-btn.secondary:disabled,
+.dock-btn.secondary[aria-disabled="true"] {
+  opacity: 0.36 !important;
+  filter: grayscale(0.58) !important;
+  cursor: not-allowed !important;
+  pointer-events: none !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+.dock-btn:disabled::before,
+.dock-btn:disabled::after,
+.dock-btn[aria-disabled="true"]::before,
+.dock-btn[aria-disabled="true"]::after {
+  display: none !important;
+  content: none !important;
+}
+html[data-studio-light="day"] .dock-btn:disabled,
+html[data-studio-light="day"] .dock-btn[aria-disabled="true"] {
+  opacity: 0.4 !important;
+  filter: grayscale(0.65) !important;
+}
+
+/* 26.2 测试管理员账号徽章 & 同步状态胶囊防换行 */
+.auth-sync-pill {
+  white-space: nowrap;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.auth-admin-pill {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 0;
+  margin-top: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+  color: #ffe285;
+  background: linear-gradient(135deg, rgba(120, 74, 12, 0.72), rgba(180, 118, 16, 0.56));
+  border: 1px solid rgba(255, 216, 102, 0.65);
+}
+html[data-studio-light="day"] .auth-admin-pill {
+  color: #7c4200;
+  background: #fef3c7;
+  border-color: #d97706;
+}
+
+/* 26.3 邮件与兑换码附件图标胶囊 */
+.mail-att-chip {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 5px;
+  padding: 3.5px 9px 3.5px 6px !important;
+}
+.mail-att-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #f6d57a;
+  flex-shrink: 0;
+}
+.mail-att-chip.is-buff-luck .mail-att-icon { color: #6ee7b7; background: rgba(16, 185, 129, 0.16); }
+.mail-att-chip.is-buff-wish .mail-att-icon { color: #f9a8d4; background: rgba(236, 72, 153, 0.16); }
+.mail-att-chip.is-buff-regret .mail-att-icon { color: #c4b5fd; background: rgba(139, 92, 246, 0.18); }
+.mail-att-chip.is-buff-selector .mail-att-icon { color: #fcd34d; background: rgba(217, 119, 6, 0.2); }
+.mail-att-chip.is-buff-god .mail-att-icon { color: #5eead4; background: rgba(20, 184, 166, 0.18); }
+.mail-att-chip.is-buff-boxExpand .mail-att-icon { color: #a5b4fc; background: rgba(99, 102, 241, 0.18); }
+.mail-att-chip.is-pack .mail-att-icon { color: #7dd3fc; background: rgba(14, 165, 233, 0.18); }
+.mail-att-chip.is-card .mail-att-icon { color: #f9a8d4; background: rgba(219, 39, 119, 0.18); }
+.redeem-result-chips {
+  margin-top: 8px;
+}
+html[data-studio-light="day"] .mail-att-icon {
+  background: rgba(15, 23, 42, 0.06);
+  color: #9a5d00;
+}
+html[data-studio-light="day"] .mail-att-chip.is-buff-luck .mail-att-icon { color: #047857; background: rgba(16, 185, 129, 0.14); }
+html[data-studio-light="day"] .mail-att-chip.is-buff-wish .mail-att-icon { color: #be185d; background: rgba(236, 72, 153, 0.12); }
+html[data-studio-light="day"] .mail-att-chip.is-buff-regret .mail-att-icon { color: #6d28d9; background: rgba(139, 92, 246, 0.12); }
+html[data-studio-light="day"] .mail-att-chip.is-pack .mail-att-icon { color: #0369a1; background: rgba(14, 165, 233, 0.12); }
+
+/* 26.4 3D 展台：编号行内联评级徽章 + 释放纵向空间 */
+.gallery-appraisal-bar[hidden] {
+  display: none !important;
+}
+.gallery-card-meta {
+  flex-wrap: wrap !important;
+  row-gap: 4px !important;
+  column-gap: 5px !important;
+}
+.gal-grade-pill.gal-grade-inline {
+  margin-left: 3px;
+  padding: 2px 7px 2px 6px !important;
+  min-height: 22px;
+  gap: 4px !important;
+  font-size: 10.5px !important;
+  line-height: 1.1;
+  border-radius: 999px;
+  box-shadow: 0 2px 10px -4px rgba(0, 0, 0, 0.65);
+  pointer-events: auto;
+}
+.gal-grade-inline .gal-grade-num {
+  font-size: 11px !important;
+  font-weight: 900;
+}
+.gal-grade-inline .gal-grade-cat {
+  font-size: 10px !important;
+  opacity: 0.92;
+}
+.gal-grade-inline .gal-grade-caret {
+  font-size: 10px !important;
+  opacity: 0.78;
+}
+
+/* 26.5 3D 展台底部可折叠卡册抽屉 */
+.gallery-dock-wrap {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 6px !important;
+  padding: 0 10px !important;
+}
+.gallery-dock-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 999px;
+  background: rgba(10, 18, 14, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 8px 24px -10px rgba(0, 0, 0, 0.75);
+}
+html[data-studio-light="day"] .gallery-dock-bar {
+  background: rgba(255, 255, 255, 0.88);
+  border-color: rgba(16, 40, 28, 0.18);
+  box-shadow: 0 8px 22px -12px rgba(16, 40, 28, 0.25);
+}
+.gallery-dock-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(242, 248, 245, 0.94);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+.gallery-dock-toggle:hover {
+  background: rgba(110, 231, 183, 0.14);
+  border-color: rgba(110, 231, 183, 0.42);
+}
+html[data-studio-light="day"] .gallery-dock-toggle {
+  color: #102419;
+  background: rgba(16, 40, 28, 0.06);
+  border-color: rgba(16, 40, 28, 0.16);
+}
+.gdt-count {
+  font-style: normal;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: #f3cf78;
+}
+html[data-studio-light="day"] .gdt-count {
+  color: #8c5500;
+}
+.gdt-caret {
+  font-size: 10px;
+  transition: transform 0.2s ease;
+}
+.gallery-dock-wrap:not(.is-collapsed) .gdt-caret {
+  transform: rotate(180deg);
+}
+.gallery-dock-bar .gallery-arrow-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 30px !important;
+  height: 30px !important;
+  min-width: 30px !important;
+  border-radius: 999px !important;
+  font-size: 18px !important;
+  line-height: 1 !important;
+  padding: 0 !important;
+}
+.gallery-dock-drawer {
+  width: 100%;
+  max-width: min(760px, 100vw - 16px);
+  overflow: hidden;
+  max-height: 112px;
+  opacity: 1;
+  transition: max-height 0.22s ease, opacity 0.18s ease;
+}
+.gallery-dock-wrap.is-collapsed .gallery-dock-drawer {
+  max-height: 0 !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* 26.6 3D 展台专属双语角色语音字幕条（抽卡台完全不受影响） */
+.gallery-voice-subtitle {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 74px);
+  transform: translateX(-50%);
+  width: min(378px, calc(100vw - 24px));
+  padding: 9px 14px 10px;
+  border-radius: 16px;
+  background: rgba(8, 13, 12, 0.86);
+  border: 1px solid rgba(255, 224, 130, 0.34);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 14px 36px -14px rgba(0, 0, 0, 0.88);
+  text-align: center;
+  z-index: 44;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: bottom 0.22s ease, opacity 0.18s ease;
+}
+html:has(#galleryDockWrap:not(.is-collapsed)) .gallery-voice-subtitle {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 148px);
+}
+html:has(#appraisalModal.is-gallery-live:not([hidden])) .gallery-voice-subtitle,
+html:has(#appraisalModal.is-gallery-live:not([hidden])) .gallery-dock-wrap,
+.gallery-view.is-appraisal-live .gallery-voice-subtitle,
+.gallery-view.is-appraisal-live .gallery-dock-wrap {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+.gallery-voice-subtitle[hidden] {
+  display: none !important;
+}
+.gallery-voice-subtitle.is-playing {
+  animation: gvs-rise-in 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes gvs-rise-in {
+  from { opacity: 0; transform: translate(-50%, 8px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+.gallery-voice-subtitle[data-rarity="holo"] { border-color: rgba(192, 132, 252, 0.45); }
+.gallery-voice-subtitle[data-rarity="ultra"] { border-color: rgba(251, 191, 36, 0.55); }
+.gallery-voice-subtitle[data-rarity="secret"] { border-color: rgba(244, 114, 182, 0.52); }
+.gallery-voice-subtitle[data-rarity="live"] { border-color: rgba(45, 212, 191, 0.58); }
+.gvs-head {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 1px;
+}
+.gvs-speaker {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #ffe38f;
+}
+.gallery-voice-subtitle[data-rarity="live"] .gvs-speaker { color: #5eead4; }
+.gallery-voice-subtitle[data-rarity="holo"] .gvs-speaker { color: #d8b4fe; }
+.gallery-voice-subtitle[data-rarity="secret"] .gvs-speaker { color: #f9a8d4; }
+.gvs-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 10px;
+}
+.gvs-wave i {
+  width: 2px;
+  height: 6px;
+  border-radius: 2px;
+  background: currentColor;
+  color: #ffe38f;
+  animation: voice-arc-pulse 0.8s ease-in-out infinite;
+}
+.gvs-wave i:nth-child(2) { height: 10px; animation-delay: 0.14s; }
+.gvs-wave i:nth-child(3) { height: 7px; animation-delay: 0.28s; }
+.gvs-jp {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: rgba(226, 236, 240, 0.78);
+}
+.gvs-cn {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.42;
+  color: #fff9ec;
+}
+.gallery-voice-btn.is-playing {
+  border-color: rgba(255, 218, 107, 0.75) !important;
+  box-shadow: 0 0 14px -3px rgba(255, 218, 107, 0.65) !important;
+}
+html[data-studio-light="day"] .gallery-voice-subtitle {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(18, 52, 36, 0.22);
+  box-shadow: 0 12px 30px -12px rgba(16, 40, 28, 0.24);
+}
+html[data-studio-light="day"] .gvs-speaker { color: #8c5500; }
+html[data-studio-light="day"] .gvs-jp { color: #476253; }
+html[data-studio-light="day"] .gvs-cn { color: #102419; }
+
+/* 26.7 无模糊半屏实时预览「典藏鉴定卡」抽屉 + 差异化指标卡片 + 玩法指引 */
+.appraisal-modal.is-gallery-live {
+  pointer-events: none !important;
+  align-items: flex-end !important;
+  justify-content: center !important;
+  padding: 0 !important;
+}
+.appraisal-modal.is-gallery-live .binder-backdrop {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  pointer-events: none !important;
+}
+.appraisal-modal.is-gallery-live .appraisal-sheet {
+  pointer-events: auto !important;
+  width: min(440px, 100%) !important;
+  max-height: min(54dvh, 404px) !important;
+  border-radius: 22px 22px 0 0 !important;
+  margin: 0 auto !important;
+  border-bottom: 0 !important;
+  transform: none !important;
+  box-shadow: 0 -14px 40px -12px rgba(0, 0, 0, 0.78) !important;
+}
+.appraisal-modal.is-gallery-live .binder-head {
+  padding: 9px 14px 7px !important;
+  flex-shrink: 0 !important;
+}
+.appraisal-modal.is-gallery-live .appraisal-body {
+  padding: 6px 12px calc(env(safe-area-inset-bottom, 0px) + 12px) !important;
+  gap: 8px !important;
+}
+.appraisal-modal.is-gallery-live .appraisal-body > * {
+  flex-shrink: 0 !important;
+}
+.appraisal-modal.is-gallery-live .appraisal-hero {
+  padding: 8px 10px !important;
+  gap: 9px !important;
+}
+.appraisal-modal.is-gallery-live .appraisal-hero-badge {
+  width: 58px !important;
+  min-height: 62px !important;
+  padding: 5px 4px !important;
+}
+.appraisal-modal.is-gallery-live .appraisal-hero-badge strong {
+  font-size: 20px !important;
+}
+.appraisal-modal.is-gallery-live .appraisal-actions {
+  gap: 6px !important;
+}
+.appraisal-modal.is-gallery-live .appraisal-act-btn {
+  padding: 8px 10px !important;
+}
+
+.appraisal-guide-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(110, 231, 183, 0.35);
+  background: rgba(16, 185, 129, 0.12);
+  color: #a7f3d0;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+.appraisal-guide-btn.is-active,
+.appraisal-guide-btn:hover {
+  background: rgba(244, 205, 92, 0.18);
+  border-color: rgba(244, 205, 92, 0.55);
+  color: #fde68a;
+}
+html[data-studio-light="day"] .appraisal-guide-btn {
+  color: #0e6f41;
+  background: rgba(14, 111, 65, 0.08);
+  border-color: rgba(14, 111, 65, 0.28);
+}
+
+.appraisal-hero-badge .ahb-crest {
+  opacity: 0.92;
+  margin-bottom: 1px;
+}
+.appraisal-hero-title-row h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.appraisal-metrics-trio {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.app-metric-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 6px;
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  min-width: 0;
+}
+.app-metric-cell .amc-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  opacity: 0.72;
+  line-height: 1.1;
+}
+.app-metric-cell .amc-val {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  font-weight: 900;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.app-metric-cell .amc-val small {
+  font-size: 10px;
+  font-weight: 700;
+  margin-left: 1px;
+  opacity: 0.85;
+}
+.app-metric-cell .amc-sub {
+  font-size: 9px;
+  opacity: 0.68;
+  line-height: 1.1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-metric-cell.is-score {
+  background: linear-gradient(145deg, rgba(160, 110, 18, 0.32), rgba(24, 18, 6, 0.45));
+  border-color: rgba(255, 214, 102, 0.44);
+}
+.app-metric-cell.is-score .amc-val {
+  color: #ffe285;
+}
+.app-metric-cell.is-cat.cat-pristine { border-color: rgba(255, 218, 107, 0.46); }
+.app-metric-cell.is-cat.cat-relic { border-color: rgba(232, 139, 90, 0.56); }
+html[data-studio-light="day"] .appraisal-hero:not(.grade-vis-black-gold):not(.grade-vis-relic) .app-metric-cell {
+  background: rgba(255, 255, 255, 0.68);
+  border-color: rgba(15, 23, 42, 0.14);
+}
+html[data-studio-light="day"] .appraisal-hero:not(.grade-vis-black-gold):not(.grade-vis-relic) .app-metric-cell.is-score .amc-val {
+  color: #9a5d00;
+}
+
+.appraisal-guide-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ag-card {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.ag-card h4 {
+  margin: 0 0 5px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #ffe28a;
+}
+.ag-card p,
+.ag-card ul {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: rgba(232, 244, 238, 0.88);
+}
+.ag-card ul {
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ag-tier-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+.ag-tier-chip {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-family: var(--font-mono);
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #f1f5f9;
+}
+.ag-tier-chip.is-pristine { border-color: rgba(255, 218, 107, 0.65); color: #ffe58c; }
+.ag-tier-chip.is-mint { border-color: rgba(94, 232, 173, 0.55); color: #a7f3d0; }
+.ag-tier-chip.is-relic { border-color: rgba(232, 139, 90, 0.65); color: #fdba74; }
+.ag-back-btn {
+  align-items: center !important;
+  text-align: center !important;
+}
+html[data-studio-light="day"] .ag-card {
+  background: #ffffff;
+  border-color: rgba(16, 40, 28, 0.14);
+}
+html[data-studio-light="day"] .ag-card h4 { color: #8c5500; }
+html[data-studio-light="day"] .ag-card p,
+html[data-studio-light="day"] .ag-card ul { color: #1b3326; }
+
