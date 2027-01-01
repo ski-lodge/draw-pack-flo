@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1280" width="720" height="1280">
+  
+  <defs>
+    <linearGradient id="layer-p-rivet_plate-mV" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8de"/>
+      <stop offset="22%" stop-color="#dfb256"/>
+      <stop offset="48%" stop-color="#8c611e"/>
+      <stop offset="72%" stop-color="#f7dc94"/>
+      <stop offset="90%" stop-color="#dfb256"/>
+      <stop offset="100%" stop-color="#8c611e"/>
+    </linearGradient>
+    <linearGradient id="layer-p-rivet_plate-mH" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#8c611e"/>
+      <stop offset="18%" stop-color="#fff8de"/>
+      <stop offset="50%" stop-color="#dfb256"/>
+      <stop offset="82%" stop-color="#fff8de"/>
+      <stop offset="100%" stop-color="#8c611e"/>
+    </linearGradient>
+    <linearGradient id="layer-p-rivet_plate-mEdge" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fff8de"/>
+      <stop offset="30%" stop-color="#dfb256"/>
+      <stop offset="55%" stop-color="#8c611e"/>
+      <stop offset="80%" stop-color="#f7dc94"/>
+      <stop offset="100%" stop-color="#3d270a"/>
+    </linearGradient>
+    <linearGradient id="layer-p-rivet_plate-enamel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#261d34" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#14101f" stop-opacity="0.9500000000000001"/>
+    </linearGradient>
+    <linearGradient id="layer-p-rivet_plate-gem" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff9e6"/>
+      <stop offset="48%" stop-color="#ffd166"/>
+      <stop offset="100%" stop-color="#f472b6"/>
+    </linearGradient>
+    <linearGradient id="layer-p-rivet_plate-prism" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8d6" stop-opacity="0"/>
+      <stop offset="18%" stop-color="#7bfce6" stop-opacity="0.72"/>
+      <stop offset="36%" stop-color="#ffd97d" stop-opacity="0.82"/>
+      <stop offset="54%" stop-color="#f472b6" stop-opacity="0.72"/>
+      <stop offset="72%" stop-color="#93c5fd" stop-opacity="0.78"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="layer-p-rivet_plate-prismR" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="26%" stop-color="#f472b6" stop-opacity="0.68"/>
+      <stop offset="52%" stop-color="#67e8f9" stop-opacity="0.82"/>
+      <stop offset="78%" stop-color="#fde047" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="layer-p-rivet_plate-sh" x="-12%" y="-12%" width="124%" height="124%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000000" flood-opacity="0.72"/>
+    </filter>
+    <filter id="layer-p-rivet_plate-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  
+  
+  
+      <g filter="url(#layer-p-rivet_plate-sh)">
+        <!-- 上下对称三叶花冠 -->
+        <path d="M312,1106 Q360,1076 408,1106 Z" fill="url(#layer-p-rivet_plate-enamel)" stroke="url(#layer-p-rivet_plate-mH)" stroke-width="2.8"/>
+        <path d="M312,1218 Q360,1248 408,1218 Z" fill="url(#layer-p-rivet_plate-enamel)" stroke="url(#layer-p-rivet_plate-mH)" stroke-width="2.8"/>
+        <path d="M360,1084 L367,1094 L360,1104 L353,1094 Z" fill="url(#layer-p-rivet_plate-gem)"/>
+        <path d="M360,1220 L367,1230 L360,1240 L353,1230 Z" fill="url(#layer-p-rivet_plate-gem)"/>
+        <!-- 钢牌本体 -->
+        <path d="M158,1106 H562 L584,1124 V1142 L606,1162 L584,1182 V1200 L562,1218 H158
+                 L136,1200 V1182 L114,1162 L136,1142 V1124 Z"
+          fill="url(#layer-p-rivet_plate-enamel)" stroke="url(#layer-p-rivet_plate-mH)" stroke-width="4.4"/>
+        <path d="M166,1116 H554 L573,1131 V1193 L554,1208 H166 L147,1193 V1131 Z"
+          fill="none" stroke="url(#layer-p-rivet_plate-mV)" stroke-width="1.8" opacity="0.86"/>
+        <!-- 左右圆铆钉 -->
+        <circle cx="170" cy="1162" r="7.5" fill="url(#layer-p-rivet_plate-mV)" stroke="#3d270a" stroke-width="1.8"/>
+        <circle cx="168" cy="1160" r="2.2" fill="#fff8de"/>
+        <circle cx="550" cy="1162" r="7.5" fill="url(#layer-p-rivet_plate-mV)" stroke="#3d270a" stroke-width="1.8"/>
+        <circle cx="548" cy="1160" r="2.2" fill="#fff8de"/>
+      </g>
+  
+  
+</svg>

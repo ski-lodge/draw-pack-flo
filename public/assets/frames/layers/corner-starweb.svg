@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1280" width="720" height="1280">
+  
+  <defs>
+    <linearGradient id="layer-c-starweb-mV" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8de"/>
+      <stop offset="22%" stop-color="#dfb256"/>
+      <stop offset="48%" stop-color="#8c611e"/>
+      <stop offset="72%" stop-color="#f7dc94"/>
+      <stop offset="90%" stop-color="#dfb256"/>
+      <stop offset="100%" stop-color="#8c611e"/>
+    </linearGradient>
+    <linearGradient id="layer-c-starweb-mH" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#8c611e"/>
+      <stop offset="18%" stop-color="#fff8de"/>
+      <stop offset="50%" stop-color="#dfb256"/>
+      <stop offset="82%" stop-color="#fff8de"/>
+      <stop offset="100%" stop-color="#8c611e"/>
+    </linearGradient>
+    <linearGradient id="layer-c-starweb-mEdge" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fff8de"/>
+      <stop offset="30%" stop-color="#dfb256"/>
+      <stop offset="55%" stop-color="#8c611e"/>
+      <stop offset="80%" stop-color="#f7dc94"/>
+      <stop offset="100%" stop-color="#3d270a"/>
+    </linearGradient>
+    <linearGradient id="layer-c-starweb-enamel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#261d34" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#14101f" stop-opacity="0.9500000000000001"/>
+    </linearGradient>
+    <linearGradient id="layer-c-starweb-gem" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff9e6"/>
+      <stop offset="48%" stop-color="#ffd166"/>
+      <stop offset="100%" stop-color="#f472b6"/>
+    </linearGradient>
+    <linearGradient id="layer-c-starweb-prism" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8d6" stop-opacity="0"/>
+      <stop offset="18%" stop-color="#7bfce6" stop-opacity="0.72"/>
+      <stop offset="36%" stop-color="#ffd97d" stop-opacity="0.82"/>
+      <stop offset="54%" stop-color="#f472b6" stop-opacity="0.72"/>
+      <stop offset="72%" stop-color="#93c5fd" stop-opacity="0.78"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="layer-c-starweb-prismR" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="26%" stop-color="#f472b6" stop-opacity="0.68"/>
+      <stop offset="52%" stop-color="#67e8f9" stop-opacity="0.82"/>
+      <stop offset="78%" stop-color="#fde047" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="layer-c-starweb-sh" x="-12%" y="-12%" width="124%" height="124%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000000" flood-opacity="0.72"/>
+    </filter>
+    <filter id="layer-c-starweb-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  
+  
+    <g filter="url(#layer-c-starweb-sh)">
+      <g>
+      <path d="M36,36 A76,76 0 0,0 112,36 M36,36 A110,110 0 0,0 146,36" fill="none" stroke="url(#layer-c-starweb-mV)" stroke-width="1.8" opacity="0.72"/>
+      <path d="M36,36 L112,112 M36,36 L128,74 M36,36 L74,128" stroke="#ffe394" stroke-width="1.1" opacity="0.58"/>
+      <circle cx="48" cy="48" r="14" fill="url(#layer-c-starweb-enamel)" stroke="url(#layer-c-starweb-mV)" stroke-width="2.6"/>
+      <path d="M48,36 L51.4,44.6 L60,48 L51.4,51.4 L48,60 L44.6,51.4 L36,48 L44.6,44.6 Z" fill="url(#layer-c-starweb-gem)"/>
+      <path d="M96,85 L99,93 L107,96 L99,99 L96,107 L93,99 L85,96 L93,93 Z" fill="#fff8de" opacity="0.88"/></g>
+      <g transform="translate(720,0) scale(-1,1)">
+      <path d="M36,36 A76,76 0 0,0 112,36 M36,36 A110,110 0 0,0 146,36" fill="none" stroke="url(#layer-c-starweb-mV)" stroke-width="1.8" opacity="0.72"/>
+      <path d="M36,36 L112,112 M36,36 L128,74 M36,36 L74,128" stroke="#ffe394" stroke-width="1.1" opacity="0.58"/>
+      <circle cx="48" cy="48" r="14" fill="url(#layer-c-starweb-enamel)" stroke="url(#layer-c-starweb-mV)" stroke-width="2.6"/>
+      <path d="M48,36 L51.4,44.6 L60,48 L51.4,51.4 L48,60 L44.6,51.4 L36,48 L44.6,44.6 Z" fill="url(#layer-c-starweb-gem)"/>
+      <path d="M96,85 L99,93 L107,96 L99,99 L96,107 L93,99 L85,96 L93,93 Z" fill="#fff8de" opacity="0.88"/></g>
+      <g transform="translate(0,1280) scale(1,-1)">
+      <path d="M36,36 A76,76 0 0,0 112,36 M36,36 A110,110 0 0,0 146,36" fill="none" stroke="url(#layer-c-starweb-mV)" stroke-width="1.8" opacity="0.72"/>
+      <path d="M36,36 L112,112 M36,36 L128,74 M36,36 L74,128" stroke="#ffe394" stroke-width="1.1" opacity="0.58"/>
+      <circle cx="48" cy="48" r="14" fill="url(#layer-c-starweb-enamel)" stroke="url(#layer-c-starweb-mV)" stroke-width="2.6"/>
+      <path d="M48,36 L51.4,44.6 L60,48 L51.4,51.4 L48,60 L44.6,51.4 L36,48 L44.6,44.6 Z" fill="url(#layer-c-starweb-gem)"/>
+      <path d="M96,85 L99,93 L107,96 L99,99 L96,107 L93,99 L85,96 L93,93 Z" fill="#fff8de" opacity="0.88"/></g>
+      <g transform="translate(720,1280) scale(-1,-1)">
+      <path d="M36,36 A76,76 0 0,0 112,36 M36,36 A110,110 0 0,0 146,36" fill="none" stroke="url(#layer-c-starweb-mV)" stroke-width="1.8" opacity="0.72"/>
+      <path d="M36,36 L112,112 M36,36 L128,74 M36,36 L74,128" stroke="#ffe394" stroke-width="1.1" opacity="0.58"/>
+      <circle cx="48" cy="48" r="14" fill="url(#layer-c-starweb-enamel)" stroke="url(#layer-c-starweb-mV)" stroke-width="2.6"/>
+      <path d="M48,36 L51.4,44.6 L60,48 L51.4,51.4 L48,60 L44.6,51.4 L36,48 L44.6,44.6 Z" fill="url(#layer-c-starweb-gem)"/>
+      <path d="M96,85 L99,93 L107,96 L99,99 L96,107 L93,99 L85,96 L93,93 Z" fill="#fff8de" opacity="0.88"/></g>
+    </g>
+  
+  
+  
+</svg>

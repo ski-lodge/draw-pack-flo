@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1280" width="720" height="1280">
+  
+  <defs>
+    <linearGradient id="layer-c-acanthus-mV" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8de"/>
+      <stop offset="22%" stop-color="#dfb256"/>
+      <stop offset="48%" stop-color="#8c611e"/>
+      <stop offset="72%" stop-color="#f7dc94"/>
+      <stop offset="90%" stop-color="#dfb256"/>
+      <stop offset="100%" stop-color="#8c611e"/>
+    </linearGradient>
+    <linearGradient id="layer-c-acanthus-mH" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#8c611e"/>
+      <stop offset="18%" stop-color="#fff8de"/>
+      <stop offset="50%" stop-color="#dfb256"/>
+      <stop offset="82%" stop-color="#fff8de"/>
+      <stop offset="100%" stop-color="#8c611e"/>
+    </linearGradient>
+    <linearGradient id="layer-c-acanthus-mEdge" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fff8de"/>
+      <stop offset="30%" stop-color="#dfb256"/>
+      <stop offset="55%" stop-color="#8c611e"/>
+      <stop offset="80%" stop-color="#f7dc94"/>
+      <stop offset="100%" stop-color="#3d270a"/>
+    </linearGradient>
+    <linearGradient id="layer-c-acanthus-enamel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#261d34" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#14101f" stop-opacity="0.9500000000000001"/>
+    </linearGradient>
+    <linearGradient id="layer-c-acanthus-gem" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff9e6"/>
+      <stop offset="48%" stop-color="#ffd166"/>
+      <stop offset="100%" stop-color="#f472b6"/>
+    </linearGradient>
+    <linearGradient id="layer-c-acanthus-prism" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8d6" stop-opacity="0"/>
+      <stop offset="18%" stop-color="#7bfce6" stop-opacity="0.72"/>
+      <stop offset="36%" stop-color="#ffd97d" stop-opacity="0.82"/>
+      <stop offset="54%" stop-color="#f472b6" stop-opacity="0.72"/>
+      <stop offset="72%" stop-color="#93c5fd" stop-opacity="0.78"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="layer-c-acanthus-prismR" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="26%" stop-color="#f472b6" stop-opacity="0.68"/>
+      <stop offset="52%" stop-color="#67e8f9" stop-opacity="0.82"/>
+      <stop offset="78%" stop-color="#fde047" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="layer-c-acanthus-sh" x="-12%" y="-12%" width="124%" height="124%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000000" flood-opacity="0.72"/>
+    </filter>
+    <filter id="layer-c-acanthus-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  
+  
+    <g filter="url(#layer-c-acanthus-sh)">
+      <g>
+      <path d="M18,18 L92,18 C64,34 48,48 34,92 L18,92 Z" fill="url(#layer-c-acanthus-enamel)" stroke="url(#layer-c-acanthus-mV)" stroke-width="3"/>
+      <path d="M24,24 C56,28 70,42 82,78 C54,68 42,56 24,24 Z" fill="url(#layer-c-acanthus-mV)" opacity="0.92"/>
+      <path d="M36,36 C68,38 96,52 126,76 M36,36 C38,68 52,96 76,126" fill="none" stroke="#fff8de" stroke-width="1.8" opacity="0.78"/>
+      <!-- 精致蛛网星丝 -->
+      <path d="M40,86 Q76,76 86,40 M40,118 Q94,94 118,40" fill="none" stroke="#ffe394" stroke-width="1.2" opacity="0.62"/>
+      <path d="M38,64 Q108,52 146,42 M64,38 Q52,108 42,146" fill="none" stroke="#dfb256" stroke-width="1.2" opacity="0.58"/>
+      <path d="M108,92 L112.5,103.5 L124,108 L112.5,112.5 L108,124 L103.5,112.5 L92,108 L103.5,103.5 Z" fill="url(#layer-c-acanthus-gem)" stroke="#fff8de" stroke-width="1"/>
+      <circle cx="146" cy="72" r="2.2" fill="#fff8de" opacity="0.88"/>
+      <circle cx="72" cy="146" r="2.2" fill="#fff8de" opacity="0.88"/></g>
+      <g transform="translate(720,0) scale(-1,1)">
+      <path d="M18,18 L92,18 C64,34 48,48 34,92 L18,92 Z" fill="url(#layer-c-acanthus-enamel)" stroke="url(#layer-c-acanthus-mV)" stroke-width="3"/>
+      <path d="M24,24 C56,28 70,42 82,78 C54,68 42,56 24,24 Z" fill="url(#layer-c-acanthus-mV)" opacity="0.92"/>
+      <path d="M36,36 C68,38 96,52 126,76 M36,36 C38,68 52,96 76,126" fill="none" stroke="#fff8de" stroke-width="1.8" opacity="0.78"/>
+      <!-- 精致蛛网星丝 -->
+      <path d="M40,86 Q76,76 86,40 M40,118 Q94,94 118,40" fill="none" stroke="#ffe394" stroke-width="1.2" opacity="0.62"/>
+      <path d="M38,64 Q108,52 146,42 M64,38 Q52,108 42,146" fill="none" stroke="#dfb256" stroke-width="1.2" opacity="0.58"/>
+      <path d="M108,92 L112.5,103.5 L124,108 L112.5,112.5 L108,124 L103.5,112.5 L92,108 L103.5,103.5 Z" fill="url(#layer-c-acanthus-gem)" stroke="#fff8de" stroke-width="1"/>
+      <circle cx="146" cy="72" r="2.2" fill="#fff8de" opacity="0.88"/>
+      <circle cx="72" cy="146" r="2.2" fill="#fff8de" opacity="0.88"/></g>
+      <g transform="translate(0,1280) scale(1,-1)">
+      <path d="M18,18 L92,18 C64,34 48,48 34,92 L18,92 Z" fill="url(#layer-c-acanthus-enamel)" stroke="url(#layer-c-acanthus-mV)" stroke-width="3"/>
+      <path d="M24,24 C56,28 70,42 82,78 C54,68 42,56 24,24 Z" fill="url(#layer-c-acanthus-mV)" opacity="0.92"/>
+      <path d="M36,36 C68,38 96,52 126,76 M36,36 C38,68 52,96 76,126" fill="none" stroke="#fff8de" stroke-width="1.8" opacity="0.78"/>
+      <!-- 精致蛛网星丝 -->
+      <path d="M40,86 Q76,76 86,40 M40,118 Q94,94 118,40" fill="none" stroke="#ffe394" stroke-width="1.2" opacity="0.62"/>
+      <path d="M38,64 Q108,52 146,42 M64,38 Q52,108 42,146" fill="none" stroke="#dfb256" stroke-width="1.2" opacity="0.58"/>
+      <path d="M108,92 L112.5,103.5 L124,108 L112.5,112.5 L108,124 L103.5,112.5 L92,108 L103.5,103.5 Z" fill="url(#layer-c-acanthus-gem)" stroke="#fff8de" stroke-width="1"/>
+      <circle cx="146" cy="72" r="2.2" fill="#fff8de" opacity="0.88"/>
+      <circle cx="72" cy="146" r="2.2" fill="#fff8de" opacity="0.88"/></g>
+      <g transform="translate(720,1280) scale(-1,-1)">
+      <path d="M18,18 L92,18 C64,34 48,48 34,92 L18,92 Z" fill="url(#layer-c-acanthus-enamel)" stroke="url(#layer-c-acanthus-mV)" stroke-width="3"/>
+      <path d="M24,24 C56,28 70,42 82,78 C54,68 42,56 24,24 Z" fill="url(#layer-c-acanthus-mV)" opacity="0.92"/>
+      <path d="M36,36 C68,38 96,52 126,76 M36,36 C38,68 52,96 76,126" fill="none" stroke="#fff8de" stroke-width="1.8" opacity="0.78"/>
+      <!-- 精致蛛网星丝 -->
+      <path d="M40,86 Q76,76 86,40 M40,118 Q94,94 118,40" fill="none" stroke="#ffe394" stroke-width="1.2" opacity="0.62"/>
+      <path d="M38,64 Q108,52 146,42 M64,38 Q52,108 42,146" fill="none" stroke="#dfb256" stroke-width="1.2" opacity="0.58"/>
+      <path d="M108,92 L112.5,103.5 L124,108 L112.5,112.5 L108,124 L103.5,112.5 L92,108 L103.5,103.5 Z" fill="url(#layer-c-acanthus-gem)" stroke="#fff8de" stroke-width="1"/>
+      <circle cx="146" cy="72" r="2.2" fill="#fff8de" opacity="0.88"/>
+      <circle cx="72" cy="146" r="2.2" fill="#fff8de" opacity="0.88"/></g>
+    </g>
+  
+  
+  
+</svg>

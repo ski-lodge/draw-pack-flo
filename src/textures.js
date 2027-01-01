@@ -19,10 +19,13 @@ import {
   measureTrackedText,
 } from './render/art-text.js';
 import { getOrLoadLiveMedia } from './render/live-media.js';
+import { drawCardFrameOverlayToCanvas, resolveCardFrameSpec } from './render/card-frame-composer.js';
 
 const imageCache = new Map(); // url -> Promise<HTMLImageElement>
 const cardTextureCache = new Map(); // cardId -> Texture
 const cardTexturePending = new Map(); // cardId -> Promise<Texture>
+const frameOverlayCache = new Map(); // cacheKey -> Texture
+const frameOverlayPending = new Map(); // cacheKey -> Promise<Texture>
 const placeholderCache = new Map(); // cardId -> Texture
 const cardBackCache = new Map(); // seriesCode -> Texture
 const badgeTextureCache = new Map();
@@ -1928,7 +1931,24 @@ export function getCardPlaceholderTexture(def) {
   return tex;
 }
 
-/* ---------- 4. 典藏卡正面高清贴图烘焙（全阶级统一无遮挡全幅原画，彻底保留完整画面） ---------- */
+export function invalidateCardTextures() {
+  for (const tex of cardTextureCache.values()) {
+    try { tex.destroy(true); } catch {}
+  }
+  cardTextureCache.clear();
+  cardTexturePending.clear();
+  for (const tex of frameOverlayCache.values()) {
+    try { tex.destroy(true); } catch {}
+  }
+  frameOverlayCache.clear();
+  frameOverlayPending.clear();
+  for (const tex of floatingTextCache.values()) {
+    try { tex.destroy(true); } catch {}
+  }
+  floatingTextCache.clear();
+}
+
+/* ---------- 4. 典藏卡正面高清贴图烘焙（全幅原画 + 透明镂空精雕金属边框 + 程序化金属立体铭牌文字） ---------- */
 export function getOrBakeCardFrontTexture(def) {
   if (cardTextureCache.has(def.id)) {
     return Promise.resolve(cardTextureCache.get(def.id));
@@ -1941,7 +1961,7 @@ export function getOrBakeCardFrontTexture(def) {
     try {
       const img = await loadImage(def.image, 2);
       if (cardTextureCache.has(def.id)) return cardTextureCache.get(def.id);
-      const tex = bakeFullArtCardTexture(def, img);
+      const tex = await bakeFullArtCardTexture(def, img);
       cardTextureCache.set(def.id, tex);
       return tex;
     } finally {
@@ -1953,7 +1973,7 @@ export function getOrBakeCardFrontTexture(def) {
   return job;
 }
 
-function bakeFullArtCardTexture(def, artImg) {
+async function bakeFullArtCardTexture(def, artImg) {
   const W = 720;
   const H = 1280;
   const canvas = document.createElement('canvas');
@@ -1962,9 +1982,42 @@ function bakeFullArtCardTexture(def, artImg) {
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#0e101c';
   ctx.fillRect(0, 0, W, H);
-  // 全阶级卡片正面 100% 保留完整无遮挡原画；悬浮文字与等级徽章改由独立 3D 图层分阶段显现
+  // 全幅原画底图
   drawCoverImage(ctx, artImg, 0, 0, W, H, def.fullArt ? 0.5 : (def.cropY ?? 0.45));
+  // 叠绘 6 阶稀有度透明镂空精雕金属边框、角花纹章与程序化立体金属铭牌文字（预装框 fullArt 卡自动跳过防双框）
+  await drawCardFrameOverlayToCanvas(ctx, 0, 0, W, H, def);
   return createPersistentCanvasTexture(canvas);
+}
+
+/** LIVE 动态视频/GIF 卡专用透明精雕边框叠层贴图（720×1280 透明底，浮于动态画面之上） */
+export function getOrBakeCardFrameOverlayTexture(def) {
+  const spec = resolveCardFrameSpec(def);
+  if (!spec.enabled) return Promise.resolve(null);
+  const key = `${def.id}::${spec.materialKey}|${spec.frameLayer}|${spec.cornerLayer}|${spec.plaqueLayer}|${spec.accentLayer}|${spec.plaqueTitle}|${spec.plaqueSubtitle}|${spec.customOverlayUrl || ''}`;
+  if (frameOverlayCache.has(key)) return Promise.resolve(frameOverlayCache.get(key));
+  if (frameOverlayPending.has(key)) return frameOverlayPending.get(key);
+
+  const job = (async () => {
+    try {
+      const W = 720;
+      const H = 1280;
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, W, H);
+      const drawn = await drawCardFrameOverlayToCanvas(ctx, 0, 0, W, H, def);
+      if (!drawn) return null;
+      const tex = createPersistentCanvasTexture(canvas);
+      frameOverlayCache.set(key, tex);
+      return tex;
+    } finally {
+      frameOverlayPending.delete(key);
+    }
+  })();
+
+  frameOverlayPending.set(key, job);
+  return job;
 }
 
 /** 独立 3D 悬浮卡片文字贴图（720×240 纯透明底，无任何矩形区块/色带遮挡，显示英文卡名 + 中文卡名，不再显示卡号） */

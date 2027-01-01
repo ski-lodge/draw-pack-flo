@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1280" width="720" height="1280">
+  
+  <defs>
+    <linearGradient id="layer-a-stardust-mV" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f0fffc"/>
+      <stop offset="22%" stop-color="#58ebd6"/>
+      <stop offset="48%" stop-color="#3c6896"/>
+      <stop offset="72%" stop-color="#d5b8ff"/>
+      <stop offset="90%" stop-color="#58ebd6"/>
+      <stop offset="100%" stop-color="#3c6896"/>
+    </linearGradient>
+    <linearGradient id="layer-a-stardust-mH" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#3c6896"/>
+      <stop offset="18%" stop-color="#f0fffc"/>
+      <stop offset="50%" stop-color="#58ebd6"/>
+      <stop offset="82%" stop-color="#f0fffc"/>
+      <stop offset="100%" stop-color="#3c6896"/>
+    </linearGradient>
+    <linearGradient id="layer-a-stardust-mEdge" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f0fffc"/>
+      <stop offset="30%" stop-color="#58ebd6"/>
+      <stop offset="55%" stop-color="#3c6896"/>
+      <stop offset="80%" stop-color="#d5b8ff"/>
+      <stop offset="100%" stop-color="#102230"/>
+    </linearGradient>
+    <linearGradient id="layer-a-stardust-enamel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#102432" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#09111c" stop-opacity="0.93"/>
+    </linearGradient>
+    <linearGradient id="layer-a-stardust-gem" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f0fffc"/>
+      <stop offset="48%" stop-color="#00f5d4"/>
+      <stop offset="100%" stop-color="#f472b6"/>
+    </linearGradient>
+    <linearGradient id="layer-a-stardust-prism" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8d6" stop-opacity="0"/>
+      <stop offset="18%" stop-color="#7bfce6" stop-opacity="0.72"/>
+      <stop offset="36%" stop-color="#ffd97d" stop-opacity="0.82"/>
+      <stop offset="54%" stop-color="#f472b6" stop-opacity="0.72"/>
+      <stop offset="72%" stop-color="#93c5fd" stop-opacity="0.78"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="layer-a-stardust-prismR" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="26%" stop-color="#f472b6" stop-opacity="0.68"/>
+      <stop offset="52%" stop-color="#67e8f9" stop-opacity="0.82"/>
+      <stop offset="78%" stop-color="#fde047" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="layer-a-stardust-sh" x="-12%" y="-12%" width="124%" height="124%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000000" flood-opacity="0.72"/>
+    </filter>
+    <filter id="layer-a-stardust-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  
+  
+  
+  
+      <g filter="url(#layer-a-stardust-glow)">
+        <path d="M168,14 L170.5,21.5 L178,24 L170.5,26.5 L168,34 L165.5,26.5 L158,24 L165.5,21.5 Z" fill="#ffffff" opacity="0.95"/><path d="M560,18 L562,24 L568,26 L562,28 L560,34 L558,28 L552,26 L558,24 Z" fill="#7bfce6" opacity="0.72"/><path d="M22,231 L24.25,237.75 L31,240 L24.25,242.25 L22,249 L19.75,242.25 L13,240 L19.75,237.75 Z" fill="#ffffff" opacity="0.72"/><path d="M698,279 L700.75,287.25 L709,290 L700.75,292.75 L698,301 L695.25,292.75 L687,290 L695.25,287.25 Z" fill="#7bfce6" opacity="0.95"/><path d="M24,850 L26.5,857.5 L34,860 L26.5,862.5 L24,870 L21.5,862.5 L14,860 L21.5,857.5 Z" fill="#ffffff" opacity="0.72"/><path d="M696,802 L698,808 L704,810 L698,812 L696,818 L694,812 L688,810 L694,808 Z" fill="#7bfce6" opacity="0.72"/><path d="M130,1241 L132.25,1247.75 L139,1250 L132.25,1252.25 L130,1259 L127.75,1252.25 L121,1250 L127.75,1247.75 Z" fill="#ffffff" opacity="0.95"/><path d="M590,1238 L592.5,1245.5 L600,1248 L592.5,1250.5 L590,1258 L587.5,1250.5 L580,1248 L587.5,1245.5 Z" fill="#7bfce6" opacity="0.72"/><path d="M82,172 L83.5,176.5 L88,178 L83.5,179.5 L82,184 L80.5,179.5 L76,178 L80.5,176.5 Z" fill="#ffffff" opacity="0.72"/><path d="M638,187 L639.75,192.25 L645,194 L639.75,195.75 L638,201 L636.25,195.75 L631,194 L636.25,192.25 Z" fill="#7bfce6" opacity="0.95"/><path d="M88,1014 L89.5,1018.5 L94,1020 L89.5,1021.5 L88,1026 L86.5,1021.5 L82,1020 L86.5,1018.5 Z" fill="#ffffff" opacity="0.72"/><path d="M634,1005 L635.75,1010.25 L641,1012 L635.75,1013.75 L634,1019 L632.25,1013.75 L627,1012 L632.25,1010.25 Z" fill="#7bfce6" opacity="0.72"/>
+      </g>
+  
+</svg>

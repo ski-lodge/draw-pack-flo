@@ -3,15 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
   <meta name="theme-color" content="#070b09">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="description" content="PRISM NFC 玩具联名全息典藏拆包台 — 每日补给、星尘工坊、心愿定轨、本命守护卡、6 阶极光工艺图鉴与跨设备云存档。">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230d1511'/><path d='M16 4 19.2 12.8 28 16 19.2 19.2 16 28 12.8 19.2 4 16 12.8 12.8Z' fill='%2332ad62'/></svg>">
   <title>PRISM · 全息典藏多系列拆包台</title>
   <link rel="stylesheet" href="src/styles.css">
 </head>
 <body>
+  <div id="iosEdgeBar" class="ios-standalone-edge-bar" aria-hidden="true"></div>
   <h1 class="sr-only">PRISM 多 IP 全息典藏拆包与 NFC 联名互动展台</h1>
 
   <!-- 顶部导航栏：左侧视图/卡包切换/等级说明 + 居中金属浮雕字标 + 右侧星尘工坊/头衔云账号/灯光/音效 -->
@@ -730,9 +733,9 @@
           <span class="mp-rank-slot" id="mpRankCrest" aria-hidden="true"></span>
           <span class="mp-account-copy">
             <strong id="mpAccountName">见习旅人</strong>
-            <small id="mpAccountHint">本地存档 · 点击登录云同步</small>
+            <small id="mpAccountHint">游客本地存档 · 点击同步至云端防丢失</small>
           </span>
-          <span class="mp-account-cta">管理 →</span>
+          <span class="mp-account-cta is-guest-sync" id="mpAccountCta">同步至云端</span>
         </button>
 
         <!-- 道具背包：集中收纳全部 Buff 与稀世道具 -->
@@ -1168,17 +1171,18 @@
         </label>
         <p class="auth-feedback" id="authFeedback" hidden></p>
         <div class="auth-btn-row">
-          <button class="dock-btn primary auth-submit-btn" id="authLoginBtn" type="submit">登录同步</button>
-          <button class="dock-btn secondary auth-submit-btn" id="authRegisterBtn" type="button">自主注册新账号</button>
+          <button class="dock-btn primary auth-submit-btn" id="authLoginBtn" type="submit">登录云端账号</button>
+          <button class="dock-btn secondary auth-submit-btn" id="authRegisterBtn" type="button">同步至云端（注册）</button>
         </div>
-        <p class="auth-tip">提示：未登录时抽到的卡牌、星尘与签语会暂存在当前浏览器，注册新账号时将自动合并带入云端。</p>
+        <p class="auth-tip">提示：游客本地进度仅保存于当前设备；点击「同步至云端」注册新账号即可永久上云。登录已有账号时，将完全以服务器数据库数据为准。</p>
       </form>
 
       <div class="auth-body" id="authProfileView" hidden>
         <div class="auth-user-card" id="authUserCard"></div>
         <div class="auth-stat-grid" id="authStatGrid"></div>
+        <p class="auth-tip auth-cloud-note">当前账号完全以服务器数据库为准，所有拆包与收藏变动将自动校验并实时同步，绝不反向覆盖后台数据。</p>
         <div class="auth-btn-row">
-          <button class="dock-btn primary auth-submit-btn" id="authSyncNowBtn" type="button">立即同步云端</button>
+          <button class="dock-btn primary auth-submit-btn" id="authSyncNowBtn" type="button" hidden>同步至云端</button>
           <button class="dock-btn secondary auth-submit-btn" id="authLogoutBtn" type="button">退出登录</button>
         </div>
       </div>

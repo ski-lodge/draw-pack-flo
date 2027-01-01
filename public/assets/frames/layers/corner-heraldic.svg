@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1280" width="720" height="1280">
+  
+  <defs>
+    <linearGradient id="layer-c-heraldic-mV" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8de"/>
+      <stop offset="22%" stop-color="#dfb256"/>
+      <stop offset="48%" stop-color="#8c611e"/>
+      <stop offset="72%" stop-color="#f7dc94"/>
+      <stop offset="90%" stop-color="#dfb256"/>
+      <stop offset="100%" stop-color="#8c611e"/>
+    </linearGradient>
+    <linearGradient id="layer-c-heraldic-mH" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#8c611e"/>
+      <stop offset="18%" stop-color="#fff8de"/>
+      <stop offset="50%" stop-color="#dfb256"/>
+      <stop offset="82%" stop-color="#fff8de"/>
+      <stop offset="100%" stop-color="#8c611e"/>
+    </linearGradient>
+    <linearGradient id="layer-c-heraldic-mEdge" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fff8de"/>
+      <stop offset="30%" stop-color="#dfb256"/>
+      <stop offset="55%" stop-color="#8c611e"/>
+      <stop offset="80%" stop-color="#f7dc94"/>
+      <stop offset="100%" stop-color="#3d270a"/>
+    </linearGradient>
+    <linearGradient id="layer-c-heraldic-enamel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#261d34" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#14101f" stop-opacity="0.9500000000000001"/>
+    </linearGradient>
+    <linearGradient id="layer-c-heraldic-gem" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff9e6"/>
+      <stop offset="48%" stop-color="#ffd166"/>
+      <stop offset="100%" stop-color="#f472b6"/>
+    </linearGradient>
+    <linearGradient id="layer-c-heraldic-prism" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8d6" stop-opacity="0"/>
+      <stop offset="18%" stop-color="#7bfce6" stop-opacity="0.72"/>
+      <stop offset="36%" stop-color="#ffd97d" stop-opacity="0.82"/>
+      <stop offset="54%" stop-color="#f472b6" stop-opacity="0.72"/>
+      <stop offset="72%" stop-color="#93c5fd" stop-opacity="0.78"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="layer-c-heraldic-prismR" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="26%" stop-color="#f472b6" stop-opacity="0.68"/>
+      <stop offset="52%" stop-color="#67e8f9" stop-opacity="0.82"/>
+      <stop offset="78%" stop-color="#fde047" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="layer-c-heraldic-sh" x="-12%" y="-12%" width="124%" height="124%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000000" flood-opacity="0.72"/>
+    </filter>
+    <filter id="layer-c-heraldic-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  
+  
+    <g filter="url(#layer-c-heraldic-sh)">
+      <g>
+      <path d="M16,16 L108,16 L84,42 L42,42 L42,84 L16,108 Z" fill="url(#layer-c-heraldic-enamel)" stroke="url(#layer-c-heraldic-mV)" stroke-width="3"/>
+      <path d="M44,22 L59,44 L44,66 L29,44 Z" transform="rotate(-45 44 44)" fill="url(#layer-c-heraldic-gem)" stroke="#fff8de" stroke-width="1.4"/>
+      <path d="M84,42 L134,42 M42,84 L42,134" stroke="#fff8de" stroke-width="1.8" opacity="0.8"/></g>
+      <g transform="translate(720,0) scale(-1,1)">
+      <path d="M16,16 L108,16 L84,42 L42,42 L42,84 L16,108 Z" fill="url(#layer-c-heraldic-enamel)" stroke="url(#layer-c-heraldic-mV)" stroke-width="3"/>
+      <path d="M44,22 L59,44 L44,66 L29,44 Z" transform="rotate(-45 44 44)" fill="url(#layer-c-heraldic-gem)" stroke="#fff8de" stroke-width="1.4"/>
+      <path d="M84,42 L134,42 M42,84 L42,134" stroke="#fff8de" stroke-width="1.8" opacity="0.8"/></g>
+      <g transform="translate(0,1280) scale(1,-1)">
+      <path d="M16,16 L108,16 L84,42 L42,42 L42,84 L16,108 Z" fill="url(#layer-c-heraldic-enamel)" stroke="url(#layer-c-heraldic-mV)" stroke-width="3"/>
+      <path d="M44,22 L59,44 L44,66 L29,44 Z" transform="rotate(-45 44 44)" fill="url(#layer-c-heraldic-gem)" stroke="#fff8de" stroke-width="1.4"/>
+      <path d="M84,42 L134,42 M42,84 L42,134" stroke="#fff8de" stroke-width="1.8" opacity="0.8"/></g>
+      <g transform="translate(720,1280) scale(-1,-1)">
+      <path d="M16,16 L108,16 L84,42 L42,42 L42,84 L16,108 Z" fill="url(#layer-c-heraldic-enamel)" stroke="url(#layer-c-heraldic-mV)" stroke-width="3"/>
+      <path d="M44,22 L59,44 L44,66 L29,44 Z" transform="rotate(-45 44 44)" fill="url(#layer-c-heraldic-gem)" stroke="#fff8de" stroke-width="1.4"/>
+      <path d="M84,42 L134,42 M42,84 L42,134" stroke="#fff8de" stroke-width="1.8" opacity="0.8"/></g>
+    </g>
+      <g filter="url(#layer-c-heraldic-sh)">
+        <!-- 左悬纹章旗 -->
+        <path d="M100,36 H166 V116 L133,144 L100,116 Z" fill="url(#layer-c-heraldic-enamel)" stroke="url(#layer-c-heraldic-mV)" stroke-width="2.8"/>
+        <path d="M107,42 H159 V112 L133,134 L107,112 Z" fill="none" stroke="#fff8de" stroke-width="1.2" opacity="0.72"/>
+        <circle cx="133" cy="84" r="14" fill="none" stroke="#ffe394" stroke-width="1.8"/>
+        <path d="M133,63 L138.2,78.8 L154,84 L138.2,89.2 L133,105 L127.8,89.2 L112,84 L127.8,78.8 Z" fill="#fff8de" opacity="0.92"/>
+        <!-- 右悬纹章旗 -->
+        <path d="M554,36 H620 V116 L587,144 L554,116 Z" fill="url(#layer-c-heraldic-enamel)" stroke="url(#layer-c-heraldic-mV)" stroke-width="2.8"/>
+        <path d="M561,42 H613 V112 L587,134 L561,112 Z" fill="none" stroke="#fff8de" stroke-width="1.2" opacity="0.72"/>
+        <circle cx="587" cy="84" r="5" fill="#fff8de"/>
+        <g stroke="#ffe394" stroke-width="1.8" fill="none">
+          <ellipse cx="587" cy="69" rx="4.5" ry="9"/>
+          <ellipse cx="587" cy="99" rx="4.5" ry="9"/>
+          <ellipse cx="572" cy="84" rx="9" ry="4.5"/>
+          <ellipse cx="602" cy="84" rx="9" ry="4.5"/>
+          <ellipse cx="576" cy="73" rx="4" ry="8" transform="rotate(-45 576 73)"/>
+          <ellipse cx="598" cy="73" rx="4" ry="8" transform="rotate(45 598 73)"/>
+          <ellipse cx="576" cy="95" rx="4" ry="8" transform="rotate(45 576 95)"/>
+          <ellipse cx="598" cy="95" rx="4" ry="8" transform="rotate(-45 598 95)"/>
+        </g>
+      </g>
+  
+  
+  
+</svg>

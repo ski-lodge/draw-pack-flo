@@ -19,6 +19,8 @@ import {
   PRISM_PLAQUE,
   SECRET_PLAQUE,
 } from './cards-config.js';
+import { setRemoteFrameLayers } from './render/card-frame-composer.js';
+import { invalidateCardTextures } from './textures.js';
 
 const THEME_BY_NAME = Object.fromEntries(PACK_THEMES.map((t) => [t.name, t]));
 
@@ -1008,6 +1010,9 @@ function hydrateRemoteCard(rc, resolveUrl) {
   if (rc.voiceSpeaker) card.voiceSpeaker = String(rc.voiceSpeaker).trim();
   if (rc.voiceLineJp) card.voiceLineJp = String(rc.voiceLineJp).trim();
   if (rc.voiceLineCn) card.voiceLineCn = String(rc.voiceLineCn).trim();
+  if (rc.frameConfig && typeof rc.frameConfig === 'object') card.frameConfig = rc.frameConfig;
+  const customFrameUrl = resolveUrl(rc.customFrameUrl);
+  if (customFrameUrl) card.customFrameUrl = customFrameUrl;
   return card;
 }
 
@@ -1026,6 +1031,16 @@ export function applyRemoteCatalog(bootstrapData, { resolveUrl = (u) => u } = {}
   if (!bootstrapData || !Array.isArray(bootstrapData.packs)) {
     return getCatalogMeta();
   }
+
+  if (Array.isArray(bootstrapData.frameLayers)) {
+    setRemoteFrameLayers(
+      bootstrapData.frameLayers.map((fl) => ({
+        ...fl,
+        url: resolveUrl(fl.url),
+      }))
+    );
+  }
+  invalidateCardTextures();
 
   const remoteIpById = new Map();
   for (const rip of bootstrapData.ips || []) {

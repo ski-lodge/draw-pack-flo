@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1280" width="720" height="1280">
+  
+  <defs>
+    <linearGradient id="layer-a-prism_edge-mV" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f0fffc"/>
+      <stop offset="22%" stop-color="#58ebd6"/>
+      <stop offset="48%" stop-color="#3c6896"/>
+      <stop offset="72%" stop-color="#d5b8ff"/>
+      <stop offset="90%" stop-color="#58ebd6"/>
+      <stop offset="100%" stop-color="#3c6896"/>
+    </linearGradient>
+    <linearGradient id="layer-a-prism_edge-mH" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#3c6896"/>
+      <stop offset="18%" stop-color="#f0fffc"/>
+      <stop offset="50%" stop-color="#58ebd6"/>
+      <stop offset="82%" stop-color="#f0fffc"/>
+      <stop offset="100%" stop-color="#3c6896"/>
+    </linearGradient>
+    <linearGradient id="layer-a-prism_edge-mEdge" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f0fffc"/>
+      <stop offset="30%" stop-color="#58ebd6"/>
+      <stop offset="55%" stop-color="#3c6896"/>
+      <stop offset="80%" stop-color="#d5b8ff"/>
+      <stop offset="100%" stop-color="#102230"/>
+    </linearGradient>
+    <linearGradient id="layer-a-prism_edge-enamel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#102432" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#09111c" stop-opacity="0.93"/>
+    </linearGradient>
+    <linearGradient id="layer-a-prism_edge-gem" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f0fffc"/>
+      <stop offset="48%" stop-color="#00f5d4"/>
+      <stop offset="100%" stop-color="#f472b6"/>
+    </linearGradient>
+    <linearGradient id="layer-a-prism_edge-prism" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8d6" stop-opacity="0"/>
+      <stop offset="18%" stop-color="#7bfce6" stop-opacity="0.72"/>
+      <stop offset="36%" stop-color="#ffd97d" stop-opacity="0.82"/>
+      <stop offset="54%" stop-color="#f472b6" stop-opacity="0.72"/>
+      <stop offset="72%" stop-color="#93c5fd" stop-opacity="0.78"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="layer-a-prism_edge-prismR" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="26%" stop-color="#f472b6" stop-opacity="0.68"/>
+      <stop offset="52%" stop-color="#67e8f9" stop-opacity="0.82"/>
+      <stop offset="78%" stop-color="#fde047" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="layer-a-prism_edge-sh" x="-12%" y="-12%" width="124%" height="124%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000000" flood-opacity="0.72"/>
+    </filter>
+    <filter id="layer-a-prism_edge-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  
+  
+  
+  
+      <g opacity="0.9">
+        <rect x="10" y="10" width="700" height="1260" rx="22" fill="none" stroke="url(#layer-a-prism_edge-prism)" stroke-width="6.5"/>
+        <rect x="10" y="10" width="700" height="1260" rx="22" fill="none" stroke="url(#layer-a-prism_edge-prismR)" stroke-width="3.2" opacity="0.8"/>
+        <path d="M490,6 L492.5,19.5 L506,22 L492.5,24.5 L490,38 L487.5,24.5 L474,22 L487.5,19.5 Z" fill="#ffffff" filter="url(#layer-a-prism_edge-glow)"/>
+        <path d="M22,327 L24.2,337.8 L35,340 L24.2,342.2 L22,353 L19.8,342.2 L9,340 L19.8,337.8 Z" fill="#fff8d6" filter="url(#layer-a-prism_edge-glow)"/>
+        <path d="M698,906 L700.4,917.6 L712,920 L700.4,922.4 L698,934 L695.6,922.4 L684,920 L695.6,917.6 Z" fill="#d8fff8" filter="url(#layer-a-prism_edge-glow)"/>
+        <path d="M210,1244 L212.2,1253.8 L222,1256 L212.2,1258.2 L210,1268 L207.8,1258.2 L198,1256 L207.8,1253.8 Z" fill="#ffffff" filter="url(#layer-a-prism_edge-glow)"/>
+      </g>
+  
+</svg>

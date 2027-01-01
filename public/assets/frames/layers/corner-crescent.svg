@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1280" width="720" height="1280">
+  
+  <defs>
+    <linearGradient id="layer-c-crescent-mV" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8de"/>
+      <stop offset="22%" stop-color="#dfb256"/>
+      <stop offset="48%" stop-color="#8c611e"/>
+      <stop offset="72%" stop-color="#f7dc94"/>
+      <stop offset="90%" stop-color="#dfb256"/>
+      <stop offset="100%" stop-color="#8c611e"/>
+    </linearGradient>
+    <linearGradient id="layer-c-crescent-mH" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#8c611e"/>
+      <stop offset="18%" stop-color="#fff8de"/>
+      <stop offset="50%" stop-color="#dfb256"/>
+      <stop offset="82%" stop-color="#fff8de"/>
+      <stop offset="100%" stop-color="#8c611e"/>
+    </linearGradient>
+    <linearGradient id="layer-c-crescent-mEdge" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fff8de"/>
+      <stop offset="30%" stop-color="#dfb256"/>
+      <stop offset="55%" stop-color="#8c611e"/>
+      <stop offset="80%" stop-color="#f7dc94"/>
+      <stop offset="100%" stop-color="#3d270a"/>
+    </linearGradient>
+    <linearGradient id="layer-c-crescent-enamel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#261d34" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#14101f" stop-opacity="0.9500000000000001"/>
+    </linearGradient>
+    <linearGradient id="layer-c-crescent-gem" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff9e6"/>
+      <stop offset="48%" stop-color="#ffd166"/>
+      <stop offset="100%" stop-color="#f472b6"/>
+    </linearGradient>
+    <linearGradient id="layer-c-crescent-prism" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8d6" stop-opacity="0"/>
+      <stop offset="18%" stop-color="#7bfce6" stop-opacity="0.72"/>
+      <stop offset="36%" stop-color="#ffd97d" stop-opacity="0.82"/>
+      <stop offset="54%" stop-color="#f472b6" stop-opacity="0.72"/>
+      <stop offset="72%" stop-color="#93c5fd" stop-opacity="0.78"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="layer-c-crescent-prismR" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="26%" stop-color="#f472b6" stop-opacity="0.68"/>
+      <stop offset="52%" stop-color="#67e8f9" stop-opacity="0.82"/>
+      <stop offset="78%" stop-color="#fde047" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="layer-c-crescent-sh" x="-12%" y="-12%" width="124%" height="124%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000000" flood-opacity="0.72"/>
+    </filter>
+    <filter id="layer-c-crescent-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  
+  
+    <g filter="url(#layer-c-crescent-sh)">
+      <g>
+      <path d="M26,120 C26,64 64,26 120,26" fill="none" stroke="url(#layer-c-crescent-mV)" stroke-width="3"/>
+      <path d="M38,136 C44,78 78,44 136,38" fill="none" stroke="#fff8de" stroke-width="1.4" opacity="0.7"/>
+      <path d="M54,38 A20,20 0 1,0 74,72 A15,15 0 1,1 54,38 Z" fill="url(#layer-c-crescent-gem)" stroke="#fff8de" stroke-width="1"/>
+      <circle cx="96" cy="54" r="3" fill="#ffe394"/>
+      <circle cx="54" cy="96" r="3" fill="#ffe394"/>
+      <path d="M84,75 L86.6,81.4 L93,84 L86.6,86.6 L84,93 L81.4,86.6 L75,84 L81.4,81.4 Z" fill="#fff8de"/></g>
+      <g transform="translate(720,0) scale(-1,1)">
+      <path d="M26,120 C26,64 64,26 120,26" fill="none" stroke="url(#layer-c-crescent-mV)" stroke-width="3"/>
+      <path d="M38,136 C44,78 78,44 136,38" fill="none" stroke="#fff8de" stroke-width="1.4" opacity="0.7"/>
+      <path d="M54,38 A20,20 0 1,0 74,72 A15,15 0 1,1 54,38 Z" fill="url(#layer-c-crescent-gem)" stroke="#fff8de" stroke-width="1"/>
+      <circle cx="96" cy="54" r="3" fill="#ffe394"/>
+      <circle cx="54" cy="96" r="3" fill="#ffe394"/>
+      <path d="M84,75 L86.6,81.4 L93,84 L86.6,86.6 L84,93 L81.4,86.6 L75,84 L81.4,81.4 Z" fill="#fff8de"/></g>
+      <g transform="translate(0,1280) scale(1,-1)">
+      <path d="M26,120 C26,64 64,26 120,26" fill="none" stroke="url(#layer-c-crescent-mV)" stroke-width="3"/>
+      <path d="M38,136 C44,78 78,44 136,38" fill="none" stroke="#fff8de" stroke-width="1.4" opacity="0.7"/>
+      <path d="M54,38 A20,20 0 1,0 74,72 A15,15 0 1,1 54,38 Z" fill="url(#layer-c-crescent-gem)" stroke="#fff8de" stroke-width="1"/>
+      <circle cx="96" cy="54" r="3" fill="#ffe394"/>
+      <circle cx="54" cy="96" r="3" fill="#ffe394"/>
+      <path d="M84,75 L86.6,81.4 L93,84 L86.6,86.6 L84,93 L81.4,86.6 L75,84 L81.4,81.4 Z" fill="#fff8de"/></g>
+      <g transform="translate(720,1280) scale(-1,-1)">
+      <path d="M26,120 C26,64 64,26 120,26" fill="none" stroke="url(#layer-c-crescent-mV)" stroke-width="3"/>
+      <path d="M38,136 C44,78 78,44 136,38" fill="none" stroke="#fff8de" stroke-width="1.4" opacity="0.7"/>
+      <path d="M54,38 A20,20 0 1,0 74,72 A15,15 0 1,1 54,38 Z" fill="url(#layer-c-crescent-gem)" stroke="#fff8de" stroke-width="1"/>
+      <circle cx="96" cy="54" r="3" fill="#ffe394"/>
+      <circle cx="54" cy="96" r="3" fill="#ffe394"/>
+      <path d="M84,75 L86.6,81.4 L93,84 L86.6,86.6 L84,93 L81.4,86.6 L75,84 L81.4,81.4 Z" fill="#fff8de"/></g>
+    </g>
+  
+  
+  
+</svg>

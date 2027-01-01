@@ -1,0 +1,161 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1280" width="720" height="1280">
+  
+  <defs>
+    <linearGradient id="preset-holo-mV" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fcf4ff"/>
+      <stop offset="22%" stop-color="#c496f2"/>
+      <stop offset="48%" stop-color="#6b429e"/>
+      <stop offset="72%" stop-color="#ebd4ff"/>
+      <stop offset="90%" stop-color="#c496f2"/>
+      <stop offset="100%" stop-color="#6b429e"/>
+    </linearGradient>
+    <linearGradient id="preset-holo-mH" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6b429e"/>
+      <stop offset="18%" stop-color="#fcf4ff"/>
+      <stop offset="50%" stop-color="#c496f2"/>
+      <stop offset="82%" stop-color="#fcf4ff"/>
+      <stop offset="100%" stop-color="#6b429e"/>
+    </linearGradient>
+    <linearGradient id="preset-holo-mEdge" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fcf4ff"/>
+      <stop offset="30%" stop-color="#c496f2"/>
+      <stop offset="55%" stop-color="#6b429e"/>
+      <stop offset="80%" stop-color="#ebd4ff"/>
+      <stop offset="100%" stop-color="#281442"/>
+    </linearGradient>
+    <linearGradient id="preset-holo-enamel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#24143c" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#120a21" stop-opacity="0.9500000000000001"/>
+    </linearGradient>
+    <linearGradient id="preset-holo-gem" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fdf4ff"/>
+      <stop offset="48%" stop-color="#c084fc"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="preset-holo-prism" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8d6" stop-opacity="0"/>
+      <stop offset="18%" stop-color="#7bfce6" stop-opacity="0.72"/>
+      <stop offset="36%" stop-color="#ffd97d" stop-opacity="0.82"/>
+      <stop offset="54%" stop-color="#f472b6" stop-opacity="0.72"/>
+      <stop offset="72%" stop-color="#93c5fd" stop-opacity="0.78"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="preset-holo-prismR" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="26%" stop-color="#f472b6" stop-opacity="0.68"/>
+      <stop offset="52%" stop-color="#67e8f9" stop-opacity="0.82"/>
+      <stop offset="78%" stop-color="#fde047" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="preset-holo-sh" x="-12%" y="-12%" width="124%" height="124%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000000" flood-opacity="0.72"/>
+    </filter>
+    <filter id="preset-holo-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  
+      
+    <g filter="url(#preset-holo-sh)">
+      <!-- 外倒角暗影与主金属槽 -->
+      <path fill-rule="evenodd" fill="url(#preset-holo-enamel)"
+        d="M28,10 H692 Q710,10 710,28 V1252 Q710,1270 692,1270 H28 Q10,1270 10,1252 V28 Q10,10 28,10 Z
+           M44,36 H676 Q684,36 684,44 V1236 Q684,1244 676,1244 H44 Q36,1244 36,1236 V44 Q36,36 44,36 Z"/>
+      <rect x="11" y="11" width="698" height="1258" rx="22" fill="none" stroke="url(#preset-holo-mV)" stroke-width="5.5"/>
+      <rect x="17" y="17" width="686" height="1246" rx="18" fill="none" stroke="#281442" stroke-width="2"/>
+      <rect x="35" y="35" width="650" height="1210" rx="12" fill="none" stroke="url(#preset-holo-mEdge)" stroke-width="3.2"/>
+      <rect x="40" y="40" width="640" height="1200" rx="9" fill="none" stroke="#281442" stroke-width="1.3" opacity="0.85"/>
+    </g>
+      <g filter="url(#preset-holo-sh)">
+        <path d="M230,36 C272,16 322,18 360,54 C398,18 448,16 490,36" fill="none" stroke="url(#preset-holo-mH)" stroke-width="3.2"/>
+        <path d="M284,22 C310,6 340,12 360,36 C380,12 410,6 436,22" fill="none" stroke="#fcf4ff" stroke-width="1.8"/>
+        <path d="M360,21 L364,30 L373,34 L364,38 L360,47 L356,38 L347,34 L356,30 Z" fill="url(#preset-holo-gem)" stroke="#fcf4ff" stroke-width="1"/>
+        <circle cx="23" cy="140" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="697" cy="140" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="23" cy="176" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="697" cy="176" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="23" cy="212" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="697" cy="212" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="23" cy="248" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="697" cy="248" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="23" cy="284" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="697" cy="284" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="23" cy="320" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="697" cy="320" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="23" cy="356" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="697" cy="356" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="23" cy="392" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="697" cy="392" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="23" cy="428" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="697" cy="428" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="23" cy="464" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="697" cy="464" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="23" cy="500" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="697" cy="500" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="23" cy="536" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="697" cy="536" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="23" cy="572" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="697" cy="572" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="23" cy="716" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="697" cy="716" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="23" cy="752" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="697" cy="752" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="23" cy="788" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="697" cy="788" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="23" cy="824" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="697" cy="824" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="23" cy="860" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="697" cy="860" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="23" cy="896" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="697" cy="896" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="23" cy="932" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="697" cy="932" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="23" cy="968" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="697" cy="968" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="23" cy="1004" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="697" cy="1004" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="23" cy="1040" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="697" cy="1040" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="23" cy="1076" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="697" cy="1076" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="23" cy="1112" r="2.2" fill="#fcf4ff" opacity="0.72"/><circle cx="697" cy="1112" r="2.2" fill="#fcf4ff" opacity="0.72"/>
+        <path d="M40,220 C58,250 58,290 40,320 M40,940 C58,970 58,1010 40,1040" fill="none" stroke="url(#preset-holo-mV)" stroke-width="2" opacity="0.78"/>
+        <path d="M680,220 C662,250 662,290 680,320 M680,940 C662,970 662,1010 680,1040" fill="none" stroke="url(#preset-holo-mV)" stroke-width="2" opacity="0.78"/>
+      </g>
+      
+    <g filter="url(#preset-holo-sh)">
+      <path d="M12,592 L38,640 L12,688 L22,640 Z" fill="url(#preset-holo-mEdge)" stroke="#fcf4ff" stroke-width="1.3"/>
+      <path d="M22,616 L46,640 L22,664 L10,640 Z" fill="url(#preset-holo-enamel)" stroke="url(#preset-holo-mV)" stroke-width="2.4"/>
+      <path d="M24,629 L30.5,640 L24,651 L17.5,640 Z" fill="url(#preset-holo-gem)" stroke="#fcf4ff" stroke-width="1"/>
+      <path d="M708,592 L682,640 L708,688 L698,640 Z" fill="url(#preset-holo-mEdge)" stroke="#fcf4ff" stroke-width="1.3"/>
+      <path d="M698,616 L674,640 L698,664 L710,640 Z" fill="url(#preset-holo-enamel)" stroke="url(#preset-holo-mV)" stroke-width="2.4"/>
+      <path d="M696,629 L702.5,640 L696,651 L689.5,640 Z" fill="url(#preset-holo-gem)" stroke="#fcf4ff" stroke-width="1"/>
+    </g>
+  
+    <g filter="url(#preset-holo-sh)">
+      <g>
+      <path d="M36,36 A76,76 0 0,0 112,36 M36,36 A110,110 0 0,0 146,36" fill="none" stroke="url(#preset-holo-mV)" stroke-width="1.8" opacity="0.72"/>
+      <path d="M36,36 L112,112 M36,36 L128,74 M36,36 L74,128" stroke="#d8b4fe" stroke-width="1.1" opacity="0.58"/>
+      <circle cx="48" cy="48" r="14" fill="url(#preset-holo-enamel)" stroke="url(#preset-holo-mV)" stroke-width="2.6"/>
+      <path d="M48,36 L51.4,44.6 L60,48 L51.4,51.4 L48,60 L44.6,51.4 L36,48 L44.6,44.6 Z" fill="url(#preset-holo-gem)"/>
+      <path d="M96,85 L99,93 L107,96 L99,99 L96,107 L93,99 L85,96 L93,93 Z" fill="#fcf4ff" opacity="0.88"/></g>
+      <g transform="translate(720,0) scale(-1,1)">
+      <path d="M36,36 A76,76 0 0,0 112,36 M36,36 A110,110 0 0,0 146,36" fill="none" stroke="url(#preset-holo-mV)" stroke-width="1.8" opacity="0.72"/>
+      <path d="M36,36 L112,112 M36,36 L128,74 M36,36 L74,128" stroke="#d8b4fe" stroke-width="1.1" opacity="0.58"/>
+      <circle cx="48" cy="48" r="14" fill="url(#preset-holo-enamel)" stroke="url(#preset-holo-mV)" stroke-width="2.6"/>
+      <path d="M48,36 L51.4,44.6 L60,48 L51.4,51.4 L48,60 L44.6,51.4 L36,48 L44.6,44.6 Z" fill="url(#preset-holo-gem)"/>
+      <path d="M96,85 L99,93 L107,96 L99,99 L96,107 L93,99 L85,96 L93,93 Z" fill="#fcf4ff" opacity="0.88"/></g>
+      <g transform="translate(0,1280) scale(1,-1)">
+      <path d="M36,36 A76,76 0 0,0 112,36 M36,36 A110,110 0 0,0 146,36" fill="none" stroke="url(#preset-holo-mV)" stroke-width="1.8" opacity="0.72"/>
+      <path d="M36,36 L112,112 M36,36 L128,74 M36,36 L74,128" stroke="#d8b4fe" stroke-width="1.1" opacity="0.58"/>
+      <circle cx="48" cy="48" r="14" fill="url(#preset-holo-enamel)" stroke="url(#preset-holo-mV)" stroke-width="2.6"/>
+      <path d="M48,36 L51.4,44.6 L60,48 L51.4,51.4 L48,60 L44.6,51.4 L36,48 L44.6,44.6 Z" fill="url(#preset-holo-gem)"/>
+      <path d="M96,85 L99,93 L107,96 L99,99 L96,107 L93,99 L85,96 L93,93 Z" fill="#fcf4ff" opacity="0.88"/></g>
+      <g transform="translate(720,1280) scale(-1,-1)">
+      <path d="M36,36 A76,76 0 0,0 112,36 M36,36 A110,110 0 0,0 146,36" fill="none" stroke="url(#preset-holo-mV)" stroke-width="1.8" opacity="0.72"/>
+      <path d="M36,36 L112,112 M36,36 L128,74 M36,36 L74,128" stroke="#d8b4fe" stroke-width="1.1" opacity="0.58"/>
+      <circle cx="48" cy="48" r="14" fill="url(#preset-holo-enamel)" stroke="url(#preset-holo-mV)" stroke-width="2.6"/>
+      <path d="M48,36 L51.4,44.6 L60,48 L51.4,51.4 L48,60 L44.6,51.4 L36,48 L44.6,44.6 Z" fill="url(#preset-holo-gem)"/>
+      <path d="M96,85 L99,93 L107,96 L99,99 L96,107 L93,99 L85,96 L93,93 Z" fill="#fcf4ff" opacity="0.88"/></g>
+    </g>
+  
+      <g filter="url(#preset-holo-sh)">
+        <path d="M74,1124 L152,1114 V1210 L74,1200 L98,1162 Z" fill="url(#preset-holo-enamel)" stroke="url(#preset-holo-mV)" stroke-width="3"/>
+        <path d="M646,1124 L568,1114 V1210 L646,1200 L622,1162 Z" fill="url(#preset-holo-enamel)" stroke="url(#preset-holo-mV)" stroke-width="3"/>
+        <rect x="138" y="1096" width="444" height="126" rx="18" fill="url(#preset-holo-enamel)" stroke="url(#preset-holo-mH)" stroke-width="4"/>
+        <rect x="148" y="1106" width="424" height="106" rx="12" fill="none" stroke="url(#preset-holo-mV)" stroke-width="1.6" opacity="0.85"/>
+        <path d="M360,1082 L374,1096 L360,1110 L346,1096 Z" fill="url(#preset-holo-gem)" stroke="#fcf4ff" stroke-width="1.4"/>
+        <path d="M360,1210 L372,1222 L360,1234 L348,1222 Z" fill="url(#preset-holo-gem)" stroke="#fcf4ff" stroke-width="1.4"/>
+      </g>
+  
+      <g stroke="#d8b4fe" stroke-width="1.4" fill="none" opacity="0.78" filter="url(#preset-holo-glow)">
+        
+          <path d="M24,172 L29,180 L24,188 L19,180 Z"/>
+          <path d="M696,172 L701,180 L696,188 L691,180 Z"/>
+          <line x1="20" y1="200" x2="28" y2="200"/><line x1="692" y1="200" x2="700" y2="200"/>
+          <path d="M24,237 L29,245 L24,253 L19,245 Z"/>
+          <path d="M696,237 L701,245 L696,253 L691,245 Z"/>
+          
+          <path d="M24,302 L29,310 L24,318 L19,310 Z"/>
+          <path d="M696,302 L701,310 L696,318 L691,310 Z"/>
+          <line x1="20" y1="330" x2="28" y2="330"/><line x1="692" y1="330" x2="700" y2="330"/>
+          <path d="M24,367 L29,375 L24,383 L19,375 Z"/>
+          <path d="M696,367 L701,375 L696,383 L691,375 Z"/>
+          
+          <path d="M24,432 L29,440 L24,448 L19,440 Z"/>
+          <path d="M696,432 L701,440 L696,448 L691,440 Z"/>
+          <line x1="20" y1="460" x2="28" y2="460"/><line x1="692" y1="460" x2="700" y2="460"/>
+          <path d="M24,497 L29,505 L24,513 L19,505 Z"/>
+          <path d="M696,497 L701,505 L696,513 L691,505 Z"/>
+          
+          <path d="M24,752 L29,760 L24,768 L19,760 Z"/>
+          <path d="M696,752 L701,760 L696,768 L691,760 Z"/>
+          <line x1="20" y1="780" x2="28" y2="780"/><line x1="692" y1="780" x2="700" y2="780"/>
+          <path d="M24,817 L29,825 L24,833 L19,825 Z"/>
+          <path d="M696,817 L701,825 L696,833 L691,825 Z"/>
+          
+          <path d="M24,882 L29,890 L24,898 L19,890 Z"/>
+          <path d="M696,882 L701,890 L696,898 L691,890 Z"/>
+          <line x1="20" y1="910" x2="28" y2="910"/><line x1="692" y1="910" x2="700" y2="910"/>
+          <path d="M24,947 L29,955 L24,963 L19,955 Z"/>
+          <path d="M696,947 L701,955 L696,963 L691,955 Z"/>
+          
+          <path d="M24,1012 L29,1020 L24,1028 L19,1020 Z"/>
+          <path d="M696,1012 L701,1020 L696,1028 L691,1020 Z"/>
+          <line x1="20" y1="1040" x2="28" y2="1040"/><line x1="692" y1="1040" x2="700" y2="1040"/>
+      </g>
+  
+</svg>

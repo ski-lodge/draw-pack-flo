@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1280" width="720" height="1280">
+  
+  <defs>
+    <linearGradient id="preset-live-mV" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f0fffc"/>
+      <stop offset="22%" stop-color="#58ebd6"/>
+      <stop offset="48%" stop-color="#3c6896"/>
+      <stop offset="72%" stop-color="#d5b8ff"/>
+      <stop offset="90%" stop-color="#58ebd6"/>
+      <stop offset="100%" stop-color="#3c6896"/>
+    </linearGradient>
+    <linearGradient id="preset-live-mH" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#3c6896"/>
+      <stop offset="18%" stop-color="#f0fffc"/>
+      <stop offset="50%" stop-color="#58ebd6"/>
+      <stop offset="82%" stop-color="#f0fffc"/>
+      <stop offset="100%" stop-color="#3c6896"/>
+    </linearGradient>
+    <linearGradient id="preset-live-mEdge" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f0fffc"/>
+      <stop offset="30%" stop-color="#58ebd6"/>
+      <stop offset="55%" stop-color="#3c6896"/>
+      <stop offset="80%" stop-color="#d5b8ff"/>
+      <stop offset="100%" stop-color="#102230"/>
+    </linearGradient>
+    <linearGradient id="preset-live-enamel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#102432" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#09111c" stop-opacity="0.93"/>
+    </linearGradient>
+    <linearGradient id="preset-live-gem" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f0fffc"/>
+      <stop offset="48%" stop-color="#00f5d4"/>
+      <stop offset="100%" stop-color="#f472b6"/>
+    </linearGradient>
+    <linearGradient id="preset-live-prism" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8d6" stop-opacity="0"/>
+      <stop offset="18%" stop-color="#7bfce6" stop-opacity="0.72"/>
+      <stop offset="36%" stop-color="#ffd97d" stop-opacity="0.82"/>
+      <stop offset="54%" stop-color="#f472b6" stop-opacity="0.72"/>
+      <stop offset="72%" stop-color="#93c5fd" stop-opacity="0.78"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="preset-live-prismR" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="26%" stop-color="#f472b6" stop-opacity="0.68"/>
+      <stop offset="52%" stop-color="#67e8f9" stop-opacity="0.82"/>
+      <stop offset="78%" stop-color="#fde047" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="preset-live-sh" x="-12%" y="-12%" width="124%" height="124%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000000" flood-opacity="0.72"/>
+    </filter>
+    <filter id="preset-live-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  
+    <g filter="url(#preset-live-sh)">
+      <path fill-rule="evenodd" fill="url(#preset-live-enamel)"
+        d="M36,10 H684 L710,36 V1244 L684,1270 H36 L10,1244 V36 Z
+           M48,30 H672 L690,48 V1232 L672,1250 H48 L30,1232 V48 Z"/>
+      <path d="M36,10 H684 L710,36 V1244 L684,1270 H36 L10,1244 V36 Z" fill="none" stroke="url(#preset-live-mV)" stroke-width="4.5"/>
+      <path d="M48,30 H672 L690,48 V1232 L672,1250 H48 L30,1232 V48 Z" fill="none" stroke="url(#preset-live-prism)" stroke-width="2.8"/>
+      <!-- 顶部棱镜星环 -->
+      <path d="M270,10 L360,46 L450,10" fill="none" stroke="url(#preset-live-mH)" stroke-width="2.8"/>
+      <path d="M312,10 L360,34 L408,10" fill="url(#preset-live-enamel)" stroke="#f0fffc" stroke-width="1.8"/>
+      <path d="M360,12 L363.8,22.2 L374,26 L363.8,29.8 L360,40 L356.2,29.8 L346,26 L356.2,22.2 Z" fill="url(#preset-live-gem)" filter="url(#preset-live-glow)"/>
+      <!-- 侧边棱面光标 -->
+      <path d="M10,602 L34,640 L10,678" fill="url(#preset-live-enamel)" stroke="url(#preset-live-mV)" stroke-width="2.6"/>
+      <path d="M710,602 L686,640 L710,678" fill="url(#preset-live-enamel)" stroke="url(#preset-live-mV)" stroke-width="2.6"/>
+      <path d="M22,631 L24.8,637.2 L31,640 L24.8,642.8 L22,649 L19.2,642.8 L13,640 L19.2,637.2 Z" fill="url(#preset-live-gem)"/>
+      <path d="M698,631 L700.8,637.2 L707,640 L700.8,642.8 L698,649 L695.2,642.8 L689,640 L695.2,637.2 Z" fill="url(#preset-live-gem)"/>
+    </g>
+  
+    <g filter="url(#preset-live-sh)">
+      <g>
+    <polygon points="16,16 118,16 86,34 34,34 34,86 16,118" fill="url(#preset-live-enamel)" stroke="url(#preset-live-mV)" stroke-width="2.6"/>
+    <polygon points="28,28 74,28 48,54 28,74" fill="url(#preset-live-gem)" opacity="0.85" stroke="#f0fffc" stroke-width="1.2"/>
+    <polygon points="94,46 116,42 104,64" fill="url(#preset-live-gem)" opacity="0.75"/>
+    <polygon points="46,94 64,104 42,116" fill="url(#preset-live-gem)" opacity="0.75"/>
+    <path d="M74,74 L126,126" stroke="url(#preset-live-prism)" stroke-width="1.8" opacity="0.75"/></g>
+      <g transform="translate(720,0) scale(-1,1)">
+    <polygon points="16,16 118,16 86,34 34,34 34,86 16,118" fill="url(#preset-live-enamel)" stroke="url(#preset-live-mV)" stroke-width="2.6"/>
+    <polygon points="28,28 74,28 48,54 28,74" fill="url(#preset-live-gem)" opacity="0.85" stroke="#f0fffc" stroke-width="1.2"/>
+    <polygon points="94,46 116,42 104,64" fill="url(#preset-live-gem)" opacity="0.75"/>
+    <polygon points="46,94 64,104 42,116" fill="url(#preset-live-gem)" opacity="0.75"/>
+    <path d="M74,74 L126,126" stroke="url(#preset-live-prism)" stroke-width="1.8" opacity="0.75"/></g>
+      <g transform="translate(0,1280) scale(1,-1)">
+    <polygon points="16,16 118,16 86,34 34,34 34,86 16,118" fill="url(#preset-live-enamel)" stroke="url(#preset-live-mV)" stroke-width="2.6"/>
+    <polygon points="28,28 74,28 48,54 28,74" fill="url(#preset-live-gem)" opacity="0.85" stroke="#f0fffc" stroke-width="1.2"/>
+    <polygon points="94,46 116,42 104,64" fill="url(#preset-live-gem)" opacity="0.75"/>
+    <polygon points="46,94 64,104 42,116" fill="url(#preset-live-gem)" opacity="0.75"/>
+    <path d="M74,74 L126,126" stroke="url(#preset-live-prism)" stroke-width="1.8" opacity="0.75"/></g>
+      <g transform="translate(720,1280) scale(-1,-1)">
+    <polygon points="16,16 118,16 86,34 34,34 34,86 16,118" fill="url(#preset-live-enamel)" stroke="url(#preset-live-mV)" stroke-width="2.6"/>
+    <polygon points="28,28 74,28 48,54 28,74" fill="url(#preset-live-gem)" opacity="0.85" stroke="#f0fffc" stroke-width="1.2"/>
+    <polygon points="94,46 116,42 104,64" fill="url(#preset-live-gem)" opacity="0.75"/>
+    <polygon points="46,94 64,104 42,116" fill="url(#preset-live-gem)" opacity="0.75"/>
+    <path d="M74,74 L126,126" stroke="url(#preset-live-prism)" stroke-width="1.8" opacity="0.75"/></g>
+    </g>
+  
+    <g filter="url(#preset-live-sh)">
+      <path d="M156,1104 H564 L608,1160 L564,1216 H156 L112,1160 Z"
+        fill="url(#preset-live-enamel)" fill-opacity="0.78" stroke="url(#preset-live-prism)" stroke-width="3.6"/>
+      <path d="M168,1114 H552 L592,1160 L552,1206 H168 L128,1160 Z"
+        fill="none" stroke="#f0fffc" stroke-width="1.3" opacity="0.72"/>
+      <path d="M90,1160 H134 M586,1160 H630" stroke="#7bfce6" stroke-width="2.2"/>
+      <path d="M112,1149 L115,1157 L123,1160 L115,1163 L112,1171 L109,1163 L101,1160 L109,1157 Z" fill="url(#preset-live-gem)" filter="url(#preset-live-glow)"/>
+      <path d="M608,1149 L611,1157 L619,1160 L611,1163 L608,1171 L605,1163 L597,1160 L605,1157 Z" fill="url(#preset-live-gem)" filter="url(#preset-live-glow)"/>
+      <path d="M360,1092 L363.2,1100.8 L372,1104 L363.2,1107.2 L360,1116 L356.8,1107.2 L348,1104 L356.8,1100.8 Z" fill="url(#preset-live-gem)" filter="url(#preset-live-glow)"/>
+    </g>
+  
+    <g filter="url(#preset-live-glow)">
+      <path d="M40,210 Q96,154 152,118" fill="none" stroke="url(#preset-live-prism)" stroke-width="2.2" opacity="0.82"/>
+      <path d="M680,1040 Q624,1096 568,1132" fill="none" stroke="url(#preset-live-prismR)" stroke-width="2.2" opacity="0.82"/>
+      <path d="M626,119 L629.2,130.8 L641,134 L629.2,137.2 L626,149 L622.8,137.2 L611,134 L622.8,130.8 Z" fill="#ffffff"/>
+      <path d="M96,1054 L99,1065 L110,1068 L99,1071 L96,1082 L93,1071 L82,1068 L93,1065 Z" fill="#7bfce6"/>
+      <circle cx="648" cy="180" r="3.5" fill="#00f5d4" opacity="0.85"/>
+      <circle cx="76" cy="240" r="3" fill="#f472b6" opacity="0.8"/>
+      <circle cx="644" cy="960" r="3.2" fill="#00f5d4" opacity="0.85"/>
+      <circle cx="84" cy="988" r="2.6" fill="#ffffff" opacity="0.85"/>
+    </g>
+  
+</svg>

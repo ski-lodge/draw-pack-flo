@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1280" width="720" height="1280">
+  
+  <defs>
+    <linearGradient id="layer-f-filigree-mV" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8de"/>
+      <stop offset="22%" stop-color="#dfb256"/>
+      <stop offset="48%" stop-color="#8c611e"/>
+      <stop offset="72%" stop-color="#f7dc94"/>
+      <stop offset="90%" stop-color="#dfb256"/>
+      <stop offset="100%" stop-color="#8c611e"/>
+    </linearGradient>
+    <linearGradient id="layer-f-filigree-mH" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#8c611e"/>
+      <stop offset="18%" stop-color="#fff8de"/>
+      <stop offset="50%" stop-color="#dfb256"/>
+      <stop offset="82%" stop-color="#fff8de"/>
+      <stop offset="100%" stop-color="#8c611e"/>
+    </linearGradient>
+    <linearGradient id="layer-f-filigree-mEdge" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fff8de"/>
+      <stop offset="30%" stop-color="#dfb256"/>
+      <stop offset="55%" stop-color="#8c611e"/>
+      <stop offset="80%" stop-color="#f7dc94"/>
+      <stop offset="100%" stop-color="#3d270a"/>
+    </linearGradient>
+    <linearGradient id="layer-f-filigree-enamel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#261d34" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#14101f" stop-opacity="0.9500000000000001"/>
+    </linearGradient>
+    <linearGradient id="layer-f-filigree-gem" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff9e6"/>
+      <stop offset="48%" stop-color="#ffd166"/>
+      <stop offset="100%" stop-color="#f472b6"/>
+    </linearGradient>
+    <linearGradient id="layer-f-filigree-prism" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8d6" stop-opacity="0"/>
+      <stop offset="18%" stop-color="#7bfce6" stop-opacity="0.72"/>
+      <stop offset="36%" stop-color="#ffd97d" stop-opacity="0.82"/>
+      <stop offset="54%" stop-color="#f472b6" stop-opacity="0.72"/>
+      <stop offset="72%" stop-color="#93c5fd" stop-opacity="0.78"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="layer-f-filigree-prismR" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="26%" stop-color="#f472b6" stop-opacity="0.68"/>
+      <stop offset="52%" stop-color="#67e8f9" stop-opacity="0.82"/>
+      <stop offset="78%" stop-color="#fde047" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="layer-f-filigree-sh" x="-12%" y="-12%" width="124%" height="124%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000000" flood-opacity="0.72"/>
+    </filter>
+    <filter id="layer-f-filigree-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  
+      
+    <g filter="url(#layer-f-filigree-sh)">
+      <!-- 外倒角暗影与主金属槽 -->
+      <path fill-rule="evenodd" fill="url(#layer-f-filigree-enamel)"
+        d="M28,10 H692 Q710,10 710,28 V1252 Q710,1270 692,1270 H28 Q10,1270 10,1252 V28 Q10,10 28,10 Z
+           M44,36 H676 Q684,36 684,44 V1236 Q684,1244 676,1244 H44 Q36,1244 36,1236 V44 Q36,36 44,36 Z"/>
+      <rect x="11" y="11" width="698" height="1258" rx="22" fill="none" stroke="url(#layer-f-filigree-mV)" stroke-width="5.5"/>
+      <rect x="17" y="17" width="686" height="1246" rx="18" fill="none" stroke="#3d270a" stroke-width="2"/>
+      <rect x="35" y="35" width="650" height="1210" rx="12" fill="none" stroke="url(#layer-f-filigree-mEdge)" stroke-width="3.2"/>
+      <rect x="40" y="40" width="640" height="1200" rx="9" fill="none" stroke="#3d270a" stroke-width="1.3" opacity="0.85"/>
+    </g>
+      <g filter="url(#layer-f-filigree-sh)">
+        <path d="M230,36 C272,16 322,18 360,54 C398,18 448,16 490,36" fill="none" stroke="url(#layer-f-filigree-mH)" stroke-width="3.2"/>
+        <path d="M284,22 C310,6 340,12 360,36 C380,12 410,6 436,22" fill="none" stroke="#fff8de" stroke-width="1.8"/>
+        <path d="M360,21 L364,30 L373,34 L364,38 L360,47 L356,38 L347,34 L356,30 Z" fill="url(#layer-f-filigree-gem)" stroke="#fff8de" stroke-width="1"/>
+        <circle cx="23" cy="140" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="697" cy="140" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="23" cy="176" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="697" cy="176" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="23" cy="212" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="697" cy="212" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="23" cy="248" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="697" cy="248" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="23" cy="284" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="697" cy="284" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="23" cy="320" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="697" cy="320" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="23" cy="356" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="697" cy="356" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="23" cy="392" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="697" cy="392" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="23" cy="428" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="697" cy="428" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="23" cy="464" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="697" cy="464" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="23" cy="500" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="697" cy="500" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="23" cy="536" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="697" cy="536" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="23" cy="572" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="697" cy="572" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="23" cy="716" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="697" cy="716" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="23" cy="752" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="697" cy="752" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="23" cy="788" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="697" cy="788" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="23" cy="824" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="697" cy="824" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="23" cy="860" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="697" cy="860" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="23" cy="896" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="697" cy="896" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="23" cy="932" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="697" cy="932" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="23" cy="968" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="697" cy="968" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="23" cy="1004" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="697" cy="1004" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="23" cy="1040" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="697" cy="1040" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="23" cy="1076" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="697" cy="1076" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="23" cy="1112" r="2.2" fill="#fff8de" opacity="0.72"/><circle cx="697" cy="1112" r="2.2" fill="#fff8de" opacity="0.72"/>
+        <path d="M40,220 C58,250 58,290 40,320 M40,940 C58,970 58,1010 40,1040" fill="none" stroke="url(#layer-f-filigree-mV)" stroke-width="2" opacity="0.78"/>
+        <path d="M680,220 C662,250 662,290 680,320 M680,940 C662,970 662,1010 680,1040" fill="none" stroke="url(#layer-f-filigree-mV)" stroke-width="2" opacity="0.78"/>
+      </g>
+      
+    <g filter="url(#layer-f-filigree-sh)">
+      <path d="M12,592 L38,640 L12,688 L22,640 Z" fill="url(#layer-f-filigree-mEdge)" stroke="#fff8de" stroke-width="1.3"/>
+      <path d="M22,616 L46,640 L22,664 L10,640 Z" fill="url(#layer-f-filigree-enamel)" stroke="url(#layer-f-filigree-mV)" stroke-width="2.4"/>
+      <path d="M24,629 L30.5,640 L24,651 L17.5,640 Z" fill="url(#layer-f-filigree-gem)" stroke="#fff8de" stroke-width="1"/>
+      <path d="M708,592 L682,640 L708,688 L698,640 Z" fill="url(#layer-f-filigree-mEdge)" stroke="#fff8de" stroke-width="1.3"/>
+      <path d="M698,616 L674,640 L698,664 L710,640 Z" fill="url(#layer-f-filigree-enamel)" stroke="url(#layer-f-filigree-mV)" stroke-width="2.4"/>
+      <path d="M696,629 L702.5,640 L696,651 L689.5,640 Z" fill="url(#layer-f-filigree-gem)" stroke="#fff8de" stroke-width="1"/>
+    </g>
+  
+  
+  
+  
+</svg>

@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1280" width="720" height="1280">
+  
+  <defs>
+    <linearGradient id="layer-a-rune_glow-mV" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f0fffc"/>
+      <stop offset="22%" stop-color="#58ebd6"/>
+      <stop offset="48%" stop-color="#3c6896"/>
+      <stop offset="72%" stop-color="#d5b8ff"/>
+      <stop offset="90%" stop-color="#58ebd6"/>
+      <stop offset="100%" stop-color="#3c6896"/>
+    </linearGradient>
+    <linearGradient id="layer-a-rune_glow-mH" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#3c6896"/>
+      <stop offset="18%" stop-color="#f0fffc"/>
+      <stop offset="50%" stop-color="#58ebd6"/>
+      <stop offset="82%" stop-color="#f0fffc"/>
+      <stop offset="100%" stop-color="#3c6896"/>
+    </linearGradient>
+    <linearGradient id="layer-a-rune_glow-mEdge" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f0fffc"/>
+      <stop offset="30%" stop-color="#58ebd6"/>
+      <stop offset="55%" stop-color="#3c6896"/>
+      <stop offset="80%" stop-color="#d5b8ff"/>
+      <stop offset="100%" stop-color="#102230"/>
+    </linearGradient>
+    <linearGradient id="layer-a-rune_glow-enamel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#102432" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#09111c" stop-opacity="0.93"/>
+    </linearGradient>
+    <linearGradient id="layer-a-rune_glow-gem" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f0fffc"/>
+      <stop offset="48%" stop-color="#00f5d4"/>
+      <stop offset="100%" stop-color="#f472b6"/>
+    </linearGradient>
+    <linearGradient id="layer-a-rune_glow-prism" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8d6" stop-opacity="0"/>
+      <stop offset="18%" stop-color="#7bfce6" stop-opacity="0.72"/>
+      <stop offset="36%" stop-color="#ffd97d" stop-opacity="0.82"/>
+      <stop offset="54%" stop-color="#f472b6" stop-opacity="0.72"/>
+      <stop offset="72%" stop-color="#93c5fd" stop-opacity="0.78"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="layer-a-rune_glow-prismR" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="26%" stop-color="#f472b6" stop-opacity="0.68"/>
+      <stop offset="52%" stop-color="#67e8f9" stop-opacity="0.82"/>
+      <stop offset="78%" stop-color="#fde047" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="layer-a-rune_glow-sh" x="-12%" y="-12%" width="124%" height="124%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000000" flood-opacity="0.72"/>
+    </filter>
+    <filter id="layer-a-rune_glow-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  
+  
+  
+  
+      <g stroke="#7bfce6" stroke-width="1.4" fill="none" opacity="0.78" filter="url(#layer-a-rune_glow-glow)">
+        
+          <path d="M24,172 L29,180 L24,188 L19,180 Z"/>
+          <path d="M696,172 L701,180 L696,188 L691,180 Z"/>
+          <line x1="20" y1="200" x2="28" y2="200"/><line x1="692" y1="200" x2="700" y2="200"/>
+          <path d="M24,237 L29,245 L24,253 L19,245 Z"/>
+          <path d="M696,237 L701,245 L696,253 L691,245 Z"/>
+          
+          <path d="M24,302 L29,310 L24,318 L19,310 Z"/>
+          <path d="M696,302 L701,310 L696,318 L691,310 Z"/>
+          <line x1="20" y1="330" x2="28" y2="330"/><line x1="692" y1="330" x2="700" y2="330"/>
+          <path d="M24,367 L29,375 L24,383 L19,375 Z"/>
+          <path d="M696,367 L701,375 L696,383 L691,375 Z"/>
+          
+          <path d="M24,432 L29,440 L24,448 L19,440 Z"/>
+          <path d="M696,432 L701,440 L696,448 L691,440 Z"/>
+          <line x1="20" y1="460" x2="28" y2="460"/><line x1="692" y1="460" x2="700" y2="460"/>
+          <path d="M24,497 L29,505 L24,513 L19,505 Z"/>
+          <path d="M696,497 L701,505 L696,513 L691,505 Z"/>
+          
+          <path d="M24,752 L29,760 L24,768 L19,760 Z"/>
+          <path d="M696,752 L701,760 L696,768 L691,760 Z"/>
+          <line x1="20" y1="780" x2="28" y2="780"/><line x1="692" y1="780" x2="700" y2="780"/>
+          <path d="M24,817 L29,825 L24,833 L19,825 Z"/>
+          <path d="M696,817 L701,825 L696,833 L691,825 Z"/>
+          
+          <path d="M24,882 L29,890 L24,898 L19,890 Z"/>
+          <path d="M696,882 L701,890 L696,898 L691,890 Z"/>
+          <line x1="20" y1="910" x2="28" y2="910"/><line x1="692" y1="910" x2="700" y2="910"/>
+          <path d="M24,947 L29,955 L24,963 L19,955 Z"/>
+          <path d="M696,947 L701,955 L696,963 L691,955 Z"/>
+          
+          <path d="M24,1012 L29,1020 L24,1028 L19,1020 Z"/>
+          <path d="M696,1012 L701,1020 L696,1028 L691,1020 Z"/>
+          <line x1="20" y1="1040" x2="28" y2="1040"/><line x1="692" y1="1040" x2="700" y2="1040"/>
+      </g>
+  
+</svg>

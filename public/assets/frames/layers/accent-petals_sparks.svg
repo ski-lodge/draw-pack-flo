@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1280" width="720" height="1280">
+  
+  <defs>
+    <linearGradient id="layer-a-petals_sparks-mV" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f0fffc"/>
+      <stop offset="22%" stop-color="#58ebd6"/>
+      <stop offset="48%" stop-color="#3c6896"/>
+      <stop offset="72%" stop-color="#d5b8ff"/>
+      <stop offset="90%" stop-color="#58ebd6"/>
+      <stop offset="100%" stop-color="#3c6896"/>
+    </linearGradient>
+    <linearGradient id="layer-a-petals_sparks-mH" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#3c6896"/>
+      <stop offset="18%" stop-color="#f0fffc"/>
+      <stop offset="50%" stop-color="#58ebd6"/>
+      <stop offset="82%" stop-color="#f0fffc"/>
+      <stop offset="100%" stop-color="#3c6896"/>
+    </linearGradient>
+    <linearGradient id="layer-a-petals_sparks-mEdge" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f0fffc"/>
+      <stop offset="30%" stop-color="#58ebd6"/>
+      <stop offset="55%" stop-color="#3c6896"/>
+      <stop offset="80%" stop-color="#d5b8ff"/>
+      <stop offset="100%" stop-color="#102230"/>
+    </linearGradient>
+    <linearGradient id="layer-a-petals_sparks-enamel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#102432" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#09111c" stop-opacity="0.93"/>
+    </linearGradient>
+    <linearGradient id="layer-a-petals_sparks-gem" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f0fffc"/>
+      <stop offset="48%" stop-color="#00f5d4"/>
+      <stop offset="100%" stop-color="#f472b6"/>
+    </linearGradient>
+    <linearGradient id="layer-a-petals_sparks-prism" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8d6" stop-opacity="0"/>
+      <stop offset="18%" stop-color="#7bfce6" stop-opacity="0.72"/>
+      <stop offset="36%" stop-color="#ffd97d" stop-opacity="0.82"/>
+      <stop offset="54%" stop-color="#f472b6" stop-opacity="0.72"/>
+      <stop offset="72%" stop-color="#93c5fd" stop-opacity="0.78"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="layer-a-petals_sparks-prismR" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="26%" stop-color="#f472b6" stop-opacity="0.68"/>
+      <stop offset="52%" stop-color="#67e8f9" stop-opacity="0.82"/>
+      <stop offset="78%" stop-color="#fde047" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="layer-a-petals_sparks-sh" x="-12%" y="-12%" width="124%" height="124%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000000" flood-opacity="0.72"/>
+    </filter>
+    <filter id="layer-a-petals_sparks-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  
+  
+  
+  
+    <g filter="url(#layer-a-petals_sparks-glow)">
+      <path d="M40,210 Q96,154 152,118" fill="none" stroke="url(#layer-a-petals_sparks-prism)" stroke-width="2.2" opacity="0.82"/>
+      <path d="M680,1040 Q624,1096 568,1132" fill="none" stroke="url(#layer-a-petals_sparks-prismR)" stroke-width="2.2" opacity="0.82"/>
+      <path d="M626,119 L629.2,130.8 L641,134 L629.2,137.2 L626,149 L622.8,137.2 L611,134 L622.8,130.8 Z" fill="#ffffff"/>
+      <path d="M96,1054 L99,1065 L110,1068 L99,1071 L96,1082 L93,1071 L82,1068 L93,1065 Z" fill="#7bfce6"/>
+      <circle cx="648" cy="180" r="3.5" fill="#00f5d4" opacity="0.85"/>
+      <circle cx="76" cy="240" r="3" fill="#f472b6" opacity="0.8"/>
+      <circle cx="644" cy="960" r="3.2" fill="#00f5d4" opacity="0.85"/>
+      <circle cx="84" cy="988" r="2.6" fill="#ffffff" opacity="0.85"/>
+    </g>
+  
+</svg>

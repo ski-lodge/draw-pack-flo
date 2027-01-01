@@ -1,0 +1,177 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1280" width="720" height="1280">
+  
+  <defs>
+    <linearGradient id="preset-ultra-mV" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8de"/>
+      <stop offset="22%" stop-color="#dfb256"/>
+      <stop offset="48%" stop-color="#8c611e"/>
+      <stop offset="72%" stop-color="#f7dc94"/>
+      <stop offset="90%" stop-color="#dfb256"/>
+      <stop offset="100%" stop-color="#8c611e"/>
+    </linearGradient>
+    <linearGradient id="preset-ultra-mH" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#8c611e"/>
+      <stop offset="18%" stop-color="#fff8de"/>
+      <stop offset="50%" stop-color="#dfb256"/>
+      <stop offset="82%" stop-color="#fff8de"/>
+      <stop offset="100%" stop-color="#8c611e"/>
+    </linearGradient>
+    <linearGradient id="preset-ultra-mEdge" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fff8de"/>
+      <stop offset="30%" stop-color="#dfb256"/>
+      <stop offset="55%" stop-color="#8c611e"/>
+      <stop offset="80%" stop-color="#f7dc94"/>
+      <stop offset="100%" stop-color="#3d270a"/>
+    </linearGradient>
+    <linearGradient id="preset-ultra-enamel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#261d34" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#14101f" stop-opacity="0.9500000000000001"/>
+    </linearGradient>
+    <linearGradient id="preset-ultra-gem" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff9e6"/>
+      <stop offset="48%" stop-color="#ffd166"/>
+      <stop offset="100%" stop-color="#f472b6"/>
+    </linearGradient>
+    <linearGradient id="preset-ultra-prism" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8d6" stop-opacity="0"/>
+      <stop offset="18%" stop-color="#7bfce6" stop-opacity="0.72"/>
+      <stop offset="36%" stop-color="#ffd97d" stop-opacity="0.82"/>
+      <stop offset="54%" stop-color="#f472b6" stop-opacity="0.72"/>
+      <stop offset="72%" stop-color="#93c5fd" stop-opacity="0.78"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="preset-ultra-prismR" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="26%" stop-color="#f472b6" stop-opacity="0.68"/>
+      <stop offset="52%" stop-color="#67e8f9" stop-opacity="0.82"/>
+      <stop offset="78%" stop-color="#fde047" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="preset-ultra-sh" x="-12%" y="-12%" width="124%" height="124%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000000" flood-opacity="0.72"/>
+    </filter>
+    <filter id="preset-ultra-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  
+      
+    <g filter="url(#preset-ultra-sh)">
+      <!-- 外倒角暗影与主金属槽 -->
+      <path fill-rule="evenodd" fill="url(#preset-ultra-enamel)"
+        d="M28,10 H692 Q710,10 710,28 V1252 Q710,1270 692,1270 H28 Q10,1270 10,1252 V28 Q10,10 28,10 Z
+           M44,36 H676 Q684,36 684,44 V1236 Q684,1244 676,1244 H44 Q36,1244 36,1236 V44 Q36,36 44,36 Z"/>
+      <rect x="11" y="11" width="698" height="1258" rx="22" fill="none" stroke="url(#preset-ultra-mV)" stroke-width="5.5"/>
+      <rect x="17" y="17" width="686" height="1246" rx="18" fill="none" stroke="#3d270a" stroke-width="2"/>
+      <rect x="35" y="35" width="650" height="1210" rx="12" fill="none" stroke="url(#preset-ultra-mEdge)" stroke-width="3.2"/>
+      <rect x="40" y="40" width="640" height="1200" rx="9" fill="none" stroke="#3d270a" stroke-width="1.3" opacity="0.85"/>
+    </g>
+      <g filter="url(#preset-ultra-sh)">
+        <rect x="24" y="24" width="672" height="1232" rx="15" fill="none" stroke="url(#preset-ultra-mH)" stroke-width="1.8" opacity="0.85"/>
+        <!-- 顶部皇冠尖拱与双卷蔓 -->
+        <path d="M210,12 C284,12 326,26 360,54 C394,26 436,12 510,12 L486,36 C432,26 392,36 360,64 C328,36 288,26 234,36 Z"
+          fill="url(#preset-ultra-enamel)" stroke="url(#preset-ultra-mH)" stroke-width="3.2"/>
+        <path d="M254,23 C304,22 336,32 360,52 C384,32 416,22 466,23" fill="none" stroke="#fff8de" stroke-width="1.6"/>
+        <path d="M360,22 L369,36 L360,50 L351,36 Z" fill="url(#preset-ultra-gem)" stroke="#fff8de" stroke-width="1.2"/>
+        <!-- 内框上下柔弧过渡 -->
+        <path d="M52,160 C52,96 76,62 128,48 M668,160 C668,96 644,62 592,48" fill="none" stroke="url(#preset-ultra-mV)" stroke-width="2.2" opacity="0.82"/>
+        <path d="M52,1020 C52,1095 76,1152 132,1184 M668,1020 C668,1095 644,1152 588,1184" fill="none" stroke="url(#preset-ultra-mV)" stroke-width="2.2" opacity="0.82"/>
+        <!-- 侧轨双细金线 -->
+        <line x1="28" y1="160" x2="28" y2="578" stroke="#fff8de" stroke-width="1.2" opacity="0.55"/>
+        <line x1="28" y1="702" x2="28" y2="1090" stroke="#fff8de" stroke-width="1.2" opacity="0.55"/>
+        <line x1="692" y1="160" x2="692" y2="578" stroke="#fff8de" stroke-width="1.2" opacity="0.55"/>
+        <line x1="692" y1="702" x2="692" y2="1090" stroke="#fff8de" stroke-width="1.2" opacity="0.55"/>
+      </g>
+      
+    <g filter="url(#preset-ultra-sh)">
+      <path d="M12,592 L38,640 L12,688 L22,640 Z" fill="url(#preset-ultra-mEdge)" stroke="#fff8de" stroke-width="1.3"/>
+      <path d="M22,616 L46,640 L22,664 L10,640 Z" fill="url(#preset-ultra-enamel)" stroke="url(#preset-ultra-mV)" stroke-width="2.4"/>
+      <path d="M24,629 L30.5,640 L24,651 L17.5,640 Z" fill="url(#preset-ultra-gem)" stroke="#fff8de" stroke-width="1"/>
+      <path d="M708,592 L682,640 L708,688 L698,640 Z" fill="url(#preset-ultra-mEdge)" stroke="#fff8de" stroke-width="1.3"/>
+      <path d="M698,616 L674,640 L698,664 L710,640 Z" fill="url(#preset-ultra-enamel)" stroke="url(#preset-ultra-mV)" stroke-width="2.4"/>
+      <path d="M696,629 L702.5,640 L696,651 L689.5,640 Z" fill="url(#preset-ultra-gem)" stroke="#fff8de" stroke-width="1"/>
+    </g>
+  
+    <g filter="url(#preset-ultra-sh)">
+      <g>
+      <path d="M18,18 L92,18 C64,34 48,48 34,92 L18,92 Z" fill="url(#preset-ultra-enamel)" stroke="url(#preset-ultra-mV)" stroke-width="3"/>
+      <path d="M24,24 C56,28 70,42 82,78 C54,68 42,56 24,24 Z" fill="url(#preset-ultra-mV)" opacity="0.92"/>
+      <path d="M36,36 C68,38 96,52 126,76 M36,36 C38,68 52,96 76,126" fill="none" stroke="#fff8de" stroke-width="1.8" opacity="0.78"/>
+      <!-- 精致蛛网星丝 -->
+      <path d="M40,86 Q76,76 86,40 M40,118 Q94,94 118,40" fill="none" stroke="#ffe394" stroke-width="1.2" opacity="0.62"/>
+      <path d="M38,64 Q108,52 146,42 M64,38 Q52,108 42,146" fill="none" stroke="#dfb256" stroke-width="1.2" opacity="0.58"/>
+      <path d="M108,92 L112.5,103.5 L124,108 L112.5,112.5 L108,124 L103.5,112.5 L92,108 L103.5,103.5 Z" fill="url(#preset-ultra-gem)" stroke="#fff8de" stroke-width="1"/>
+      <circle cx="146" cy="72" r="2.2" fill="#fff8de" opacity="0.88"/>
+      <circle cx="72" cy="146" r="2.2" fill="#fff8de" opacity="0.88"/></g>
+      <g transform="translate(720,0) scale(-1,1)">
+      <path d="M18,18 L92,18 C64,34 48,48 34,92 L18,92 Z" fill="url(#preset-ultra-enamel)" stroke="url(#preset-ultra-mV)" stroke-width="3"/>
+      <path d="M24,24 C56,28 70,42 82,78 C54,68 42,56 24,24 Z" fill="url(#preset-ultra-mV)" opacity="0.92"/>
+      <path d="M36,36 C68,38 96,52 126,76 M36,36 C38,68 52,96 76,126" fill="none" stroke="#fff8de" stroke-width="1.8" opacity="0.78"/>
+      <!-- 精致蛛网星丝 -->
+      <path d="M40,86 Q76,76 86,40 M40,118 Q94,94 118,40" fill="none" stroke="#ffe394" stroke-width="1.2" opacity="0.62"/>
+      <path d="M38,64 Q108,52 146,42 M64,38 Q52,108 42,146" fill="none" stroke="#dfb256" stroke-width="1.2" opacity="0.58"/>
+      <path d="M108,92 L112.5,103.5 L124,108 L112.5,112.5 L108,124 L103.5,112.5 L92,108 L103.5,103.5 Z" fill="url(#preset-ultra-gem)" stroke="#fff8de" stroke-width="1"/>
+      <circle cx="146" cy="72" r="2.2" fill="#fff8de" opacity="0.88"/>
+      <circle cx="72" cy="146" r="2.2" fill="#fff8de" opacity="0.88"/></g>
+      <g transform="translate(0,1280) scale(1,-1)">
+      <path d="M18,18 L92,18 C64,34 48,48 34,92 L18,92 Z" fill="url(#preset-ultra-enamel)" stroke="url(#preset-ultra-mV)" stroke-width="3"/>
+      <path d="M24,24 C56,28 70,42 82,78 C54,68 42,56 24,24 Z" fill="url(#preset-ultra-mV)" opacity="0.92"/>
+      <path d="M36,36 C68,38 96,52 126,76 M36,36 C38,68 52,96 76,126" fill="none" stroke="#fff8de" stroke-width="1.8" opacity="0.78"/>
+      <!-- 精致蛛网星丝 -->
+      <path d="M40,86 Q76,76 86,40 M40,118 Q94,94 118,40" fill="none" stroke="#ffe394" stroke-width="1.2" opacity="0.62"/>
+      <path d="M38,64 Q108,52 146,42 M64,38 Q52,108 42,146" fill="none" stroke="#dfb256" stroke-width="1.2" opacity="0.58"/>
+      <path d="M108,92 L112.5,103.5 L124,108 L112.5,112.5 L108,124 L103.5,112.5 L92,108 L103.5,103.5 Z" fill="url(#preset-ultra-gem)" stroke="#fff8de" stroke-width="1"/>
+      <circle cx="146" cy="72" r="2.2" fill="#fff8de" opacity="0.88"/>
+      <circle cx="72" cy="146" r="2.2" fill="#fff8de" opacity="0.88"/></g>
+      <g transform="translate(720,1280) scale(-1,-1)">
+      <path d="M18,18 L92,18 C64,34 48,48 34,92 L18,92 Z" fill="url(#preset-ultra-enamel)" stroke="url(#preset-ultra-mV)" stroke-width="3"/>
+      <path d="M24,24 C56,28 70,42 82,78 C54,68 42,56 24,24 Z" fill="url(#preset-ultra-mV)" opacity="0.92"/>
+      <path d="M36,36 C68,38 96,52 126,76 M36,36 C38,68 52,96 76,126" fill="none" stroke="#fff8de" stroke-width="1.8" opacity="0.78"/>
+      <!-- 精致蛛网星丝 -->
+      <path d="M40,86 Q76,76 86,40 M40,118 Q94,94 118,40" fill="none" stroke="#ffe394" stroke-width="1.2" opacity="0.62"/>
+      <path d="M38,64 Q108,52 146,42 M64,38 Q52,108 42,146" fill="none" stroke="#dfb256" stroke-width="1.2" opacity="0.58"/>
+      <path d="M108,92 L112.5,103.5 L124,108 L112.5,112.5 L108,124 L103.5,112.5 L92,108 L103.5,103.5 Z" fill="url(#preset-ultra-gem)" stroke="#fff8de" stroke-width="1"/>
+      <circle cx="146" cy="72" r="2.2" fill="#fff8de" opacity="0.88"/>
+      <circle cx="72" cy="146" r="2.2" fill="#fff8de" opacity="0.88"/></g>
+    </g>
+  
+      <g filter="url(#preset-ultra-sh)">
+        <!-- 底层外雕花轮廓 -->
+        <path d="M138,1088 H292 C314,1088 334,1074 360,1060 C386,1074 406,1088 428,1088 H582
+                 C596,1088 606,1098 606,1112 V1124 C624,1134 636,1144 648,1158
+                 C636,1172 624,1182 606,1192 V1204 C606,1218 596,1228 582,1228 H428
+                 C406,1228 386,1242 360,1254 C334,1242 314,1228 292,1228 H138
+                 C124,1228 114,1218 114,1204 V1192 C96,1182 84,1172 72,1158
+                 C84,1144 96,1134 114,1124 V1112 C114,1098 124,1088 138,1088 Z"
+          fill="url(#preset-ultra-enamel)" stroke="url(#preset-ultra-mH)" stroke-width="4.5"/>
+        <!-- 内层精致金丝线脚 -->
+        <path d="M148,1099 H296 C322,1099 340,1086 360,1075 C380,1086 398,1099 424,1099 H572
+                 Q593,1099 593,1120 V1196 Q593,1217 572,1217 H424
+                 C398,1217 380,1228 360,1239 C340,1228 322,1217 296,1217 H148
+                 Q127,1217 127,1196 V1120 Q127,1099 148,1099 Z"
+          fill="none" stroke="url(#preset-ultra-mV)" stroke-width="2" opacity="0.88"/>
+        <!-- 四角卷云装饰涡纹 -->
+        <path d="M146,1110 C134,1110 134,1126 146,1126 C154,1126 156,1118 150,1116" fill="none" stroke="#fff8de" stroke-width="1.8"/>
+        <path d="M574,1110 C586,1110 586,1126 574,1126 C566,1126 564,1118 570,1116" fill="none" stroke="#fff8de" stroke-width="1.8"/>
+        <path d="M146,1206 C134,1206 134,1190 146,1190 C154,1190 156,1198 150,1200" fill="none" stroke="#fff8de" stroke-width="1.8"/>
+        <path d="M574,1206 C586,1206 586,1190 574,1190 C566,1190 564,1198 570,1200" fill="none" stroke="#fff8de" stroke-width="1.8"/>
+        <!-- 顶/底/左/右四枚主棱彩宝石 -->
+        <path d="M360,1052 L376,1072 L360,1092 L344,1072 Z" fill="url(#preset-ultra-gem)" stroke="#fff8de" stroke-width="1.6"/>
+        <path d="M360,1222 L378,1244 L360,1266 L342,1244 Z" fill="url(#preset-ultra-gem)" stroke="#fff8de" stroke-width="1.8"/>
+        <path d="M100,1144 L112,1158 L100,1172 L88,1158 Z" fill="url(#preset-ultra-gem)" stroke="#fff8de" stroke-width="1.4"/>
+        <path d="M620,1144 L632,1158 L620,1172 L608,1158 Z" fill="url(#preset-ultra-gem)" stroke="#fff8de" stroke-width="1.4"/>
+        <path d="M154,1148 L157,1155 L164,1158 L157,1161 L154,1168 L151,1161 L144,1158 L151,1155 Z" fill="#fff8de" opacity="0.88"/>
+        <path d="M566,1148 L569,1155 L576,1158 L569,1161 L566,1168 L563,1161 L556,1158 L563,1155 Z" fill="#fff8de" opacity="0.88"/>
+      </g>
+  
+      <g opacity="0.9">
+        <rect x="10" y="10" width="700" height="1260" rx="22" fill="none" stroke="url(#preset-ultra-prism)" stroke-width="6.5"/>
+        <rect x="10" y="10" width="700" height="1260" rx="22" fill="none" stroke="url(#preset-ultra-prismR)" stroke-width="3.2" opacity="0.8"/>
+        <path d="M490,6 L492.5,19.5 L506,22 L492.5,24.5 L490,38 L487.5,24.5 L474,22 L487.5,19.5 Z" fill="#ffffff" filter="url(#preset-ultra-glow)"/>
+        <path d="M22,327 L24.2,337.8 L35,340 L24.2,342.2 L22,353 L19.8,342.2 L9,340 L19.8,337.8 Z" fill="#fff8d6" filter="url(#preset-ultra-glow)"/>
+        <path d="M698,906 L700.4,917.6 L712,920 L700.4,922.4 L698,934 L695.6,922.4 L684,920 L695.6,917.6 Z" fill="#d8fff8" filter="url(#preset-ultra-glow)"/>
+        <path d="M210,1244 L212.2,1253.8 L222,1256 L212.2,1258.2 L210,1268 L207.8,1258.2 L198,1256 L207.8,1253.8 Z" fill="#ffffff" filter="url(#preset-ultra-glow)"/>
+      </g>
+  
+</svg>

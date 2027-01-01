@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1280" width="720" height="1280">
+  
+  <defs>
+    <linearGradient id="preset-common-mV" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="22%" stop-color="#b8c4d4"/>
+      <stop offset="48%" stop-color="#647285"/>
+      <stop offset="72%" stop-color="#dce4ef"/>
+      <stop offset="90%" stop-color="#b8c4d4"/>
+      <stop offset="100%" stop-color="#647285"/>
+    </linearGradient>
+    <linearGradient id="preset-common-mH" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#647285"/>
+      <stop offset="18%" stop-color="#f8fafc"/>
+      <stop offset="50%" stop-color="#b8c4d4"/>
+      <stop offset="82%" stop-color="#f8fafc"/>
+      <stop offset="100%" stop-color="#647285"/>
+    </linearGradient>
+    <linearGradient id="preset-common-mEdge" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="30%" stop-color="#b8c4d4"/>
+      <stop offset="55%" stop-color="#647285"/>
+      <stop offset="80%" stop-color="#dce4ef"/>
+      <stop offset="100%" stop-color="#2b3340"/>
+    </linearGradient>
+    <linearGradient id="preset-common-enamel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#161b24" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#0c1017" stop-opacity="0.93"/>
+    </linearGradient>
+    <linearGradient id="preset-common-gem" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="48%" stop-color="#94a3b8"/>
+      <stop offset="100%" stop-color="#64748b"/>
+    </linearGradient>
+    <linearGradient id="preset-common-prism" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8d6" stop-opacity="0"/>
+      <stop offset="18%" stop-color="#7bfce6" stop-opacity="0.72"/>
+      <stop offset="36%" stop-color="#ffd97d" stop-opacity="0.82"/>
+      <stop offset="54%" stop-color="#f472b6" stop-opacity="0.72"/>
+      <stop offset="72%" stop-color="#93c5fd" stop-opacity="0.78"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="preset-common-prismR" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="26%" stop-color="#f472b6" stop-opacity="0.68"/>
+      <stop offset="52%" stop-color="#67e8f9" stop-opacity="0.82"/>
+      <stop offset="78%" stop-color="#fde047" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="preset-common-sh" x="-12%" y="-12%" width="124%" height="124%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000000" flood-opacity="0.72"/>
+    </filter>
+    <filter id="preset-common-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  
+      
+    <g filter="url(#preset-common-sh)">
+      <!-- 外倒角暗影与主金属槽 -->
+      <path fill-rule="evenodd" fill="url(#preset-common-enamel)"
+        d="M28,10 H692 Q710,10 710,28 V1252 Q710,1270 692,1270 H28 Q10,1270 10,1252 V28 Q10,10 28,10 Z
+           M44,36 H676 Q684,36 684,44 V1236 Q684,1244 676,1244 H44 Q36,1244 36,1236 V44 Q36,36 44,36 Z"/>
+      <rect x="11" y="11" width="698" height="1258" rx="22" fill="none" stroke="url(#preset-common-mV)" stroke-width="5.5"/>
+      <rect x="17" y="17" width="686" height="1246" rx="18" fill="none" stroke="#2b3340" stroke-width="2"/>
+      <rect x="35" y="35" width="650" height="1210" rx="12" fill="none" stroke="url(#preset-common-mEdge)" stroke-width="3.2"/>
+      <rect x="40" y="40" width="640" height="1200" rx="9" fill="none" stroke="#2b3340" stroke-width="1.3" opacity="0.85"/>
+    </g>
+      <g filter="url(#preset-common-sh)">
+        <path d="M236,12 Q316,12 360,46 Q404,12 484,12 L462,36 Q400,32 360,58 Q320,32 258,36 Z"
+          fill="url(#preset-common-enamel)" stroke="url(#preset-common-mH)" stroke-width="3"/>
+        <path d="M278,24 Q332,24 360,48 Q388,24 442,24" fill="none" stroke="#f8fafc" stroke-width="1.5" opacity="0.85"/>
+        <path d="M360,21 L368,34 L360,47 L352,34 Z" fill="url(#preset-common-gem)" stroke="#f8fafc" stroke-width="1.2"/>
+        <line x1="23" y1="150" x2="23" y2="570" stroke="#b8c4d4" stroke-width="1.3" opacity="0.55"/>
+        <line x1="23" y1="710" x2="23" y2="1125" stroke="#b8c4d4" stroke-width="1.3" opacity="0.55"/>
+        <line x1="697" y1="150" x2="697" y2="570" stroke="#b8c4d4" stroke-width="1.3" opacity="0.55"/>
+        <line x1="697" y1="710" x2="697" y2="1125" stroke="#b8c4d4" stroke-width="1.3" opacity="0.55"/>
+      </g>
+      
+    <g filter="url(#preset-common-sh)">
+      <path d="M12,592 L38,640 L12,688 L22,640 Z" fill="url(#preset-common-mEdge)" stroke="#f8fafc" stroke-width="1.3"/>
+      <path d="M22,616 L46,640 L22,664 L10,640 Z" fill="url(#preset-common-enamel)" stroke="url(#preset-common-mV)" stroke-width="2.4"/>
+      <path d="M24,629 L30.5,640 L24,651 L17.5,640 Z" fill="url(#preset-common-gem)" stroke="#f8fafc" stroke-width="1"/>
+      <path d="M708,592 L682,640 L708,688 L698,640 Z" fill="url(#preset-common-mEdge)" stroke="#f8fafc" stroke-width="1.3"/>
+      <path d="M698,616 L674,640 L698,664 L710,640 Z" fill="url(#preset-common-enamel)" stroke="url(#preset-common-mV)" stroke-width="2.4"/>
+      <path d="M696,629 L702.5,640 L696,651 L689.5,640 Z" fill="url(#preset-common-gem)" stroke="#f8fafc" stroke-width="1"/>
+    </g>
+  
+    <g filter="url(#preset-common-sh)">
+      <g>
+      <path d="M14,14 H92 L78,38 L38,38 L38,78 L14,92 Z" fill="url(#preset-common-enamel)" stroke="url(#preset-common-mV)" stroke-width="3"/>
+      <rect x="20" y="20" width="54" height="54" rx="10" fill="url(#preset-common-enamel)" stroke="url(#preset-common-mV)" stroke-width="2.4"/>
+      <path d="M47,30 L51.2,42.8 L64,47 L51.2,51.2 L47,64 L42.8,51.2 L30,47 L42.8,42.8 Z" fill="url(#preset-common-gem)" stroke="#f8fafc" stroke-width="0.9"/>
+      <circle cx="88" cy="24" r="3.4" fill="url(#preset-common-mV)" stroke="#2b3340" stroke-width="1"/>
+      <circle cx="24" cy="88" r="3.4" fill="url(#preset-common-mV)" stroke="#2b3340" stroke-width="1"/></g>
+      <g transform="translate(720,0) scale(-1,1)">
+      <path d="M14,14 H92 L78,38 L38,38 L38,78 L14,92 Z" fill="url(#preset-common-enamel)" stroke="url(#preset-common-mV)" stroke-width="3"/>
+      <rect x="20" y="20" width="54" height="54" rx="10" fill="url(#preset-common-enamel)" stroke="url(#preset-common-mV)" stroke-width="2.4"/>
+      <path d="M47,30 L51.2,42.8 L64,47 L51.2,51.2 L47,64 L42.8,51.2 L30,47 L42.8,42.8 Z" fill="url(#preset-common-gem)" stroke="#f8fafc" stroke-width="0.9"/>
+      <circle cx="88" cy="24" r="3.4" fill="url(#preset-common-mV)" stroke="#2b3340" stroke-width="1"/>
+      <circle cx="24" cy="88" r="3.4" fill="url(#preset-common-mV)" stroke="#2b3340" stroke-width="1"/></g>
+      <g transform="translate(0,1280) scale(1,-1)">
+      <path d="M14,14 H92 L78,38 L38,38 L38,78 L14,92 Z" fill="url(#preset-common-enamel)" stroke="url(#preset-common-mV)" stroke-width="3"/>
+      <rect x="20" y="20" width="54" height="54" rx="10" fill="url(#preset-common-enamel)" stroke="url(#preset-common-mV)" stroke-width="2.4"/>
+      <path d="M47,30 L51.2,42.8 L64,47 L51.2,51.2 L47,64 L42.8,51.2 L30,47 L42.8,42.8 Z" fill="url(#preset-common-gem)" stroke="#f8fafc" stroke-width="0.9"/>
+      <circle cx="88" cy="24" r="3.4" fill="url(#preset-common-mV)" stroke="#2b3340" stroke-width="1"/>
+      <circle cx="24" cy="88" r="3.4" fill="url(#preset-common-mV)" stroke="#2b3340" stroke-width="1"/></g>
+      <g transform="translate(720,1280) scale(-1,-1)">
+      <path d="M14,14 H92 L78,38 L38,38 L38,78 L14,92 Z" fill="url(#preset-common-enamel)" stroke="url(#preset-common-mV)" stroke-width="3"/>
+      <rect x="20" y="20" width="54" height="54" rx="10" fill="url(#preset-common-enamel)" stroke="url(#preset-common-mV)" stroke-width="2.4"/>
+      <path d="M47,30 L51.2,42.8 L64,47 L51.2,51.2 L47,64 L42.8,51.2 L30,47 L42.8,42.8 Z" fill="url(#preset-common-gem)" stroke="#f8fafc" stroke-width="0.9"/>
+      <circle cx="88" cy="24" r="3.4" fill="url(#preset-common-mV)" stroke="#2b3340" stroke-width="1"/>
+      <circle cx="24" cy="88" r="3.4" fill="url(#preset-common-mV)" stroke="#2b3340" stroke-width="1"/></g>
+    </g>
+  
+      <g filter="url(#preset-common-sh)">
+        <!-- 上下对称三叶花冠 -->
+        <path d="M312,1106 Q360,1076 408,1106 Z" fill="url(#preset-common-enamel)" stroke="url(#preset-common-mH)" stroke-width="2.8"/>
+        <path d="M312,1218 Q360,1248 408,1218 Z" fill="url(#preset-common-enamel)" stroke="url(#preset-common-mH)" stroke-width="2.8"/>
+        <path d="M360,1084 L367,1094 L360,1104 L353,1094 Z" fill="url(#preset-common-gem)"/>
+        <path d="M360,1220 L367,1230 L360,1240 L353,1230 Z" fill="url(#preset-common-gem)"/>
+        <!-- 钢牌本体 -->
+        <path d="M158,1106 H562 L584,1124 V1142 L606,1162 L584,1182 V1200 L562,1218 H158
+                 L136,1200 V1182 L114,1162 L136,1142 V1124 Z"
+          fill="url(#preset-common-enamel)" stroke="url(#preset-common-mH)" stroke-width="4.4"/>
+        <path d="M166,1116 H554 L573,1131 V1193 L554,1208 H166 L147,1193 V1131 Z"
+          fill="none" stroke="url(#preset-common-mV)" stroke-width="1.8" opacity="0.86"/>
+        <!-- 左右圆铆钉 -->
+        <circle cx="170" cy="1162" r="7.5" fill="url(#preset-common-mV)" stroke="#2b3340" stroke-width="1.8"/>
+        <circle cx="168" cy="1160" r="2.2" fill="#f8fafc"/>
+        <circle cx="550" cy="1162" r="7.5" fill="url(#preset-common-mV)" stroke="#2b3340" stroke-width="1.8"/>
+        <circle cx="548" cy="1160" r="2.2" fill="#f8fafc"/>
+      </g>
+  
+  
+</svg>

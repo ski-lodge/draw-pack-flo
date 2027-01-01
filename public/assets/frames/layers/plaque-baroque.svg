@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1280" width="720" height="1280">
+  
+  <defs>
+    <linearGradient id="layer-p-baroque-mV" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8de"/>
+      <stop offset="22%" stop-color="#dfb256"/>
+      <stop offset="48%" stop-color="#8c611e"/>
+      <stop offset="72%" stop-color="#f7dc94"/>
+      <stop offset="90%" stop-color="#dfb256"/>
+      <stop offset="100%" stop-color="#8c611e"/>
+    </linearGradient>
+    <linearGradient id="layer-p-baroque-mH" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#8c611e"/>
+      <stop offset="18%" stop-color="#fff8de"/>
+      <stop offset="50%" stop-color="#dfb256"/>
+      <stop offset="82%" stop-color="#fff8de"/>
+      <stop offset="100%" stop-color="#8c611e"/>
+    </linearGradient>
+    <linearGradient id="layer-p-baroque-mEdge" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fff8de"/>
+      <stop offset="30%" stop-color="#dfb256"/>
+      <stop offset="55%" stop-color="#8c611e"/>
+      <stop offset="80%" stop-color="#f7dc94"/>
+      <stop offset="100%" stop-color="#3d270a"/>
+    </linearGradient>
+    <linearGradient id="layer-p-baroque-enamel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#261d34" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#14101f" stop-opacity="0.9500000000000001"/>
+    </linearGradient>
+    <linearGradient id="layer-p-baroque-gem" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff9e6"/>
+      <stop offset="48%" stop-color="#ffd166"/>
+      <stop offset="100%" stop-color="#f472b6"/>
+    </linearGradient>
+    <linearGradient id="layer-p-baroque-prism" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8d6" stop-opacity="0"/>
+      <stop offset="18%" stop-color="#7bfce6" stop-opacity="0.72"/>
+      <stop offset="36%" stop-color="#ffd97d" stop-opacity="0.82"/>
+      <stop offset="54%" stop-color="#f472b6" stop-opacity="0.72"/>
+      <stop offset="72%" stop-color="#93c5fd" stop-opacity="0.78"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="layer-p-baroque-prismR" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="26%" stop-color="#f472b6" stop-opacity="0.68"/>
+      <stop offset="52%" stop-color="#67e8f9" stop-opacity="0.82"/>
+      <stop offset="78%" stop-color="#fde047" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="layer-p-baroque-sh" x="-12%" y="-12%" width="124%" height="124%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000000" flood-opacity="0.72"/>
+    </filter>
+    <filter id="layer-p-baroque-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  
+  
+  
+      <g filter="url(#layer-p-baroque-sh)">
+        <!-- 底层外雕花轮廓 -->
+        <path d="M138,1088 H292 C314,1088 334,1074 360,1060 C386,1074 406,1088 428,1088 H582
+                 C596,1088 606,1098 606,1112 V1124 C624,1134 636,1144 648,1158
+                 C636,1172 624,1182 606,1192 V1204 C606,1218 596,1228 582,1228 H428
+                 C406,1228 386,1242 360,1254 C334,1242 314,1228 292,1228 H138
+                 C124,1228 114,1218 114,1204 V1192 C96,1182 84,1172 72,1158
+                 C84,1144 96,1134 114,1124 V1112 C114,1098 124,1088 138,1088 Z"
+          fill="url(#layer-p-baroque-enamel)" stroke="url(#layer-p-baroque-mH)" stroke-width="4.5"/>
+        <!-- 内层精致金丝线脚 -->
+        <path d="M148,1099 H296 C322,1099 340,1086 360,1075 C380,1086 398,1099 424,1099 H572
+                 Q593,1099 593,1120 V1196 Q593,1217 572,1217 H424
+                 C398,1217 380,1228 360,1239 C340,1228 322,1217 296,1217 H148
+                 Q127,1217 127,1196 V1120 Q127,1099 148,1099 Z"
+          fill="none" stroke="url(#layer-p-baroque-mV)" stroke-width="2" opacity="0.88"/>
+        <!-- 四角卷云装饰涡纹 -->
+        <path d="M146,1110 C134,1110 134,1126 146,1126 C154,1126 156,1118 150,1116" fill="none" stroke="#fff8de" stroke-width="1.8"/>
+        <path d="M574,1110 C586,1110 586,1126 574,1126 C566,1126 564,1118 570,1116" fill="none" stroke="#fff8de" stroke-width="1.8"/>
+        <path d="M146,1206 C134,1206 134,1190 146,1190 C154,1190 156,1198 150,1200" fill="none" stroke="#fff8de" stroke-width="1.8"/>
+        <path d="M574,1206 C586,1206 586,1190 574,1190 C566,1190 564,1198 570,1200" fill="none" stroke="#fff8de" stroke-width="1.8"/>
+        <!-- 顶/底/左/右四枚主棱彩宝石 -->
+        <path d="M360,1052 L376,1072 L360,1092 L344,1072 Z" fill="url(#layer-p-baroque-gem)" stroke="#fff8de" stroke-width="1.6"/>
+        <path d="M360,1222 L378,1244 L360,1266 L342,1244 Z" fill="url(#layer-p-baroque-gem)" stroke="#fff8de" stroke-width="1.8"/>
+        <path d="M100,1144 L112,1158 L100,1172 L88,1158 Z" fill="url(#layer-p-baroque-gem)" stroke="#fff8de" stroke-width="1.4"/>
+        <path d="M620,1144 L632,1158 L620,1172 L608,1158 Z" fill="url(#layer-p-baroque-gem)" stroke="#fff8de" stroke-width="1.4"/>
+        <path d="M154,1148 L157,1155 L164,1158 L157,1161 L154,1168 L151,1161 L144,1158 L151,1155 Z" fill="#fff8de" opacity="0.88"/>
+        <path d="M566,1148 L569,1155 L576,1158 L569,1161 L566,1168 L563,1161 L556,1158 L563,1155 Z" fill="#fff8de" opacity="0.88"/>
+      </g>
+  
+  
+</svg>

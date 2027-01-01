@@ -57,6 +57,7 @@ import {
   getPackById,
   isPackAllowed,
 } from './packs-registry.js';
+import { getCardFrameDomOverlayUri } from './render/card-frame-composer.js';
 import { createSoundController } from './sound.js';
 import { createMotionShakeController } from './input/motion-shake.js';
 import {
@@ -339,6 +340,7 @@ const mpAccountCardBtn = $('#mpAccountCardBtn');
 const mpRankCrest = $('#mpRankCrest');
 const mpAccountName = $('#mpAccountName');
 const mpAccountHint = $('#mpAccountHint');
+const mpAccountCta = $('#mpAccountCta');
 const mpBackpackGrid = $('#mpBackpackGrid');
 const mpBackpackTotal = $('#mpBackpackTotal');
 const mpGalleryBtn = $('#mpGalleryBtn');
@@ -1030,6 +1032,11 @@ function applyStudioLight(mode, instant = false) {
   const next = mode === 'day' ? 'day' : 'dark';
   currentStudioLight = next;
   document.documentElement.dataset.studioLight = next;
+  document.documentElement.style.colorScheme = next === 'day' ? 'light' : 'dark';
+  const themeMeta = document.querySelector('meta[name="theme-color"]');
+  if (themeMeta) {
+    themeMeta.setAttribute('content', next === 'day' ? '#f3f4f3' : '#070b09');
+  }
   themeModeLabel.textContent = next === 'dark' ? '暗房聚光' : '白昼展台';
   if (mThemeLabel) mThemeLabel.textContent = next === 'dark' ? '切换白昼展台' : '切换暗房聚光';
   backdropRenderer?.setDayMode(next === 'day', instant);
@@ -1171,7 +1178,23 @@ const cloudSync = createCloudSyncController({
     accountLabel.textContent = label;
     if (mAccountSub) mAccountSub.textContent = label;
     if (!authModal.hidden) renderAuthModal();
+    if (mobileProfileModal && !mobileProfileModal.hidden) syncMobileMenuState();
     if (mailInbox) mailInbox.syncBadges();
+  },
+  onServerProfileAdopted(serverProfile, reason) {
+    if (!serverProfile) return;
+    profile = serverProfile;
+    syncGradingFeatureGates();
+    updateHud();
+    if (mobileProfileModal && !mobileProfileModal.hidden) syncMobileMenuState();
+    if (!authModal.hidden) renderAuthModal();
+    if (!binderModal.hidden) renderBinderGrid();
+    if (reason === 'admin_override') {
+      showPullBanner('CLOUD SYNC', '检测到服务器档案已更新，已自动以云端数据为准同步', {
+        durationMs: 2600,
+        tier: 'info',
+      });
+    }
   },
 });
 
@@ -1953,8 +1976,17 @@ function syncMobileMenuState() {
         ? ` · 总珍稀 ${rankInfo.totalRarityScore.toLocaleString()}分`
         : '';
     mpAccountHint.textContent = cloudUser
-      ? `云端已同步${scoreTxt} · 成就 ${achDone}/${activeAchs.length}`
-      : `本地存档${scoreTxt} · 成就 ${achDone}/${activeAchs.length}`;
+      ? `云端同步中（以服务器为准）${scoreTxt} · 成就 ${achDone}/${activeAchs.length}`
+      : `游客本地存档${scoreTxt} · 成就 ${achDone}/${activeAchs.length}`;
+  }
+  if (mpAccountCta) {
+    if (cloudUser) {
+      mpAccountCta.textContent = '账号 →';
+      mpAccountCta.classList.remove('is-guest-sync');
+    } else {
+      mpAccountCta.textContent = '同步至云端';
+      mpAccountCta.classList.add('is-guest-sync');
+    }
   }
   if (adminTestPanel) {
     adminTestPanel.hidden = !cloudSync.isAdminAccount();
@@ -2110,8 +2142,9 @@ function closeAllModals({ clearStack = true } = {}) {
 }
 
 function measureStage() {
-  vw = Math.max(320, window.innerWidth);
-  vh = Math.max(320, window.innerHeight);
+  const stageRect = pixiMount?.getBoundingClientRect?.();
+  vw = Math.max(320, Math.round(stageRect?.width || window.innerWidth));
+  vh = Math.max(320, Math.round(Math.max(window.innerHeight, stageRect?.height || 0)));
   const isPortrait = vh > vw * 1.05;
   packHeight = isPortrait
     ? Math.min(452, vh * 0.56, vw * 1.18)
@@ -3434,12 +3467,6 @@ function announceCardFlipNotifications(
       `品相鉴定 · ${specialTag}`,
       `${getCardCnName(def)} · 磨损 ${activeAppraisal.wearPctStr}（${activeAppraisal.wearCategoryLabel}）`,
       { durationMs: 3000, tier: activeAppraisal.isBlackGold ? 'live' : 'ultra' }
-    );
-  } else if (!silentBanner && activeAppraisal && gradeEvolution?.outcome === 'new_category') {
-    showPullBanner(
-      `新档位收录 · ${gradeEvolution.wearCategoryLabel}`,
-      `${getCardCnName(def)} 解锁「${gradeEvolution.wearCategoryLabel}」品相（${activeAppraisal.gradeShort} · ${activeAppraisal.wearPctStr}）`,
-      { durationMs: 2600, tier: 'info' }
     );
   }
 
@@ -6084,9 +6111,13 @@ function renderBinderGrid() {
       const cropPct = `${Math.round((def.cropY ?? 0.35) * 100)}%`;
       const cnTitle = getCardCnName(def);
       const serialShort = String(def.serial || '').split('/')[0];
+      const frameOverlayUri = unlocked ? getCardFrameDomOverlayUri(def, { includeText: true }) : '';
+      const frameOverlayHtml = frameOverlayUri
+        ? `<img class="binder-frame-overlay" src="${frameOverlayUri}" alt="" aria-hidden="true" loading="lazy" decoding="async">`
+        : '';
 
       return `<div
-        class="binder-slot ${unlocked ? 'unlocked' : 'locked'}${canSelect ? ' selectable-locked' : ''}${isWished ? ' is-wished-slot' : ''} rarity-${def.rarity}${def.fullArt ? ' full-art-slot' : ''}"
+        class="binder-slot ${unlocked ? 'unlocked' : 'locked'}${canSelect ? ' selectable-locked' : ''}${isWished ? ' is-wished-slot' : ''} rarity-${def.rarity}${def.fullArt ? ' full-art-slot' : ''}${frameOverlayHtml ? ' has-ornate-frame' : ''}"
         data-card-id="${def.id}"
         ${unlocked || canSelect ? 'role="button" tabindex="0"' : ''}
         style="${unlocked ? `--slot-bg:${def.frameBg};--slot-plaque:${def.plaqueBg};--slot-ink:${def.textColor};--crop-y:${cropPct}` : `--crop-y:${cropPct}`}"
@@ -6101,6 +6132,7 @@ function renderBinderGrid() {
             ${wishBtn}
             ${selectTag}
             <img src="${unlocked ? def.image : def.thumb}" alt="${cnTitle}" loading="lazy" decoding="async">
+            ${frameOverlayHtml}
           </div>
           <div class="binder-plaque">
             <span class="binder-meta-name">${cnTitle}</span>
@@ -6367,13 +6399,14 @@ function renderAuthModal() {
 
   authForm.hidden = true;
   authProfileView.hidden = false;
+  if (authSyncNowBtn) authSyncNowBtn.hidden = true;
 
   const st = cloudSync.status;
   const syncText =
     st === 'synced'
-      ? `${UI_ICONS.cloudOk} 云端已同步`
+      ? `${UI_ICONS.cloudOk} 以服务器为准`
       : st === 'syncing'
-        ? '正在同步...'
+        ? '正在校验同步...'
         : '离线暂存中';
   const rankInfo = getCollectorRankInfo(profile);
 
@@ -6429,6 +6462,7 @@ authModalBackdrop.addEventListener('click', () => {
 
 async function applyLoadedAccountProfile(nextProfile, welcomeMsg) {
   profile = nextProfile;
+  const prevPackId = profile.activePackId;
   await syncRemoteBootstrapConfig({ announceMail: false, preferredPackId: profile.activePackId });
   const dailyRes = settleDailyAndNfc(profile, { isNfc: false });
   syncGradingFeatureGates();
@@ -6443,7 +6477,15 @@ async function applyLoadedAccountProfile(nextProfile, welcomeMsg) {
   await runPackPreloadWithOverlay(activePack, activeIp.id, { includeSharedSfx: false });
   coverEmblemImg = await loadImage(activePack.brand.coverEmblem).catch(() => null);
   bgm.setIpTheme(activeIp.id);
-  persistProfile({ immediate: true });
+  // 仅当登录结算产生了新补给/成就或切换了卡包时才触发一次防冲突上云，避免无谓回写服务器
+  const hasRealDelta =
+    dailyRes.welcomeAdded > 0 ||
+    dailyRes.dailyAdded > 0 ||
+    dailyRes.unlockedAchievements.length > 0 ||
+    activePack.id !== prevPackId;
+  if (hasRealDelta) {
+    persistProfile({ immediate: true });
+  }
   updateHud();
   resetCompanionWhisperGreeting();
   renderAuthModal();
@@ -6464,11 +6506,14 @@ authForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   authLoginBtn.disabled = true;
   authRegisterBtn.disabled = true;
-  setAuthFeedback('正在连接云端同步档案...', true);
+  setAuthFeedback('正在从服务器读取云端档案...', true);
   try {
     const res = await cloudSync.login(authAccountInput.value, authPasswordInput.value, profile);
     authPasswordInput.value = '';
-    await applyLoadedAccountProfile(res.profile, `欢迎回来，${res.user.displayName}！云端典藏已同步`);
+    const msg = res.guestMigrated
+      ? `欢迎，${res.user.displayName}！游客进度已同步至云端`
+      : `欢迎回来，${res.user.displayName}！已加载服务器最新数据`;
+    await applyLoadedAccountProfile(res.profile, msg);
     closeSubModal(authModal);
     redeemController.consumePendingIfAny({ promptLoginIfGuest: false });
   } catch (err) {
@@ -6482,11 +6527,11 @@ authForm.addEventListener('submit', async (e) => {
 authRegisterBtn.addEventListener('click', async () => {
   authLoginBtn.disabled = true;
   authRegisterBtn.disabled = true;
-  setAuthFeedback('正在创建你的专属藏家账号...', true);
+  setAuthFeedback('正在创建账号并将游客进度同步至云端...', true);
   try {
     const res = await cloudSync.register(authAccountInput.value, authPasswordInput.value, profile);
     authPasswordInput.value = '';
-    await applyLoadedAccountProfile(res.profile, `注册成功，${res.user.displayName}！进度已存入云端`);
+    await applyLoadedAccountProfile(res.profile, `同步成功，${res.user.displayName}！游客存档已存入云端`);
     closeSubModal(authModal);
     redeemController.consumePendingIfAny({ promptLoginIfGuest: false });
   } catch (err) {
@@ -6497,17 +6542,17 @@ authRegisterBtn.addEventListener('click', async () => {
   }
 });
 
-authSyncNowBtn.addEventListener('click', async () => {
+authSyncNowBtn?.addEventListener('click', async () => {
   sound.call('click');
-  const ok = await cloudSync.pushNow(profile);
-  await syncRemoteBootstrapConfig({ announceMail: false, reloadStageOnPackSwitch: true });
-  updateHud();
-  renderAuthModal();
-  showPullBanner(
-    ok ? 'CLOUD SYNC COMPLETE' : 'OFFLINE CACHE',
-    ok ? '最新典藏数据与卡包权限已同步' : '当前离线，数据已安全保存在本地',
-    { durationMs: 2200 }
-  );
+  // 已登录态隐藏此按钮；若触发则只执行安全从服务器拉取，绝不反向覆盖后台
+  if (cloudSync.getUser()) {
+    await cloudSync.pullLatestIfChanged({ force: true });
+    await syncRemoteBootstrapConfig({ announceMail: false, reloadStageOnPackSwitch: true });
+    updateHud();
+    renderAuthModal();
+    return;
+  }
+  openAuthModal();
 });
 
 authLogoutBtn.addEventListener('click', async () => {
@@ -10337,6 +10382,14 @@ window.addEventListener('resize', () => {
   if (!window.innerWidth || !window.innerHeight) return;
   measureStage();
 });
+window.visualViewport?.addEventListener('resize', () => {
+  if (!window.innerWidth || !window.innerHeight) return;
+  measureStage();
+});
+window.addEventListener('orientationchange', () => {
+  setTimeout(measureStage, 180);
+  setTimeout(measureStage, 520);
+});
 
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && featureGuide.isOpen()) {
@@ -11145,6 +11198,15 @@ async function bootstrap() {
   applyStudioLight(savedLight, true);
 
   measureStage();
+  if (
+    window.matchMedia?.('(display-mode: standalone)')?.matches ||
+    window.matchMedia?.('(display-mode: fullscreen)')?.matches ||
+    window.navigator?.standalone
+  ) {
+    // iOS 独立 PWA 首次竖屏冷启动后 0.4~0.9s 会补全视口高度，补测确保 WebGL 舞台铺满到底边无黑条
+    setTimeout(measureStage, 450);
+    setTimeout(measureStage, 1050);
+  }
   warmupCardShaders(activePack);
   bgm.setIpTheme(activeIp.id);
   enterFreshPack();
@@ -11192,7 +11254,9 @@ async function bootstrap() {
     setTimeout(() => announceNewAchievements(dailyEvents.unlockedAchievements), 900);
   }
 
-  if (!openedPendingRedeem && !dailyEvents.nfcReward && !dailyEvents.shouldOpenGiftLetter) {
+  // 新手首登（welcomeAdded > 0）只展示 1 条简洁欢迎补给，不叠加店老板问候和邮件弹窗造成开局轰炸；红点保持静默提示
+  const isFirstDayWelcome = Boolean(dailyEvents.welcomeAdded > 0 || (profile.stats?.packsOpened || 0) === 0);
+  if (!openedPendingRedeem && !dailyEvents.nfcReward && !dailyEvents.shouldOpenGiftLetter && !isFirstDayWelcome) {
     // 严格沿用卡包盒 3 天解锁门槛：第 3 天初解锁触发见面礼 +1 补充包，日常触发多维动态问候/打烊提示
     setTimeout(() => {
       if (appView !== 'pack' || isAnyModalOpen() || multiStage.isActive()) return;
@@ -11209,8 +11273,9 @@ async function bootstrap() {
       }
       syncShopClosedUi();
       mailInbox.announceSummaryIfNeeded(restored.user?.id);
-    }, 780);
+    }, 950);
   } else {
+    syncShopClosedUi();
     mailInbox.syncBadges();
   }
 

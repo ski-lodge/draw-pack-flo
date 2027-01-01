@@ -103,7 +103,26 @@ function translateAuthError(err) {
   return err?.response?.message || err?.message || '操作失败，请稍后重试';
 }
 
-export function createCloudSyncController({ onStateChange } = {}) {
+const OFFLINE_DIRTY_PREFIX = 'prism-offline-dirty:';
+
+function readOfflineDirty(uid) {
+  if (!uid) return false;
+  try {
+    return localStorage.getItem(`${OFFLINE_DIRTY_PREFIX}${uid}`) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeOfflineDirty(uid, dirty) {
+  if (!uid) return;
+  try {
+    if (dirty) localStorage.setItem(`${OFFLINE_DIRTY_PREFIX}${uid}`, '1');
+    else localStorage.removeItem(`${OFFLINE_DIRTY_PREFIX}${uid}`);
+  } catch {}
+}
+
+export function createCloudSyncController({ onStateChange, onServerProfileAdopted } = {}) {
   const pb = new PocketBase(PB_BASE_URL);
   pb.autoCancellation(false);
 
@@ -113,6 +132,35 @@ export function createCloudSyncController({ onStateChange } = {}) {
   let profileRecordId = null;
   let pushTimer = null;
   let pendingProfile = null;
+  let pushInFlight = false;
+  let serverSyncRev = 0;
+  let serverAdminRev = 0;
+  let serverAdminSavedAt = 0;
+  let lastServerPullAt = 0;
+
+  function syncRevsFromData(data, explicitMeta = null) {
+    const sr = Number(explicitMeta?.syncRev ?? data?.syncRev);
+    const ar = Number(explicitMeta?.adminRev ?? data?.adminRev);
+    const at = Number(explicitMeta?.adminSavedAt ?? data?.adminSavedAt);
+    if (Number.isFinite(sr) && sr >= 0) serverSyncRev = Math.max(serverSyncRev, Math.floor(sr));
+    if (Number.isFinite(ar) && ar >= 0) serverAdminRev = Math.max(serverAdminRev, Math.floor(ar));
+    if (Number.isFinite(at) && at >= 0) serverAdminSavedAt = Math.max(serverAdminSavedAt, Math.floor(at));
+  }
+
+  function resetServerRevs() {
+    serverSyncRev = 0;
+    serverAdminRev = 0;
+    serverAdminSavedAt = 0;
+    lastServerPullAt = 0;
+  }
+
+  function stampRevsOntoProfile(prof) {
+    if (!prof || typeof prof !== 'object') return prof;
+    prof.syncRev = serverSyncRev;
+    prof.adminRev = serverAdminRev;
+    prof.adminSavedAt = serverAdminSavedAt;
+    return prof;
+  }
 
   function getUser() {
     if (localAdminActive) {
@@ -171,32 +219,69 @@ export function createCloudSyncController({ onStateChange } = {}) {
     return existing;
   }
 
-  async function fetchOrCreateRemoteRecord(userId, displayName, initialProfile) {
+  /**
+   * 权威读取服务端玩家档案（优先走 /api/prism/profile/me；旧后端自动回退至 profiles 集合查询）
+   */
+  async function fetchServerProfileSnapshot(userId) {
+    try {
+      const res = await pb.send('/api/prism/profile/me', {
+        method: 'GET',
+        requestKey: null,
+      });
+      if (res && res.ok) {
+        lastServerPullAt = Date.now();
+        if (res.exists && res.profileData) {
+          profileRecordId = res.profileId || profileRecordId;
+          syncRevsFromData(res.profileData, res);
+          return {
+            exists: true,
+            profileId: res.profileId,
+            data: res.profileData,
+            syncRev: Number(res.syncRev) || Number(res.profileData.syncRev) || 0,
+            adminRev: Number(res.adminRev) || Number(res.profileData.adminRev) || 0,
+            adminSavedAt: Number(res.adminSavedAt) || Number(res.profileData.adminSavedAt) || 0,
+          };
+        }
+        return { exists: false, profileId: null, data: null, syncRev: 0, adminRev: 0, adminSavedAt: 0 };
+      }
+    } catch (err) {
+      if (err?.status === 401 || err?.status === 403) throw err;
+      // 404 说明后端尚未升级到含 /api/prism/profile/me 的版本，降级查 profiles 表
+    }
+
     try {
       const rec = await pb.collection('profiles').getFirstListItem(
         pb.filter('user = {:uid}', { uid: userId }),
         { requestKey: null }
       );
+      lastServerPullAt = Date.now();
       profileRecordId = rec.id;
-      return rec;
+      const data = rec.data || null;
+      if (data) syncRevsFromData(data);
+      return {
+        exists: Boolean(data),
+        profileId: rec.id,
+        data,
+        syncRev: Number(data?.syncRev) || 0,
+        adminRev: Number(data?.adminRev) || 0,
+        adminSavedAt: Number(data?.adminSavedAt) || 0,
+      };
     } catch (err) {
       if (err?.status === 404) {
-        const created = await pb.collection('profiles').create(
-          {
-            user: userId,
-            nickname: displayName,
-            data: initialProfile,
-          },
-          { requestKey: null }
-        );
-        profileRecordId = created.id;
-        return created;
+        return { exists: false, profileId: null, data: null, syncRev: 0, adminRev: 0, adminSavedAt: 0 };
       }
       throw err;
     }
   }
 
-  async function pushNow(profileToSave) {
+  /**
+   * 防覆盖原子提交存档：
+   * - 优先调用 POST /api/prism/profile/sync（携带 baseRev + baseAdminRev 乐观锁）
+   * - 若后台修改过（admin_override），绝对不覆盖后台，直接采用服务端最新快照并通知前台刷新
+   * - 若另一端同步过（version_mismatch），拉取服务端最新快照，仅在本地确有未提交进度时做无损合并后重试 1 次
+   * - 若断网/超时，标记 offlineDirty=true 并安全保留本地缓存，联网后自动防冲突补传
+   */
+  async function pushNow(profileToSave, { _retryDepth = 0 } = {}) {
     const user = getUser();
     if (!user) return false;
     if (localAdminActive) {
@@ -204,30 +289,191 @@ export function createCloudSyncController({ onStateChange } = {}) {
       setStatus('synced');
       return true;
     }
+
     clearTimeout(pushTimer);
     pushTimer = null;
-    pendingProfile = null;
+    if (pushInFlight) {
+      pendingProfile = profileToSave;
+      return false;
+    }
 
+    pushInFlight = true;
+    const snapshotToSend = JSON.parse(JSON.stringify(profileToSave));
+    pendingProfile = null;
     setStatus('syncing');
+
     try {
-      const payload = {
-        user: user.id,
-        nickname: user.displayName,
-        data: profileToSave,
-      };
-      if (profileRecordId) {
-        await pb.collection('profiles').update(profileRecordId, payload, { requestKey: null });
-      } else {
-        const existing = await fetchOrCreateRemoteRecord(user.id, user.displayName, profileToSave);
-        if (existing?.id) {
-          await pb.collection('profiles').update(existing.id, payload, { requestKey: null });
+      let res = null;
+      try {
+        res = await pb.send('/api/prism/profile/sync', {
+          method: 'POST',
+          body: {
+            nickname: user.displayName,
+            data: snapshotToSend,
+            baseRev: serverSyncRev,
+            baseAdminRev: serverAdminRev,
+            baseAdminSavedAt: serverAdminSavedAt,
+          },
+          requestKey: null,
+        });
+      } catch (err) {
+        if (err?.status === 404) {
+          // 兼容旧版未部署 /api/prism/profile/sync 的后端：先预检 adminRev 防覆盖，再安全更新
+          const remoteSnap = await fetchServerProfileSnapshot(user.id).catch(() => null);
+          if (
+            remoteSnap?.exists &&
+            remoteSnap.data &&
+            (remoteSnap.adminRev > serverAdminRev || remoteSnap.adminSavedAt > serverAdminSavedAt)
+          ) {
+            res = {
+              ok: false,
+              conflict: true,
+              reason: 'admin_override',
+              profileId: remoteSnap.profileId,
+              profileData: remoteSnap.data,
+              syncRev: remoteSnap.syncRev,
+              adminRev: remoteSnap.adminRev,
+              adminSavedAt: remoteSnap.adminSavedAt,
+            };
+          } else {
+            const payload = { user: user.id, nickname: user.displayName, data: snapshotToSend };
+            if (profileRecordId) {
+              await pb.collection('profiles').update(profileRecordId, payload, { requestKey: null });
+            } else {
+              const created = await pb.collection('profiles').create(payload, { requestKey: null });
+              profileRecordId = created.id;
+            }
+            res = { ok: true, conflict: false, profileId: profileRecordId, syncRev: serverSyncRev + 1, adminRev: serverAdminRev, adminSavedAt: serverAdminSavedAt };
+          }
+        } else {
+          throw err;
         }
       }
-      setStatus('synced');
-      return true;
-    } catch {
+
+      if (res?.ok && !res.conflict) {
+        profileRecordId = res.profileId || profileRecordId;
+        serverSyncRev = Math.max(serverSyncRev, Number(res.syncRev) || 0);
+        serverAdminRev = Math.max(serverAdminRev, Number(res.adminRev) || 0);
+        serverAdminSavedAt = Math.max(serverAdminSavedAt, Number(res.adminSavedAt) || 0);
+        lastServerPullAt = Date.now();
+        stampRevsOntoProfile(profileToSave);
+        saveLocalProfile(user.id, profileToSave);
+        writeOfflineDirty(user.id, false);
+        setStatus('synced');
+        return true;
+      }
+
+      if (res?.conflict && res.profileData) {
+        profileRecordId = res.profileId || profileRecordId;
+        serverSyncRev = Math.max(0, Number(res.syncRev) || Number(res.profileData.syncRev) || 0);
+        serverAdminRev = Math.max(0, Number(res.adminRev) || Number(res.profileData.adminRev) || 0);
+        serverAdminSavedAt = Math.max(0, Number(res.adminSavedAt) || Number(res.profileData.adminSavedAt) || 0);
+        lastServerPullAt = Date.now();
+
+        const serverNorm = stampRevsOntoProfile(normalizeProfile(res.profileData));
+        if (res.reason === 'admin_override') {
+          // 后台编辑绝对优先：直接采用服务器最新快照，绝不反向覆盖后台
+          pendingProfile = null;
+          saveLocalProfile(user.id, serverNorm);
+          writeOfflineDirty(user.id, false);
+          setStatus('synced');
+          onServerProfileAdopted?.(serverNorm, 'admin_override');
+          return true;
+        }
+
+        // 多端并发版本不一致：以服务器最新快照为基础无损并集未提交的本地增量后重试 1 次
+        if (_retryDepth < 1) {
+          const merged = stampRevsOntoProfile(mergeProfiles(serverNorm, snapshotToSend));
+          saveLocalProfile(user.id, merged);
+          onServerProfileAdopted?.(merged, 'merged_retry');
+          pushInFlight = false;
+          return await pushNow(merged, { _retryDepth: _retryDepth + 1 });
+        }
+
+        // 重试上限则采用服务器最新权威数据，保底不丢云端数据
+        saveLocalProfile(user.id, serverNorm);
+        writeOfflineDirty(user.id, false);
+        setStatus('synced');
+        onServerProfileAdopted?.(serverNorm, 'server_authoritative');
+        return true;
+      }
+
+      writeOfflineDirty(user.id, true);
       setStatus('offline');
       return false;
+    } catch (err) {
+      if (err?.status === 401 || err?.status === 403) {
+        setStatus('offline');
+        return false;
+      }
+      writeOfflineDirty(user.id, true);
+      setStatus('offline');
+      return false;
+    } finally {
+      pushInFlight = false;
+      if (pendingProfile && getUser() && !localAdminActive) {
+        const next = pendingProfile;
+        pendingProfile = null;
+        clearTimeout(pushTimer);
+        pushTimer = setTimeout(() => {
+          pushNow(next);
+        }, 350);
+      }
+    }
+  }
+
+  /** 页面切后台/关闭前使用 keepalive 尽力把未提交改动冲刷到服务器，防手机划掉 App 丢最后一包 */
+  function flushWithKeepalive(profileToFlush) {
+    const user = getUser();
+    if (!user || localAdminActive || !pb.authStore.token || !profileToFlush) return;
+    try {
+      const payload = JSON.stringify({
+        nickname: user.displayName,
+        data: profileToFlush,
+        baseRev: serverSyncRev,
+        baseAdminRev: serverAdminRev,
+        baseAdminSavedAt: serverAdminSavedAt,
+      });
+      fetch(`${PB_BASE_URL}/api/prism/profile/sync`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: pb.authStore.token,
+        },
+        body: payload,
+        keepalive: true,
+      }).catch(() => {});
+    } catch {}
+  }
+
+  /** 切回前台时静默校验云端是否有更新（例如管理员在后台刚改了数据或另一台手机抽了卡） */
+  async function pullLatestIfChanged({ force = false } = {}) {
+    const user = getUser();
+    if (!user || localAdminActive || pushInFlight) return null;
+    if (!force && (pendingProfile || readOfflineDirty(user.id))) return null;
+    if (!force && Date.now() - lastServerPullAt < 15000) return null;
+
+    try {
+      const snap = await fetchServerProfileSnapshot(user.id);
+      if (!snap.exists || !snap.data) return null;
+      const changed =
+        snap.adminRev > serverAdminRev ||
+        snap.adminSavedAt > serverAdminSavedAt ||
+        snap.syncRev > serverSyncRev;
+      if (changed) {
+        serverSyncRev = Math.max(serverSyncRev, snap.syncRev);
+        serverAdminRev = Math.max(serverAdminRev, snap.adminRev);
+        serverAdminSavedAt = Math.max(serverAdminSavedAt, snap.adminSavedAt);
+        const serverNorm = stampRevsOntoProfile(normalizeProfile(snap.data));
+        saveLocalProfile(user.id, serverNorm);
+        writeOfflineDirty(user.id, false);
+        setStatus('synced');
+        onServerProfileAdopted?.(serverNorm, snap.adminRev > 0 ? 'admin_override' : 'remote_refresh');
+        return serverNorm;
+      }
+      return null;
+    } catch {
+      return null;
     }
   }
 
@@ -236,6 +482,7 @@ export function createCloudSyncController({ onStateChange } = {}) {
     saveLocalProfile(user?.id || null, profile);
     if (!user || localAdminActive) return;
 
+    writeOfflineDirty(user.id, true);
     pendingProfile = profile;
     clearTimeout(pushTimer);
     if (immediate) {
@@ -248,19 +495,30 @@ export function createCloudSyncController({ onStateChange } = {}) {
     }
   }
 
-  function resolveAuthoritativeMerge(localProf, remoteData) {
-    if (!remoteData) return localProf;
-    const remoteAdminTs = Number(remoteData.adminSavedAt) || 0;
-    const localAdminTs = Number(localProf?.adminSavedAt) || 0;
-    const remoteAdminRev = Number(remoteData.adminRev) || 0;
-    const localAdminRev = Number(localProf?.adminRev) || 0;
-    if (remoteAdminTs > localAdminTs || remoteAdminRev > localAdminRev) {
-      return normalizeProfile(remoteData);
+  /**
+   * 权威合并决策：
+   * - 已登录账号完全以服务器数据库为准！
+   * - 仅当本地存在上次断网未上传成功的 offlineDirty 变更，且管理员未覆盖该账号时，才将本地离线增量安全并入云端
+   */
+  function resolveAuthoritativeProfile(localProf, remoteSnap, userId) {
+    if (!remoteSnap?.exists || !remoteSnap.data) {
+      return { profile: normalizeProfile(localProf), needsPush: true };
     }
-    return mergeProfiles(localProf, remoteData);
+    const serverNorm = stampRevsOntoProfile(normalizeProfile(remoteSnap.data));
+    const hasOfflineDirty = readOfflineDirty(userId);
+    const localAdminRev = Number(localProf?.adminRev) || 0;
+    const localAdminSavedAt = Number(localProf?.adminSavedAt) || 0;
+    const isAdminNewer =
+      remoteSnap.adminRev > localAdminRev || remoteSnap.adminSavedAt > localAdminSavedAt;
+
+    if (hasOfflineDirty && !isAdminNewer && localProf && !isProfileEmpty(localProf)) {
+      const merged = stampRevsOntoProfile(mergeProfiles(serverNorm, localProf));
+      return { profile: merged, needsPush: true };
+    }
+    return { profile: serverNorm, needsPush: false };
   }
 
-  /** 页面启动时：若本地存有登录 Token 或内置测试账号会话，自动恢复档案 */
+  /** 页面启动时：若本地存有登录 Token 或内置测试账号会话，完全以服务器数据库为准恢复档案 */
   async function restoreSession() {
     if (localAdminActive) {
       const adminProf = ensureAdminLocalProfile();
@@ -270,52 +528,50 @@ export function createCloudSyncController({ onStateChange } = {}) {
 
     const user = getUser();
     if (!user) {
+      resetServerRevs();
       setStatus('guest');
       return { user: null, profile: loadLocalProfile(null) };
     }
 
     const localProf = loadLocalProfile(user.id);
+    resetServerRevs();
     setStatus('syncing');
     try {
       await pb.collection('users').authRefresh({ requestKey: null });
       const refreshedUser = getUser();
-      const rec = await fetchOrCreateRemoteRecord(
-        refreshedUser.id,
-        refreshedUser.displayName,
-        localProf
-      );
-      let merged = rec?.data ? resolveAuthoritativeMerge(localProf, rec.data) : localProf;
-      if (refreshedUser.isAdmin && isProfileEmpty(merged)) {
-        merged = createAdminFullUnlockProfile();
+      const snap = await fetchServerProfileSnapshot(refreshedUser.id);
+      let { profile: resolved, needsPush } = resolveAuthoritativeProfile(localProf, snap, refreshedUser.id);
+
+      if (refreshedUser.isAdmin && isProfileEmpty(resolved)) {
+        resolved = stampRevsOntoProfile(createAdminFullUnlockProfile());
+        needsPush = true;
       }
-      saveLocalProfile(refreshedUser.id, merged);
-      const isFreshAdminOverride =
-        rec?.data &&
-        ((Number(rec.data.adminSavedAt) || 0) > (Number(localProf?.adminSavedAt) || 0) ||
-          (Number(rec.data.adminRev) || 0) > (Number(localProf?.adminRev) || 0));
-      if (!isFreshAdminOverride) {
-        await pb.collection('profiles').update(
-          rec.id,
-          { user: refreshedUser.id, nickname: refreshedUser.displayName, data: merged },
-          { requestKey: null }
-        );
+
+      saveLocalProfile(refreshedUser.id, resolved);
+      if (needsPush) {
+        await pushNow(resolved);
+      } else {
+        writeOfflineDirty(refreshedUser.id, false);
+        setStatus('synced');
       }
-      setStatus('synced');
-      return { user: refreshedUser, profile: merged };
+      return { user: refreshedUser, profile: resolved };
     } catch (err) {
       if (err?.status === 401 || err?.status === 403) {
         pb.authStore.clear();
         profileRecordId = null;
         remoteTestAdminFlag = false;
+        resetServerRevs();
         setStatus('guest');
         return { user: null, profile: loadLocalProfile(null) };
       }
+      // 断网降级：加载本账号上次成功落盘的本地镜像，恢复联网后自动校验同步
+      syncRevsFromData(localProf);
       setStatus('offline');
       return { user, profile: localProf };
     }
   }
 
-  /** 自主注册新账号（自动把当前游客抽到的卡与奖励带入新账号！） */
+  /** 游客自主注册新账号并将当前游客本地进度安全同步至云端 */
   async function register(rawAccount, password, guestProfile) {
     const { display, email } = normalizeAccountIdentity(rawAccount);
     if (display.length < 2 || display.length > 24) {
@@ -332,6 +588,7 @@ export function createCloudSyncController({ onStateChange } = {}) {
       localAdminActive = false;
       remoteTestAdminFlag = false;
       writeLocalAdminSession(false);
+      resetServerRevs();
       await pb.collection('users').create(
         {
           email,
@@ -345,25 +602,33 @@ export function createCloudSyncController({ onStateChange } = {}) {
       const user = getUser();
       const initial = normalizeProfile(guestProfile);
       initial.updatedAt = Date.now();
+      initial.syncRev = 1;
+      initial.adminRev = 0;
+      initial.adminSavedAt = 0;
 
-      saveLocalProfile(user.id, initial);
-      const rec = await pb.collection('profiles').create(
-        {
-          user: user.id,
-          nickname: user.displayName,
-          data: initial,
-        },
-        { requestKey: null }
-      );
-      profileRecordId = rec.id;
-      setStatus('synced');
+      const synced = await pushNow(initial);
+      if (!synced) {
+        const rec = await pb.collection('profiles').create(
+          { user: user.id, nickname: user.displayName, data: initial },
+          { requestKey: null }
+        );
+        profileRecordId = rec.id;
+        serverSyncRev = 1;
+        saveLocalProfile(user.id, initial);
+        writeOfflineDirty(user.id, false);
+        setStatus('synced');
+      }
       return { user, profile: initial };
     } catch (err) {
       throw new Error(translateAuthError(err));
     }
   }
 
-  /** 登录已有账号（支持内置默认全解锁测试账号 admin / 112233，在纯静态预览或 PocketBase 后端均可直接登录） */
+  /**
+   * 登录已有账号：
+   * - 完全以服务器数据库中的账号数据为准，绝不拿旧本地缓存反向覆盖服务器！
+   * - 仅当该账号在云端还是全新空档且当前游客有本地进度时，才将游客进度安全带入云端
+   */
   async function login(rawAccount, password, currentGuestProfile) {
     const { display, email } = normalizeAccountIdentity(rawAccount);
     if (!display || !password) {
@@ -371,26 +636,32 @@ export function createCloudSyncController({ onStateChange } = {}) {
     }
 
     if (isAdminCredentials(display, password)) {
-      // 优先尝试连接 PocketBase 中的预置 admin 账号；若为纯静态云端预览环境则无感切换为内置全解锁测试账号
       try {
         await pb.collection('users').authWithPassword(email, password, { requestKey: null });
         localAdminActive = false;
         writeLocalAdminSession(false);
+        resetServerRevs();
         const user = getUser();
-        const localAccountProf = loadLocalProfile(user.id);
-        const rec = await fetchOrCreateRemoteRecord(user.id, user.displayName, createAdminFullUnlockProfile());
-        let merged = rec?.data ? resolveAuthoritativeMerge(localAccountProf, rec.data) : createAdminFullUnlockProfile();
-        if (!merged.unlocks?.shake || !merged.packBoxUnlocked) {
-          merged = mergeProfiles(createAdminFullUnlockProfile(), merged);
+        const snap = await fetchServerProfileSnapshot(user.id);
+        let resolved;
+        let needsPush = false;
+        if (snap.exists && snap.data) {
+          resolved = stampRevsOntoProfile(normalizeProfile(snap.data));
+          if (!resolved.unlocks?.shake || !resolved.packBoxUnlocked) {
+            resolved = stampRevsOntoProfile(mergeProfiles(createAdminFullUnlockProfile(), resolved));
+            needsPush = true;
+          }
+        } else {
+          resolved = createAdminFullUnlockProfile();
+          needsPush = true;
         }
-        saveLocalProfile(user.id, merged);
-        await pb.collection('profiles').update(
-          rec.id,
-          { user: user.id, nickname: user.displayName, data: merged },
-          { requestKey: null }
-        );
-        setStatus('synced');
-        return { user, profile: merged };
+        saveLocalProfile(user.id, resolved);
+        if (needsPush) await pushNow(resolved);
+        else {
+          writeOfflineDirty(user.id, false);
+          setStatus('synced');
+        }
+        return { user, profile: resolved };
       } catch {
         pb.authStore.clear();
         profileRecordId = null;
@@ -406,29 +677,41 @@ export function createCloudSyncController({ onStateChange } = {}) {
       localAdminActive = false;
       remoteTestAdminFlag = false;
       writeLocalAdminSession(false);
+      resetServerRevs();
       await pb.collection('users').authWithPassword(email, password, { requestKey: null });
       if (pb.authStore.record?.status === 'banned') {
         pb.authStore.clear();
         throw { status: 403, response: { error: 'ACCOUNT_BANNED', message: '该账号已被管理员停用，请联系馆长处理' } };
       }
       const user = getUser();
-      const localAccountProf = loadLocalProfile(user.id);
-      const rec = await fetchOrCreateRemoteRecord(user.id, user.displayName, localAccountProf);
+      const snap = await fetchServerProfileSnapshot(user.id);
+      let resolved;
+      let needsPush = false;
 
-      let merged = rec?.data ? resolveAuthoritativeMerge(localAccountProf, rec.data) : localAccountProf;
-      // 如果该账号云端还是全新空档，而玩家刚在游客状态拆过包，贴心一并带入
-      if (isProfileEmpty(merged) && currentGuestProfile && !isProfileEmpty(currentGuestProfile)) {
-        merged = mergeProfiles(merged, currentGuestProfile);
+      if (snap.exists && snap.data && !isProfileEmpty(snap.data)) {
+        // 服务器已有数据：严格以服务器数据库为准，绝不反向覆盖！
+        resolved = stampRevsOntoProfile(normalizeProfile(snap.data));
+      } else if (currentGuestProfile && !isProfileEmpty(currentGuestProfile)) {
+        // 云端是全新空档且游客刚抽过卡：贴心将游客进度同步至云端
+        resolved = stampRevsOntoProfile(
+          snap.data ? mergeProfiles(normalizeProfile(snap.data), currentGuestProfile) : normalizeProfile(currentGuestProfile)
+        );
+        needsPush = true;
+      } else if (snap.exists && snap.data) {
+        resolved = stampRevsOntoProfile(normalizeProfile(snap.data));
+      } else {
+        resolved = normalizeProfile(currentGuestProfile);
+        needsPush = true;
       }
 
-      saveLocalProfile(user.id, merged);
-      await pb.collection('profiles').update(
-        rec.id,
-        { user: user.id, nickname: user.displayName, data: merged },
-        { requestKey: null }
-      );
-      setStatus('synced');
-      return { user, profile: merged };
+      saveLocalProfile(user.id, resolved);
+      if (needsPush) {
+        await pushNow(resolved);
+      } else {
+        writeOfflineDirty(user.id, false);
+        setStatus('synced');
+      }
+      return { user, profile: resolved, guestMigrated: Boolean(needsPush && !isProfileEmpty(currentGuestProfile)) };
     } catch (err) {
       throw new Error(translateAuthError(err));
     }
@@ -444,6 +727,7 @@ export function createCloudSyncController({ onStateChange } = {}) {
     profileRecordId = null;
     localAdminActive = false;
     remoteTestAdminFlag = false;
+    resetServerRevs();
     writeLocalAdminSession(false);
     pb.authStore.clear();
     setStatus('guest');
@@ -550,7 +834,9 @@ export function createCloudSyncController({ onStateChange } = {}) {
         clearTimeout(pushTimer);
         pushTimer = null;
         pendingProfile = null;
+        syncRevsFromData(res.profileData);
         saveLocalProfile(user.id, res.profileData);
+        writeOfflineDirty(user.id, false);
       }
       return res;
     } catch (err) {
@@ -589,7 +875,9 @@ export function createCloudSyncController({ onStateChange } = {}) {
         clearTimeout(pushTimer);
         pushTimer = null;
         pendingProfile = null;
+        syncRevsFromData(res.profileData);
         saveLocalProfile(user.id, res.profileData);
+        writeOfflineDirty(user.id, false);
       }
       return res;
     } catch (err) {
@@ -711,7 +999,9 @@ export function createCloudSyncController({ onStateChange } = {}) {
         clearTimeout(pushTimer);
         pushTimer = null;
         pendingProfile = null;
+        syncRevsFromData(res.profileData);
         saveLocalProfile(user.id, res.profileData);
+        writeOfflineDirty(user.id, false);
       }
       return res;
     } catch (err) {
@@ -773,7 +1063,9 @@ export function createCloudSyncController({ onStateChange } = {}) {
         clearTimeout(pushTimer);
         pushTimer = null;
         pendingProfile = null;
+        syncRevsFromData(res.profileData);
         saveLocalProfile(user.id, res.profileData);
+        writeOfflineDirty(user.id, false);
       }
       return res;
     } catch (err) {
@@ -785,15 +1077,32 @@ export function createCloudSyncController({ onStateChange } = {}) {
     }
   }
 
-  // 页面切后台或关闭前尽力把未上传的防抖存档立刻同步上云
+  // 页面切后台或关闭前尽力把未上传的防抖存档立刻用 keepalive 冲刷上云；切回前台自动静默校验云端最新版
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && pendingProfile && !localAdminActive) {
-      pushNow(pendingProfile);
+    if (document.hidden) {
+      if (pendingProfile && !localAdminActive) {
+        flushWithKeepalive(pendingProfile);
+        pushNow(pendingProfile);
+      }
+    } else if (getUser() && !localAdminActive) {
+      pullLatestIfChanged();
+    }
+  });
+  window.addEventListener('pagehide', () => {
+    if (pendingProfile && !localAdminActive) {
+      flushWithKeepalive(pendingProfile);
     }
   });
   window.addEventListener('online', () => {
-    if (getUser() && pendingProfile && !localAdminActive) {
+    const user = getUser();
+    if (!user || localAdminActive) return;
+    if (pendingProfile) {
       pushNow(pendingProfile);
+    } else if (readOfflineDirty(user.id)) {
+      const localCached = loadLocalProfile(user.id);
+      if (localCached) pushNow(localCached);
+    } else {
+      pullLatestIfChanged({ force: true });
     }
   });
 
@@ -813,6 +1122,7 @@ export function createCloudSyncController({ onStateChange } = {}) {
     logout,
     scheduleSave,
     pushNow,
+    pullLatestIfChanged,
     fetchBootstrap,
     fetchMails,
     markMailRead,

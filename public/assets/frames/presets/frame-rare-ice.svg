@@ -1,0 +1,182 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1280" width="720" height="1280">
+  
+  <defs>
+    <linearGradient id="preset-rare-mV" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f0fcff"/>
+      <stop offset="22%" stop-color="#7bc6e8"/>
+      <stop offset="48%" stop-color="#3d6b94"/>
+      <stop offset="72%" stop-color="#c9f0ff"/>
+      <stop offset="90%" stop-color="#7bc6e8"/>
+      <stop offset="100%" stop-color="#3d6b94"/>
+    </linearGradient>
+    <linearGradient id="preset-rare-mH" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#3d6b94"/>
+      <stop offset="18%" stop-color="#f0fcff"/>
+      <stop offset="50%" stop-color="#7bc6e8"/>
+      <stop offset="82%" stop-color="#f0fcff"/>
+      <stop offset="100%" stop-color="#3d6b94"/>
+    </linearGradient>
+    <linearGradient id="preset-rare-mEdge" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f0fcff"/>
+      <stop offset="30%" stop-color="#7bc6e8"/>
+      <stop offset="55%" stop-color="#3d6b94"/>
+      <stop offset="80%" stop-color="#c9f0ff"/>
+      <stop offset="100%" stop-color="#182b47"/>
+    </linearGradient>
+    <linearGradient id="preset-rare-enamel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#182442" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#0e152b" stop-opacity="0.9500000000000001"/>
+    </linearGradient>
+    <linearGradient id="preset-rare-gem" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e0fbff"/>
+      <stop offset="48%" stop-color="#56ccf2"/>
+      <stop offset="100%" stop-color="#8b5cf6"/>
+    </linearGradient>
+    <linearGradient id="preset-rare-prism" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8d6" stop-opacity="0"/>
+      <stop offset="18%" stop-color="#7bfce6" stop-opacity="0.72"/>
+      <stop offset="36%" stop-color="#ffd97d" stop-opacity="0.82"/>
+      <stop offset="54%" stop-color="#f472b6" stop-opacity="0.72"/>
+      <stop offset="72%" stop-color="#93c5fd" stop-opacity="0.78"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="preset-rare-prismR" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="26%" stop-color="#f472b6" stop-opacity="0.68"/>
+      <stop offset="52%" stop-color="#67e8f9" stop-opacity="0.82"/>
+      <stop offset="78%" stop-color="#fde047" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="preset-rare-sh" x="-12%" y="-12%" width="124%" height="124%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000000" flood-opacity="0.72"/>
+    </filter>
+    <filter id="preset-rare-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  
+      
+    <g filter="url(#preset-rare-sh)">
+      <!-- 外倒角暗影与主金属槽 -->
+      <path fill-rule="evenodd" fill="url(#preset-rare-enamel)"
+        d="M28,10 H692 Q710,10 710,28 V1252 Q710,1270 692,1270 H28 Q10,1270 10,1252 V28 Q10,10 28,10 Z
+           M44,36 H676 Q684,36 684,44 V1236 Q684,1244 676,1244 H44 Q36,1244 36,1236 V44 Q36,36 44,36 Z"/>
+      <rect x="11" y="11" width="698" height="1258" rx="22" fill="none" stroke="url(#preset-rare-mV)" stroke-width="5.5"/>
+      <rect x="17" y="17" width="686" height="1246" rx="18" fill="none" stroke="#182b47" stroke-width="2"/>
+      <rect x="35" y="35" width="650" height="1210" rx="12" fill="none" stroke="url(#preset-rare-mEdge)" stroke-width="3.2"/>
+      <rect x="40" y="40" width="640" height="1200" rx="9" fill="none" stroke="#182b47" stroke-width="1.3" opacity="0.85"/>
+    </g>
+      <g filter="url(#preset-rare-sh)">
+        <path d="M124,36 Q240,12 316,22 L360,54 L404,22 Q480,12 596,36" fill="none" stroke="url(#preset-rare-mH)" stroke-width="3"/>
+        <path d="M312,14 L360,56 L408,14 L388,14 L360,40 L332,14 Z" fill="url(#preset-rare-enamel)" stroke="url(#preset-rare-mH)" stroke-width="2.6"/>
+        <path d="M360,20 L363.6,28.4 L372,32 L363.6,35.6 L360,44 L356.4,35.6 L348,32 L356.4,28.4 Z" fill="url(#preset-rare-gem)" stroke="#f0fcff" stroke-width="0.9"/>
+        <path d="M190,23 H294 M426,23 H530" stroke="#88e8ff" stroke-width="1.6" stroke-dasharray="14 6 3 6" opacity="0.8"/>
+        <path d="M44,120 Q56,280 44,440 M676,120 Q664,280 676,440" fill="none" stroke="#f0fcff" stroke-width="1.2" opacity="0.45"/>
+        <path d="M44,820 Q56,960 44,1080 M676,820 Q664,960 676,1080" fill="none" stroke="#f0fcff" stroke-width="1.2" opacity="0.45"/>
+        
+        <circle cx="24" cy="180" r="2.4" fill="#88e8ff" opacity="0.82"/>
+        <circle cx="696" cy="180" r="2.4" fill="#88e8ff" opacity="0.82"/>
+        <circle cx="24" cy="230" r="1.5" fill="#88e8ff" opacity="0.82"/>
+        <circle cx="696" cy="230" r="1.5" fill="#88e8ff" opacity="0.82"/>
+        <circle cx="24" cy="280" r="2.4" fill="#88e8ff" opacity="0.82"/>
+        <circle cx="696" cy="280" r="2.4" fill="#88e8ff" opacity="0.82"/>
+        <circle cx="24" cy="330" r="1.5" fill="#88e8ff" opacity="0.82"/>
+        <circle cx="696" cy="330" r="1.5" fill="#88e8ff" opacity="0.82"/>
+        <circle cx="24" cy="410" r="2.4" fill="#88e8ff" opacity="0.82"/>
+        <circle cx="696" cy="410" r="2.4" fill="#88e8ff" opacity="0.82"/>
+        <circle cx="24" cy="460" r="1.5" fill="#88e8ff" opacity="0.82"/>
+        <circle cx="696" cy="460" r="1.5" fill="#88e8ff" opacity="0.82"/>
+        <circle cx="24" cy="510" r="2.4" fill="#88e8ff" opacity="0.82"/>
+        <circle cx="696" cy="510" r="2.4" fill="#88e8ff" opacity="0.82"/>
+        <circle cx="24" cy="770" r="1.5" fill="#88e8ff" opacity="0.82"/>
+        <circle cx="696" cy="770" r="1.5" fill="#88e8ff" opacity="0.82"/>
+        <circle cx="24" cy="820" r="2.4" fill="#88e8ff" opacity="0.82"/>
+        <circle cx="696" cy="820" r="2.4" fill="#88e8ff" opacity="0.82"/>
+        <circle cx="24" cy="870" r="1.5" fill="#88e8ff" opacity="0.82"/>
+        <circle cx="696" cy="870" r="1.5" fill="#88e8ff" opacity="0.82"/>
+        <circle cx="24" cy="920" r="2.4" fill="#88e8ff" opacity="0.82"/>
+        <circle cx="696" cy="920" r="2.4" fill="#88e8ff" opacity="0.82"/>
+        <circle cx="24" cy="970" r="1.5" fill="#88e8ff" opacity="0.82"/>
+        <circle cx="696" cy="970" r="1.5" fill="#88e8ff" opacity="0.82"/>
+        <circle cx="24" cy="1020" r="2.4" fill="#88e8ff" opacity="0.82"/>
+        <circle cx="696" cy="1020" r="2.4" fill="#88e8ff" opacity="0.82"/>
+      </g>
+      
+    <g filter="url(#preset-rare-sh)">
+      <path d="M12,592 L38,640 L12,688 L22,640 Z" fill="url(#preset-rare-mEdge)" stroke="#f0fcff" stroke-width="1.3"/>
+      <path d="M22,616 L46,640 L22,664 L10,640 Z" fill="url(#preset-rare-enamel)" stroke="url(#preset-rare-mV)" stroke-width="2.4"/>
+      <path d="M24,629 L30.5,640 L24,651 L17.5,640 Z" fill="url(#preset-rare-gem)" stroke="#f0fcff" stroke-width="1"/>
+      <path d="M708,592 L682,640 L708,688 L698,640 Z" fill="url(#preset-rare-mEdge)" stroke="#f0fcff" stroke-width="1.3"/>
+      <path d="M698,616 L674,640 L698,664 L710,640 Z" fill="url(#preset-rare-enamel)" stroke="url(#preset-rare-mV)" stroke-width="2.4"/>
+      <path d="M696,629 L702.5,640 L696,651 L689.5,640 Z" fill="url(#preset-rare-gem)" stroke="#f0fcff" stroke-width="1"/>
+    </g>
+  
+    <g filter="url(#preset-rare-sh)">
+      <g>
+      <path d="M16,16 L108,16 L84,42 L42,42 L42,84 L16,108 Z" fill="url(#preset-rare-enamel)" stroke="url(#preset-rare-mV)" stroke-width="3"/>
+      <path d="M44,22 L59,44 L44,66 L29,44 Z" transform="rotate(-45 44 44)" fill="url(#preset-rare-gem)" stroke="#f0fcff" stroke-width="1.4"/>
+      <path d="M84,42 L134,42 M42,84 L42,134" stroke="#f0fcff" stroke-width="1.8" opacity="0.8"/></g>
+      <g transform="translate(720,0) scale(-1,1)">
+      <path d="M16,16 L108,16 L84,42 L42,42 L42,84 L16,108 Z" fill="url(#preset-rare-enamel)" stroke="url(#preset-rare-mV)" stroke-width="3"/>
+      <path d="M44,22 L59,44 L44,66 L29,44 Z" transform="rotate(-45 44 44)" fill="url(#preset-rare-gem)" stroke="#f0fcff" stroke-width="1.4"/>
+      <path d="M84,42 L134,42 M42,84 L42,134" stroke="#f0fcff" stroke-width="1.8" opacity="0.8"/></g>
+      <g transform="translate(0,1280) scale(1,-1)">
+      <path d="M16,16 L108,16 L84,42 L42,42 L42,84 L16,108 Z" fill="url(#preset-rare-enamel)" stroke="url(#preset-rare-mV)" stroke-width="3"/>
+      <path d="M44,22 L59,44 L44,66 L29,44 Z" transform="rotate(-45 44 44)" fill="url(#preset-rare-gem)" stroke="#f0fcff" stroke-width="1.4"/>
+      <path d="M84,42 L134,42 M42,84 L42,134" stroke="#f0fcff" stroke-width="1.8" opacity="0.8"/></g>
+      <g transform="translate(720,1280) scale(-1,-1)">
+      <path d="M16,16 L108,16 L84,42 L42,42 L42,84 L16,108 Z" fill="url(#preset-rare-enamel)" stroke="url(#preset-rare-mV)" stroke-width="3"/>
+      <path d="M44,22 L59,44 L44,66 L29,44 Z" transform="rotate(-45 44 44)" fill="url(#preset-rare-gem)" stroke="#f0fcff" stroke-width="1.4"/>
+      <path d="M84,42 L134,42 M42,84 L42,134" stroke="#f0fcff" stroke-width="1.8" opacity="0.8"/></g>
+    </g>
+      <g filter="url(#preset-rare-sh)">
+        <!-- 左悬纹章旗 -->
+        <path d="M100,36 H166 V116 L133,144 L100,116 Z" fill="url(#preset-rare-enamel)" stroke="url(#preset-rare-mV)" stroke-width="2.8"/>
+        <path d="M107,42 H159 V112 L133,134 L107,112 Z" fill="none" stroke="#f0fcff" stroke-width="1.2" opacity="0.72"/>
+        <circle cx="133" cy="84" r="14" fill="none" stroke="#88e8ff" stroke-width="1.8"/>
+        <path d="M133,63 L138.2,78.8 L154,84 L138.2,89.2 L133,105 L127.8,89.2 L112,84 L127.8,78.8 Z" fill="#f0fcff" opacity="0.92"/>
+        <!-- 右悬纹章旗 -->
+        <path d="M554,36 H620 V116 L587,144 L554,116 Z" fill="url(#preset-rare-enamel)" stroke="url(#preset-rare-mV)" stroke-width="2.8"/>
+        <path d="M561,42 H613 V112 L587,134 L561,112 Z" fill="none" stroke="#f0fcff" stroke-width="1.2" opacity="0.72"/>
+        <circle cx="587" cy="84" r="5" fill="#f0fcff"/>
+        <g stroke="#88e8ff" stroke-width="1.8" fill="none">
+          <ellipse cx="587" cy="69" rx="4.5" ry="9"/>
+          <ellipse cx="587" cy="99" rx="4.5" ry="9"/>
+          <ellipse cx="572" cy="84" rx="9" ry="4.5"/>
+          <ellipse cx="602" cy="84" rx="9" ry="4.5"/>
+          <ellipse cx="576" cy="73" rx="4" ry="8" transform="rotate(-45 576 73)"/>
+          <ellipse cx="598" cy="73" rx="4" ry="8" transform="rotate(45 598 73)"/>
+          <ellipse cx="576" cy="95" rx="4" ry="8" transform="rotate(45 576 95)"/>
+          <ellipse cx="598" cy="95" rx="4" ry="8" transform="rotate(-45 598 95)"/>
+        </g>
+      </g>
+  
+      <g filter="url(#preset-rare-sh)">
+        <!-- 顶部五连星冠拱 -->
+        <path d="M262,1094 C282,1072 318,1068 360,1056 C402,1068 438,1072 458,1094 Z"
+          fill="url(#preset-rare-enamel)" stroke="url(#preset-rare-mH)" stroke-width="3.2"/>
+        <path d="M360,1063 L363.8,1072.2 L373,1076 L363.8,1079.8 L360,1089 L356.2,1079.8 L347,1076 L356.2,1072.2 Z" fill="url(#preset-rare-gem)" stroke="#f0fcff" stroke-width="0.9"/>
+        <path d="M324,1073 L326.5,1078.5 L332,1081 L326.5,1083.5 L324,1089 L321.5,1083.5 L316,1081 L321.5,1078.5 Z" fill="#88e8ff"/>
+        <path d="M396,1073 L398.5,1078.5 L404,1081 L398.5,1083.5 L396,1089 L393.5,1083.5 L388,1081 L393.5,1078.5 Z" fill="#88e8ff"/>
+        <path d="M294,1079 L296,1083 L300,1085 L296,1087 L294,1091 L292,1087 L288,1085 L292,1083 Z" fill="#f0fcff" opacity="0.85"/>
+        <path d="M426,1079 L428,1083 L432,1085 L428,1087 L426,1091 L424,1087 L420,1085 L424,1083 Z" fill="#f0fcff" opacity="0.85"/>
+        <!-- 主铭牌主体 -->
+        <path d="M152,1094 H568 C584,1094 594,1104 598,1118 L636,1144 L598,1170 C594,1184 584,1194 568,1194 H152
+                 C136,1194 126,1184 122,1170 L84,1144 L122,1118 C126,1104 136,1094 152,1094 Z"
+          fill="url(#preset-rare-enamel)" stroke="url(#preset-rare-mH)" stroke-width="4.2"/>
+        <path d="M160,1104 H560 L618,1144 L560,1184 H160 L102,1144 Z"
+          fill="none" stroke="url(#preset-rare-mV)" stroke-width="1.6" opacity="0.82"/>
+        <!-- 下嵌副标题条带 -->
+        <path d="M188,1190 H532 L552,1212 L532,1234 H188 L168,1212 Z"
+          fill="url(#preset-rare-enamel)" stroke="url(#preset-rare-mH)" stroke-width="3.2"/>
+        <path d="M132,1134 L135,1141 L142,1144 L135,1147 L132,1154 L129,1147 L122,1144 L129,1141 Z" fill="url(#preset-rare-gem)"/>
+        <path d="M588,1134 L591,1141 L598,1144 L591,1147 L588,1154 L585,1147 L578,1144 L585,1141 Z" fill="url(#preset-rare-gem)"/>
+        <path d="M360,1241 L362.8,1247.2 L369,1250 L362.8,1252.8 L360,1259 L357.2,1252.8 L351,1250 L357.2,1247.2 Z" fill="#f0fcff" opacity="0.9"/>
+      </g>
+  
+      <g filter="url(#preset-rare-glow)">
+        <path d="M168,14 L170.5,21.5 L178,24 L170.5,26.5 L168,34 L165.5,26.5 L158,24 L165.5,21.5 Z" fill="#ffffff" opacity="0.95"/><path d="M560,18 L562,24 L568,26 L562,28 L560,34 L558,28 L552,26 L558,24 Z" fill="#88e8ff" opacity="0.72"/><path d="M22,231 L24.25,237.75 L31,240 L24.25,242.25 L22,249 L19.75,242.25 L13,240 L19.75,237.75 Z" fill="#ffffff" opacity="0.72"/><path d="M698,279 L700.75,287.25 L709,290 L700.75,292.75 L698,301 L695.25,292.75 L687,290 L695.25,287.25 Z" fill="#88e8ff" opacity="0.95"/><path d="M24,850 L26.5,857.5 L34,860 L26.5,862.5 L24,870 L21.5,862.5 L14,860 L21.5,857.5 Z" fill="#ffffff" opacity="0.72"/><path d="M696,802 L698,808 L704,810 L698,812 L696,818 L694,812 L688,810 L694,808 Z" fill="#88e8ff" opacity="0.72"/><path d="M130,1241 L132.25,1247.75 L139,1250 L132.25,1252.25 L130,1259 L127.75,1252.25 L121,1250 L127.75,1247.75 Z" fill="#ffffff" opacity="0.95"/><path d="M590,1238 L592.5,1245.5 L600,1248 L592.5,1250.5 L590,1258 L587.5,1250.5 L580,1248 L587.5,1245.5 Z" fill="#88e8ff" opacity="0.72"/><path d="M82,172 L83.5,176.5 L88,178 L83.5,179.5 L82,184 L80.5,179.5 L76,178 L80.5,176.5 Z" fill="#ffffff" opacity="0.72"/><path d="M638,187 L639.75,192.25 L645,194 L639.75,195.75 L638,201 L636.25,195.75 L631,194 L636.25,192.25 Z" fill="#88e8ff" opacity="0.95"/><path d="M88,1014 L89.5,1018.5 L94,1020 L89.5,1021.5 L88,1026 L86.5,1021.5 L82,1020 L86.5,1018.5 Z" fill="#ffffff" opacity="0.72"/><path d="M634,1005 L635.75,1010.25 L641,1012 L635.75,1013.75 L634,1019 L632.25,1013.75 L627,1012 L632.25,1010.25 Z" fill="#88e8ff" opacity="0.72"/>
+      </g>
+  
+</svg>

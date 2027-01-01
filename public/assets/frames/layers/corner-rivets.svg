@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1280" width="720" height="1280">
+  
+  <defs>
+    <linearGradient id="layer-c-rivets-mV" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8de"/>
+      <stop offset="22%" stop-color="#dfb256"/>
+      <stop offset="48%" stop-color="#8c611e"/>
+      <stop offset="72%" stop-color="#f7dc94"/>
+      <stop offset="90%" stop-color="#dfb256"/>
+      <stop offset="100%" stop-color="#8c611e"/>
+    </linearGradient>
+    <linearGradient id="layer-c-rivets-mH" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#8c611e"/>
+      <stop offset="18%" stop-color="#fff8de"/>
+      <stop offset="50%" stop-color="#dfb256"/>
+      <stop offset="82%" stop-color="#fff8de"/>
+      <stop offset="100%" stop-color="#8c611e"/>
+    </linearGradient>
+    <linearGradient id="layer-c-rivets-mEdge" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fff8de"/>
+      <stop offset="30%" stop-color="#dfb256"/>
+      <stop offset="55%" stop-color="#8c611e"/>
+      <stop offset="80%" stop-color="#f7dc94"/>
+      <stop offset="100%" stop-color="#3d270a"/>
+    </linearGradient>
+    <linearGradient id="layer-c-rivets-enamel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#261d34" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#14101f" stop-opacity="0.9500000000000001"/>
+    </linearGradient>
+    <linearGradient id="layer-c-rivets-gem" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff9e6"/>
+      <stop offset="48%" stop-color="#ffd166"/>
+      <stop offset="100%" stop-color="#f472b6"/>
+    </linearGradient>
+    <linearGradient id="layer-c-rivets-prism" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8d6" stop-opacity="0"/>
+      <stop offset="18%" stop-color="#7bfce6" stop-opacity="0.72"/>
+      <stop offset="36%" stop-color="#ffd97d" stop-opacity="0.82"/>
+      <stop offset="54%" stop-color="#f472b6" stop-opacity="0.72"/>
+      <stop offset="72%" stop-color="#93c5fd" stop-opacity="0.78"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="layer-c-rivets-prismR" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="26%" stop-color="#f472b6" stop-opacity="0.68"/>
+      <stop offset="52%" stop-color="#67e8f9" stop-opacity="0.82"/>
+      <stop offset="78%" stop-color="#fde047" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="layer-c-rivets-sh" x="-12%" y="-12%" width="124%" height="124%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000000" flood-opacity="0.72"/>
+    </filter>
+    <filter id="layer-c-rivets-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  
+  
+    <g filter="url(#layer-c-rivets-sh)">
+      <g>
+      <path d="M14,14 H92 L78,38 L38,38 L38,78 L14,92 Z" fill="url(#layer-c-rivets-enamel)" stroke="url(#layer-c-rivets-mV)" stroke-width="3"/>
+      <rect x="20" y="20" width="54" height="54" rx="10" fill="url(#layer-c-rivets-enamel)" stroke="url(#layer-c-rivets-mV)" stroke-width="2.4"/>
+      <path d="M47,30 L51.2,42.8 L64,47 L51.2,51.2 L47,64 L42.8,51.2 L30,47 L42.8,42.8 Z" fill="url(#layer-c-rivets-gem)" stroke="#fff8de" stroke-width="0.9"/>
+      <circle cx="88" cy="24" r="3.4" fill="url(#layer-c-rivets-mV)" stroke="#3d270a" stroke-width="1"/>
+      <circle cx="24" cy="88" r="3.4" fill="url(#layer-c-rivets-mV)" stroke="#3d270a" stroke-width="1"/></g>
+      <g transform="translate(720,0) scale(-1,1)">
+      <path d="M14,14 H92 L78,38 L38,38 L38,78 L14,92 Z" fill="url(#layer-c-rivets-enamel)" stroke="url(#layer-c-rivets-mV)" stroke-width="3"/>
+      <rect x="20" y="20" width="54" height="54" rx="10" fill="url(#layer-c-rivets-enamel)" stroke="url(#layer-c-rivets-mV)" stroke-width="2.4"/>
+      <path d="M47,30 L51.2,42.8 L64,47 L51.2,51.2 L47,64 L42.8,51.2 L30,47 L42.8,42.8 Z" fill="url(#layer-c-rivets-gem)" stroke="#fff8de" stroke-width="0.9"/>
+      <circle cx="88" cy="24" r="3.4" fill="url(#layer-c-rivets-mV)" stroke="#3d270a" stroke-width="1"/>
+      <circle cx="24" cy="88" r="3.4" fill="url(#layer-c-rivets-mV)" stroke="#3d270a" stroke-width="1"/></g>
+      <g transform="translate(0,1280) scale(1,-1)">
+      <path d="M14,14 H92 L78,38 L38,38 L38,78 L14,92 Z" fill="url(#layer-c-rivets-enamel)" stroke="url(#layer-c-rivets-mV)" stroke-width="3"/>
+      <rect x="20" y="20" width="54" height="54" rx="10" fill="url(#layer-c-rivets-enamel)" stroke="url(#layer-c-rivets-mV)" stroke-width="2.4"/>
+      <path d="M47,30 L51.2,42.8 L64,47 L51.2,51.2 L47,64 L42.8,51.2 L30,47 L42.8,42.8 Z" fill="url(#layer-c-rivets-gem)" stroke="#fff8de" stroke-width="0.9"/>
+      <circle cx="88" cy="24" r="3.4" fill="url(#layer-c-rivets-mV)" stroke="#3d270a" stroke-width="1"/>
+      <circle cx="24" cy="88" r="3.4" fill="url(#layer-c-rivets-mV)" stroke="#3d270a" stroke-width="1"/></g>
+      <g transform="translate(720,1280) scale(-1,-1)">
+      <path d="M14,14 H92 L78,38 L38,38 L38,78 L14,92 Z" fill="url(#layer-c-rivets-enamel)" stroke="url(#layer-c-rivets-mV)" stroke-width="3"/>
+      <rect x="20" y="20" width="54" height="54" rx="10" fill="url(#layer-c-rivets-enamel)" stroke="url(#layer-c-rivets-mV)" stroke-width="2.4"/>
+      <path d="M47,30 L51.2,42.8 L64,47 L51.2,51.2 L47,64 L42.8,51.2 L30,47 L42.8,42.8 Z" fill="url(#layer-c-rivets-gem)" stroke="#fff8de" stroke-width="0.9"/>
+      <circle cx="88" cy="24" r="3.4" fill="url(#layer-c-rivets-mV)" stroke="#3d270a" stroke-width="1"/>
+      <circle cx="24" cy="88" r="3.4" fill="url(#layer-c-rivets-mV)" stroke="#3d270a" stroke-width="1"/></g>
+    </g>
+  
+  
+  
+</svg>

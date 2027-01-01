@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1280" width="720" height="1280">
+  
+  <defs>
+    <linearGradient id="layer-p-banner-mV" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8de"/>
+      <stop offset="22%" stop-color="#dfb256"/>
+      <stop offset="48%" stop-color="#8c611e"/>
+      <stop offset="72%" stop-color="#f7dc94"/>
+      <stop offset="90%" stop-color="#dfb256"/>
+      <stop offset="100%" stop-color="#8c611e"/>
+    </linearGradient>
+    <linearGradient id="layer-p-banner-mH" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#8c611e"/>
+      <stop offset="18%" stop-color="#fff8de"/>
+      <stop offset="50%" stop-color="#dfb256"/>
+      <stop offset="82%" stop-color="#fff8de"/>
+      <stop offset="100%" stop-color="#8c611e"/>
+    </linearGradient>
+    <linearGradient id="layer-p-banner-mEdge" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fff8de"/>
+      <stop offset="30%" stop-color="#dfb256"/>
+      <stop offset="55%" stop-color="#8c611e"/>
+      <stop offset="80%" stop-color="#f7dc94"/>
+      <stop offset="100%" stop-color="#3d270a"/>
+    </linearGradient>
+    <linearGradient id="layer-p-banner-enamel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#261d34" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#14101f" stop-opacity="0.9500000000000001"/>
+    </linearGradient>
+    <linearGradient id="layer-p-banner-gem" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff9e6"/>
+      <stop offset="48%" stop-color="#ffd166"/>
+      <stop offset="100%" stop-color="#f472b6"/>
+    </linearGradient>
+    <linearGradient id="layer-p-banner-prism" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8d6" stop-opacity="0"/>
+      <stop offset="18%" stop-color="#7bfce6" stop-opacity="0.72"/>
+      <stop offset="36%" stop-color="#ffd97d" stop-opacity="0.82"/>
+      <stop offset="54%" stop-color="#f472b6" stop-opacity="0.72"/>
+      <stop offset="72%" stop-color="#93c5fd" stop-opacity="0.78"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="layer-p-banner-prismR" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="26%" stop-color="#f472b6" stop-opacity="0.68"/>
+      <stop offset="52%" stop-color="#67e8f9" stop-opacity="0.82"/>
+      <stop offset="78%" stop-color="#fde047" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="layer-p-banner-sh" x="-12%" y="-12%" width="124%" height="124%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000000" flood-opacity="0.72"/>
+    </filter>
+    <filter id="layer-p-banner-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  
+  
+  
+      <g filter="url(#layer-p-banner-sh)">
+        <!-- 顶部五连星冠拱 -->
+        <path d="M262,1094 C282,1072 318,1068 360,1056 C402,1068 438,1072 458,1094 Z"
+          fill="url(#layer-p-banner-enamel)" stroke="url(#layer-p-banner-mH)" stroke-width="3.2"/>
+        <path d="M360,1063 L363.8,1072.2 L373,1076 L363.8,1079.8 L360,1089 L356.2,1079.8 L347,1076 L356.2,1072.2 Z" fill="url(#layer-p-banner-gem)" stroke="#fff8de" stroke-width="0.9"/>
+        <path d="M324,1073 L326.5,1078.5 L332,1081 L326.5,1083.5 L324,1089 L321.5,1083.5 L316,1081 L321.5,1078.5 Z" fill="#ffe394"/>
+        <path d="M396,1073 L398.5,1078.5 L404,1081 L398.5,1083.5 L396,1089 L393.5,1083.5 L388,1081 L393.5,1078.5 Z" fill="#ffe394"/>
+        <path d="M294,1079 L296,1083 L300,1085 L296,1087 L294,1091 L292,1087 L288,1085 L292,1083 Z" fill="#fff8de" opacity="0.85"/>
+        <path d="M426,1079 L428,1083 L432,1085 L428,1087 L426,1091 L424,1087 L420,1085 L424,1083 Z" fill="#fff8de" opacity="0.85"/>
+        <!-- 主铭牌主体 -->
+        <path d="M152,1094 H568 C584,1094 594,1104 598,1118 L636,1144 L598,1170 C594,1184 584,1194 568,1194 H152
+                 C136,1194 126,1184 122,1170 L84,1144 L122,1118 C126,1104 136,1094 152,1094 Z"
+          fill="url(#layer-p-banner-enamel)" stroke="url(#layer-p-banner-mH)" stroke-width="4.2"/>
+        <path d="M160,1104 H560 L618,1144 L560,1184 H160 L102,1144 Z"
+          fill="none" stroke="url(#layer-p-banner-mV)" stroke-width="1.6" opacity="0.82"/>
+        <!-- 下嵌副标题条带 -->
+        <path d="M188,1190 H532 L552,1212 L532,1234 H188 L168,1212 Z"
+          fill="url(#layer-p-banner-enamel)" stroke="url(#layer-p-banner-mH)" stroke-width="3.2"/>
+        <path d="M132,1134 L135,1141 L142,1144 L135,1147 L132,1154 L129,1147 L122,1144 L129,1141 Z" fill="url(#layer-p-banner-gem)"/>
+        <path d="M588,1134 L591,1141 L598,1144 L591,1147 L588,1154 L585,1147 L578,1144 L585,1141 Z" fill="url(#layer-p-banner-gem)"/>
+        <path d="M360,1241 L362.8,1247.2 L369,1250 L362.8,1252.8 L360,1259 L357.2,1252.8 L351,1250 L357.2,1247.2 Z" fill="#fff8de" opacity="0.9"/>
+      </g>
+  
+  
+</svg>

@@ -72,12 +72,45 @@ body {
   height: 100%;
   height: 100dvh;
   margin: 0;
+  background: var(--stage-bg);
+}
+
+/* iOS 主屏幕 PWA 独立模式适配：
+ * 1. standalone 下将根容器改为 100vh，绕过 WebKit bug 254868（100dvh 少算顶部状态栏高度导致底部出现纯黑断层区）
+ * 2. 顶部放置纯色不透明固定条 .ios-standalone-edge-bar（高度 >= 12px），消除 iOS 26/27 系统渐进模糊盖住顶栏按钮 */
+.ios-standalone-edge-bar {
+  display: none;
+}
+
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  html,
+  body {
+    height: 100vh;
+    min-height: 100vh;
+  }
+  .ios-standalone-edge-bar {
+    display: block;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: max(12px, env(safe-area-inset-top, 0px));
+    background-color: var(--stage-bg);
+    z-index: 41;
+    pointer-events: none;
+    transition: background-color 0.35s var(--ease-out);
+  }
 }
 
 html {
   overscroll-behavior: none;
   touch-action: manipulation;
   -webkit-text-size-adjust: 100%;
+  color-scheme: dark;
+}
+
+html[data-studio-light="day"] {
+  color-scheme: light;
 }
 
 body {
@@ -21898,4 +21931,133 @@ html[data-studio-light="day"] .ag-card {
 html[data-studio-light="day"] .ag-card h4 { color: #8c5500; }
 html[data-studio-light="day"] .ag-card p,
 html[data-studio-light="day"] .ag-card ul { color: #1b3326; }
+
+/* =========================================================================
+ * 24. iOS 主屏幕 PWA 独立模式全屏贴边精修 · 精雕边框卡册叠层 · 游客专属云同步按钮
+ * ========================================================================= */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  :root {
+    --top-bar-offset: calc(max(12px, env(safe-area-inset-top, 0px)) + 8px);
+    --top-slot-y: calc(var(--top-bar-offset) + var(--top-ctrl-h) + 10px);
+  }
+  .mobile-notify-stack {
+    top: calc(max(12px, env(safe-area-inset-top, 0px)) + 6px) !important;
+  }
+  .stage {
+    position: fixed;
+    inset: 0;
+    height: 100vh;
+    min-height: 100vh;
+  }
+}
+
+@media (display-mode: standalone) and (max-width: 860px),
+  (display-mode: fullscreen) and (max-width: 860px) {
+  :root {
+    --mbn-safe-bottom: env(safe-area-inset-bottom, 0px);
+    --mbn-total-h: calc(58px + env(safe-area-inset-bottom, 0px));
+  }
+  .mobile-bottom-nav {
+    bottom: 0 !important;
+    padding-bottom: calc(var(--mbn-pad-y, 6px) + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  #binderModal .binder-sheet,
+  #achModal .binder-sheet,
+  #mobileProfileModal .binder-sheet {
+    padding-top: max(12px, env(safe-area-inset-top, 0px)) !important;
+  }
+}
+
+/* 卡册（图鉴）精雕金属边框透明镂空叠层 */
+.binder-art {
+  position: relative;
+}
+.binder-frame-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 1;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.binder-slot.has-ornate-frame .binder-rarity-corner {
+  left: 10px;
+  top: 10px;
+  width: 22px;
+  height: 22px;
+  z-index: 4;
+}
+.binder-slot.has-ornate-frame .binder-count-pill {
+  right: 10px;
+  top: 10px;
+  z-index: 4;
+  padding: 1.5px 6px;
+  font-size: 10px;
+}
+.binder-slot.has-ornate-frame .binder-grade-corner {
+  right: 10px;
+  top: 32px;
+  z-index: 4;
+}
+.binder-slot.has-ornate-frame .binder-craft-badge,
+.binder-slot.has-ornate-frame .binder-fav-pill {
+  z-index: 4;
+}
+.binder-slot.has-ornate-frame.unlocked .binder-plaque {
+  top: 11px;
+  bottom: auto;
+  left: 36px;
+  right: auto;
+  z-index: 4;
+}
+.binder-slot.has-ornate-frame.unlocked .binder-plaque .binder-meta-name {
+  display: none;
+}
+.binder-slot.has-ornate-frame.unlocked .binder-plaque .binder-meta-sub {
+  margin-top: 0;
+  padding: 2px 6px;
+  border-radius: 99px;
+  background: rgba(8, 12, 22, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-size: 9px;
+  line-height: 1.2;
+  opacity: 0.94;
+}
+
+/* 我的选项卡：游客态醒目「同步至云端」胶囊；登录态转为静默管理箭头 */
+.mp-account-cta.is-guest-sync {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #259954 0%, #166a38 100%);
+  border: 1px solid rgba(134, 239, 172, 0.45);
+  color: #ffffff !important;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  box-shadow: 0 4px 12px rgba(26, 107, 58, 0.36);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.auth-cloud-note {
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(50, 173, 98, 0.1);
+  border: 1px solid rgba(110, 242, 169, 0.24);
+  color: rgba(212, 245, 224, 0.9);
+  font-size: 12px;
+  line-height: 1.48;
+}
+html[data-studio-light="day"] .auth-cloud-note {
+  background: rgba(26, 107, 58, 0.08);
+  border-color: rgba(26, 107, 58, 0.22);
+  color: #164e2e;
+}
+
 

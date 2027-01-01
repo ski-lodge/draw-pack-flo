@@ -8,6 +8,7 @@
 
 import { getCardCnName, RARITY_META } from '../cards-config.js';
 import { evaluateCardAppraisal, foilCodeToLabel } from '../game/card-grading.js';
+import { drawCardFrameOverlayToCanvas } from '../render/card-frame-composer.js';
 
 const POSTER_W = 720;
 const POSTER_H = 1180;
@@ -1325,6 +1326,9 @@ export async function renderSlabPosterDataUrl({
     ctx.fillStyle = fallbackGrad;
     ctx.fillRect(artX, artY, artW, artH);
   }
+
+  // 叠加精雕金属边框与程序化立体金属铭牌文字（预装框 fullArt 卡自动跳过防双框）
+  await drawCardFrameOverlayToCanvas(ctx, artX, artY, artW, artH, def);
 
   // 异画闪膜虹彩光泽带
   if (app.foilCode > 0) {

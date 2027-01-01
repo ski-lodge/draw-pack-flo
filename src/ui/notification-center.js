@@ -13,9 +13,11 @@
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 
 const MAX_VISIBLE_DECK = 3;
-const STAGGER_MS = 125;
+const MAX_PENDING_QUEUE = 4;
+const STAGGER_MS = 150;
 const EXIT_ANIM_MS = 250;
 const ACH_EXIT_MS = 280;
+const SOUND_COOLDOWN_MS = 650;
 
 const ICON_SVG = {
   default:
@@ -88,7 +90,7 @@ export function createNotificationCenter({
 
   function playNotifySound(variant = 'default', { force = false } = {}) {
     const now = performance.now();
-    if (!force && now - lastChimeAt < 260) return;
+    if (!force && now - lastChimeAt < SOUND_COOLDOWN_MS) return;
     lastChimeAt = now;
     onPlaySound?.(variant);
   }
@@ -496,6 +498,12 @@ export function createNotificationCenter({
       const delay = activeCount === 0 ? 0 : staggerDepth * STAGGER_MS;
       mountIntoDeck(item, { staggerMs: delay, playSound: true });
     } else {
+      // 队列过长时淘汰最旧的普通提示，防止新手期或连续操作造成通知堆叠轰炸
+      if (pendingQueue.length >= MAX_PENDING_QUEUE) {
+        const dropIdx = pendingQueue.findIndex((q) => q.kind === 'banner' && q.tier !== 'live' && q.tier !== 'secret' && q.tier !== 'wish');
+        if (dropIdx >= 0) pendingQueue.splice(dropIdx, 1);
+        else pendingQueue.shift();
+      }
       pendingQueue.push(item);
       syncDeckLayout();
     }
@@ -596,13 +604,44 @@ export function createNotificationCenter({
     presentAch(next);
   }
 
+  const ACH_TIER_WEIGHT = { bronze: 1, silver: 2, gold: 3, aurora: 4 };
+
   function enqueueAchievements(items = []) {
     if (!Array.isArray(items) || !items.length) return;
-    for (const item of items) {
-      if (!item || !item.title) continue;
-      if (activeAch?.id === item.id || achQueue.some((q) => q.id === item.id)) continue;
-      achQueue.push(item);
+    const valid = items.filter((it) => it && it.title);
+    if (!valid.length) return;
+
+    // 同一波次同时达成多项成就时，智能聚合为 1 条最高阶提示 + "+N" 数量角标，避免新手期连续连弹刷屏
+    const sorted = [...valid].sort(
+      (a, b) => (ACH_TIER_WEIGHT[b.tier] || 0) - (ACH_TIER_WEIGHT[a.tier] || 0)
+    );
+    const lead = {
+      ...sorted[0],
+      moreCount: Math.max(Number(sorted[0].moreCount) || 0, sorted.length - 1),
+    };
+
+    if (activeAch && achToastEl && !achToastEl.hidden) {
+      // 若当前已有一条成就正在展示，直接累加到 "+N" 计数上，不再二次打断
+      if (activeAch.id === lead.id && sorted.length === 1) return;
+      const addCount = sorted.filter((x) => x.id !== activeAch.id).length;
+      if (addCount > 0) {
+        activeAch.moreCount = (Number(activeAch.moreCount) || 0) + addCount;
+        if (achMoreEl) {
+          achMoreEl.textContent = `+${activeAch.moreCount}`;
+          achMoreEl.hidden = false;
+        }
+      }
+      return;
     }
+
+    if (achQueue.length > 0) {
+      const head = achQueue[0];
+      const addCount = sorted.filter((x) => x.id !== head.id).length;
+      head.moreCount = (Number(head.moreCount) || 0) + addCount;
+      return;
+    }
+
+    achQueue.push(lead);
     pumpAchQueue();
   }
 

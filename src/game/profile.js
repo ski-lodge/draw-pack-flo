@@ -25,6 +25,7 @@ export function createEmptyProfile() {
   return {
     version: PROFILE_VERSION,
     updatedAt: 0,
+    syncRev: 0,
     adminSavedAt: 0,
     adminRev: 0,
     activePackId: DEFAULT_PACK_ID,
@@ -326,6 +327,7 @@ export function normalizeProfile(raw) {
   }
 
   p.version = PROFILE_VERSION;
+  p.syncRev = Math.max(0, Number(raw.syncRev) || 0);
   p.adminSavedAt = Math.max(0, Number(raw.adminSavedAt) || 0);
   p.adminRev = Math.max(0, Number(raw.adminRev) || 0);
   p.activePackId = getPackById(raw.activePackId || DEFAULT_PACK_ID).id;
@@ -764,6 +766,7 @@ export function mergeProfiles(a, b) {
     }
   }
 
+  out.syncRev = Math.max(A.syncRev || 0, B.syncRev || 0);
   out.adminSavedAt = Math.max(A.adminSavedAt || 0, B.adminSavedAt || 0);
   out.adminRev = Math.max(A.adminRev || 0, B.adminRev || 0);
   out.updatedAt = Math.max(A.updatedAt || 0, B.updatedAt || 0, Date.now());

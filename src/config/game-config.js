@@ -20,11 +20,11 @@ export const GAME_CONFIG = {
       unlockMode: 'progress', // 'progress' | 'always'
       unlockCriteria: {
         minLoginDays: 2,
-        minPacksOpened: 3,
+        minPacksOpened: 5,
       },
       socialUnlockCriteria: {
         minLoginDays: 3,
-        minPacksOpened: 5,
+        minPacksOpened: 10,
       },
       enableWearShader: true,
       enablePolishCare: true,
@@ -313,10 +313,10 @@ export const CRAFT_CODEX = [
 /* ---------------- 9. 五阶藏家头衔晋升体系 ---------------- */
 export const COLLECTOR_RANKS = [
   { level: 1, minScore: 0, title: '微光旅人', en: 'Glimmer Wayfarer', desc: '踏入全息典藏馆的起点' },
-  { level: 2, minScore: 28, title: '寻星学徒', en: 'Starlight Apprentice', desc: '渐入佳境的卡牌收集者' },
-  { level: 3, minScore: 75, title: '秘银典藏家', en: 'Mithril Archivist', desc: '深谙全息光影的资深藏家' },
-  { level: 4, minScore: 150, title: '极光守望者', en: 'Aurora Warden', desc: '见证无数金芒与极光的欧气行者' },
-  { level: 5, minScore: 260, title: '千年秘典宗师', en: 'Sovereign Grandmaster', desc: '执掌全馆星辉传奇的最高荣誉' },
+  { level: 2, minScore: 45, title: '寻星学徒', en: 'Starlight Apprentice', desc: '渐入佳境的卡牌收集者' },
+  { level: 3, minScore: 120, title: '秘银典藏家', en: 'Mithril Archivist', desc: '深谙全息光影的资深藏家' },
+  { level: 4, minScore: 240, title: '极光守望者', en: 'Aurora Warden', desc: '见证无数金芒与极光的欧气行者' },
+  { level: 5, minScore: 420, title: '千年秘典宗师', en: 'Sovereign Grandmaster', desc: '执掌全馆星辉传奇的最高荣誉' },
 ];
 
 /* ---------------- 10. 本命守护卡分时段陪伴寄语 ---------------- */
@@ -344,15 +344,15 @@ export const ACHIEVEMENT_TIERS = {
 };
 
 export const ACHIEVEMENTS = [
-  // ---- 拆包里程碑 (8) ----
+  // ---- 拆包里程碑 (8 · 平滑拉长新手期阶梯，首包仅破冰 1 项) ----
   { id: 'packs-1', visible: true, group: '拆包', tier: 'bronze', title: '第一道撕裂声', desc: '亲手撕开人生中第 1 包补充包', stat: 'packsOpened', goal: 1, reward: { stardust: 15 } },
-  { id: 'packs-5', group: '拆包', tier: 'bronze', title: '拆包上瘾', desc: '累计拆开 5 包补充包', stat: 'packsOpened', goal: 5, reward: { tickets: 1 } },
-  { id: 'packs-10', visible: true, group: '拆包', tier: 'bronze', title: '拆包新手', desc: '累计拆开 10 包补充包', stat: 'packsOpened', goal: 10, reward: { tickets: 1 } },
-  { id: 'packs-25', group: '拆包', tier: 'silver', title: '卡桌常客', desc: '累计拆开 25 包补充包', stat: 'packsOpened', goal: 25, reward: { tickets: 2 } },
-  { id: 'packs-50', visible: true, group: '拆包', tier: 'silver', title: '拆包达人', desc: '累计拆开 50 包补充包', stat: 'packsOpened', goal: 50, reward: { tickets: 3 } },
-  { id: 'packs-100', visible: true, group: '拆包', tier: 'gold', title: '百包传说', desc: '累计拆开 100 包补充包', stat: 'packsOpened', goal: 100, reward: { buff: 'god', amount: 1 } },
-  { id: 'packs-200', group: '拆包', tier: 'gold', title: '铝箔终结者', desc: '累计拆开 200 包补充包', stat: 'packsOpened', goal: 200, reward: { tickets: 5 } },
-  { id: 'packs-365', group: '拆包', tier: 'aurora', title: '一整年的星光', desc: '累计拆开 365 包补充包', stat: 'packsOpened', goal: 365, reward: { buff: 'god', amount: 2 } },
+  { id: 'packs-5', group: '拆包', tier: 'bronze', title: '拆包上瘾', desc: '累计拆开 8 包补充包', stat: 'packsOpened', goal: 8, reward: { tickets: 1 } },
+  { id: 'packs-10', visible: true, group: '拆包', tier: 'bronze', title: '拆包熟手', desc: '累计拆开 20 包补充包', stat: 'packsOpened', goal: 20, reward: { tickets: 1 } },
+  { id: 'packs-25', group: '拆包', tier: 'silver', title: '卡桌常客', desc: '累计拆开 45 包补充包', stat: 'packsOpened', goal: 45, reward: { tickets: 2 } },
+  { id: 'packs-50', visible: true, group: '拆包', tier: 'silver', title: '拆包达人', desc: '累计拆开 80 包补充包', stat: 'packsOpened', goal: 80, reward: { tickets: 3 } },
+  { id: 'packs-100', visible: true, group: '拆包', tier: 'gold', title: '百五传说', desc: '累计拆开 150 包补充包', stat: 'packsOpened', goal: 150, reward: { buff: 'god', amount: 1 } },
+  { id: 'packs-200', group: '拆包', tier: 'gold', title: '铝箔终结者', desc: '累计拆开 260 包补充包', stat: 'packsOpened', goal: 260, reward: { tickets: 5 } },
+  { id: 'packs-365', group: '拆包', tier: 'aurora', title: '一整年的星光', desc: '累计拆开 400 包补充包', stat: 'packsOpened', goal: 400, reward: { buff: 'god', amount: 2 } },
 
   // ---- 签到与长情陪伴 (9) ----
   { id: 'login-days-7', visible: true, group: '签到', tier: 'bronze', title: '七日星约', desc: '累计登录 7 天', stat: 'loginDays', goal: 7, reward: { tickets: 1 } },
@@ -372,14 +372,14 @@ export const ACHIEVEMENTS = [
   { id: 'nfc-15', group: '玩具', tier: 'gold', title: '羁绊频率', desc: '累计 15 天碰一碰实体玩具', stat: 'nfcDays', goal: 15, reward: { buff: 'selector', amount: 1 } },
   { id: 'nfc-30', group: '玩具', tier: 'aurora', title: '玩具守护灵', desc: '累计 30 天碰一碰实体玩具', stat: 'nfcDays', goal: 30, reward: { buff: 'god', amount: 1 } },
 
-  // ---- 高罕与欧气时刻 (10) ----
-  { id: 'holo-5', group: '稀有', tier: 'bronze', title: '虹彩初现', desc: '累计抽到 5 张 HOLO 全息闪卡', stat: 'holoHits', goal: 5, reward: { stardust: 20 } },
-  { id: 'holo-25', group: '稀有', tier: 'silver', title: '折射大师', desc: '累计抽到 25 张 HOLO 全息闪卡', stat: 'holoHits', goal: 25, reward: { tickets: 2 } },
-  { id: 'ultra-1', group: '稀有', tier: 'bronze', title: '金芒破晓', desc: '首次抽到 Tier-4 ULTRA 鎏金超稀有卡', stat: 'ultraHits', goal: 1, reward: { stardust: 25 } },
-  { id: 'ultra-10', group: '稀有', tier: 'silver', title: '鎏金猎手', desc: '累计抽到 10 张 ULTRA 鎏金超稀有卡', stat: 'ultraHits', goal: 10, reward: { tickets: 2 } },
-  { id: 'ultra-30', group: '稀有', tier: 'gold', title: '黄金殿堂', desc: '累计抽到 30 张 ULTRA 鎏金超稀有卡', stat: 'ultraHits', goal: 30, reward: { buff: 'selector', amount: 1 } },
+  // ---- 高罕与欧气时刻 (10 · 避开首包连炸) ----
+  { id: 'holo-5', group: '稀有', tier: 'bronze', title: '虹彩初现', desc: '累计抽到 12 张 HOLO 全息闪卡', stat: 'holoHits', goal: 12, reward: { stardust: 25 } },
+  { id: 'holo-25', group: '稀有', tier: 'silver', title: '折射大师', desc: '累计抽到 45 张 HOLO 全息闪卡', stat: 'holoHits', goal: 45, reward: { tickets: 2 } },
+  { id: 'ultra-1', group: '稀有', tier: 'bronze', title: '金芒初绽', desc: '累计抽到 3 张 Tier-4 ULTRA 鎏金超稀有卡', stat: 'ultraHits', goal: 3, reward: { stardust: 30 } },
+  { id: 'ultra-10', group: '稀有', tier: 'silver', title: '鎏金猎手', desc: '累计抽到 15 张 ULTRA 鎏金超稀有卡', stat: 'ultraHits', goal: 15, reward: { tickets: 2 } },
+  { id: 'ultra-30', group: '稀有', tier: 'gold', title: '黄金殿堂', desc: '累计抽到 40 张 ULTRA 鎏金超稀有卡', stat: 'ultraHits', goal: 40, reward: { buff: 'selector', amount: 1 } },
   { id: 'secret-1', group: '稀有', tier: 'silver', title: '秘藏揭幕', desc: '首次抽到 Tier-5 SECRET 秘藏全幅卡', stat: 'secretHits', goal: 1, reward: { tickets: 1 } },
-  { id: 'secret-5', group: '稀有', tier: 'gold', title: '秘境收藏家', desc: '累计抽到 5 张 SECRET 秘藏全幅卡', stat: 'secretHits', goal: 5, reward: { tickets: 3 } },
+  { id: 'secret-5', group: '稀有', tier: 'gold', title: '秘境收藏家', desc: '累计抽到 8 张 SECRET 秘藏全幅卡', stat: 'secretHits', goal: 8, reward: { tickets: 3 } },
   { id: 'live-1', group: '欧气', tier: 'gold', title: '极光降临', desc: '首次抽到 Tier-6 LIVE 动态实况卡', stat: 'liveHits', goal: 1, reward: { tickets: 2 } },
   { id: 'live-3', group: '欧气', tier: 'aurora', title: '极光三重奏', desc: '累计抽到 3 张 LIVE 动态实况卡', stat: 'liveHits', goal: 3, reward: { buff: 'god', amount: 1 } },
   { id: 'god-1', group: '欧气', tier: 'gold', title: '天降欧皇包', desc: '首次开启一包五张全高罕的欧皇全闪包', stat: 'godPacks', goal: 1, reward: { stardust: 60 } },
@@ -387,31 +387,31 @@ export const ACHIEVEMENTS = [
   // ---- 欧气连击与一包双黄 (4) ----
   { id: 'double-high-1', group: '欧气', tier: 'silver', title: '一包双黄蛋', desc: '单包内同时开出 2 张及以上 ULTRA 以上高罕卡', stat: 'doubleHighPacks', goal: 1, reward: { tickets: 1 } },
   { id: 'double-high-5', group: '欧气', tier: 'gold', title: '双黄收割机', desc: '累计 5 次在单包中开出双黄及以上', stat: 'doubleHighPacks', goal: 5, reward: { buff: 'luck', amount: 2 } },
-  { id: 'high-2', group: '欧气', tier: 'silver', title: '好运连连', desc: '连续 2 天抽到 ULTRA 及以上高罕卡', stat: 'maxHighStreak', goal: 2, reward: { buff: 'regret', amount: 1 } },
-  { id: 'high-5', group: '欧气', tier: 'aurora', title: '天选之人', desc: '连续 5 天抽到 ULTRA 及以上高罕卡', stat: 'maxHighStreak', goal: 5, reward: { buff: 'luck', amount: 2 } },
+  { id: 'high-2', group: '欧气', tier: 'silver', title: '好运连连', desc: '连续 3 天抽到 ULTRA 及以上高罕卡', stat: 'maxHighStreak', goal: 3, reward: { buff: 'regret', amount: 1 } },
+  { id: 'high-5', group: '欧气', tier: 'aurora', title: '天选之人', desc: '连续 6 天抽到 ULTRA 及以上高罕卡', stat: 'maxHighStreak', goal: 6, reward: { buff: 'luck', amount: 2 } },
 
   // ---- 异画闪膜与工艺升华 (6) ----
-  { id: 'foil-1', group: '异画', tier: 'bronze', title: '偏光初见', desc: '首次抽到带有「逆闪」或「棱镜」闪膜工艺的卡牌', stat: 'foilHits', goal: 1, reward: { stardust: 20 } },
-  { id: 'foil-10', group: '异画', tier: 'silver', title: '流彩鉴赏家', desc: '累计抽到 10 张带异画闪膜工艺的卡牌', stat: 'foilHits', goal: 10, reward: { tickets: 2 } },
-  { id: 'foil-30', group: '异画', tier: 'gold', title: '万花筒藏馆', desc: '累计抽到 30 张带异画闪膜工艺的卡牌', stat: 'foilHits', goal: 30, reward: { buff: 'selector', amount: 1 } },
-  { id: 'prism-5', group: '异画', tier: 'silver', title: '碎冰钻石火彩', desc: '累计抽到 5 张「棱镜星尘」工艺异画卡', stat: 'prismHits', goal: 5, reward: { stardust: 50 } },
+  { id: 'foil-1', group: '异画', tier: 'bronze', title: '偏光初识', desc: '累计抽到 4 张带有「逆闪」或「棱镜」闪膜工艺的卡牌', stat: 'foilHits', goal: 4, reward: { stardust: 25 } },
+  { id: 'foil-10', group: '异画', tier: 'silver', title: '流彩鉴赏家', desc: '累计抽到 18 张带异画闪膜工艺的卡牌', stat: 'foilHits', goal: 18, reward: { tickets: 2 } },
+  { id: 'foil-30', group: '异画', tier: 'gold', title: '万花筒藏馆', desc: '累计抽到 50 张带异画闪膜工艺的卡牌', stat: 'foilHits', goal: 50, reward: { buff: 'selector', amount: 1 } },
+  { id: 'prism-5', group: '异画', tier: 'silver', title: '碎冰钻石火彩', desc: '累计抽到 8 张「棱镜星尘」工艺异画卡', stat: 'prismHits', goal: 8, reward: { stardust: 50 } },
   { id: 'sublimate-1', group: '异画', tier: 'silver', title: '点石成金', desc: '在 3D 赏卡展台首次用星尘为卡牌永久升华异画', stat: 'foilUpgrades', goal: 1, reward: { tickets: 1 } },
   { id: 'sublimate-5', group: '异画', tier: 'gold', title: '首席镀膜师', desc: '累计在 3D 展台升华 5 次卡牌异画工艺', stat: 'foilUpgrades', goal: 5, reward: { buff: 'god', amount: 1 } },
 
   // ---- 图鉴收藏与跨界探索 (7) ----
-  { id: 'unique-10', visible: true, group: '收藏', tier: 'bronze', title: '初具规模', desc: '全馆累计收录 10 张不同卡牌', stat: 'totalUniqueCards', goal: 10, reward: { tickets: 1 } },
-  { id: 'unique-25', visible: true, group: '收藏', tier: 'silver', title: '琳琅满目', desc: '全馆累计收录 25 张不同卡牌', stat: 'totalUniqueCards', goal: 25, reward: { tickets: 2 } },
-  { id: 'unique-45', visible: true, group: '收藏', tier: 'gold', title: '博物典藏', desc: '全馆累计收录 45 张不同卡牌', stat: 'totalUniqueCards', goal: 45, reward: { buff: 'selector', amount: 1 } },
-  { id: 'unique-65', group: '收藏', tier: 'aurora', title: '全馆大满贯', desc: '全馆累计收录 65 张不同卡牌', stat: 'totalUniqueCards', goal: 65, reward: { buff: 'god', amount: 2 } },
+  { id: 'unique-10', visible: true, group: '收藏', tier: 'bronze', title: '初具规模', desc: '全馆累计收录 15 张不同卡牌', stat: 'totalUniqueCards', goal: 15, reward: { tickets: 1 } },
+  { id: 'unique-25', visible: true, group: '收藏', tier: 'silver', title: '琳琅满目', desc: '全馆累计收录 35 张不同卡牌', stat: 'totalUniqueCards', goal: 35, reward: { tickets: 2 } },
+  { id: 'unique-45', visible: true, group: '收藏', tier: 'gold', title: '博物典藏', desc: '全馆累计收录 60 张不同卡牌', stat: 'totalUniqueCards', goal: 60, reward: { buff: 'selector', amount: 1 } },
+  { id: 'unique-65', group: '收藏', tier: 'aurora', title: '全馆大满贯', desc: '全馆累计收录 90 张不同卡牌', stat: 'totalUniqueCards', goal: 90, reward: { buff: 'god', amount: 2 } },
   { id: 'multi-ip-2', group: '探索', tier: 'bronze', title: '跨界旅人', desc: '在至少 2 个不同卡包系列中收录卡牌', stat: 'packsExplored', goal: 2, reward: { tickets: 1 } },
   { id: 'multi-ip-4', group: '探索', tier: 'silver', title: '全馆巡礼', desc: '在全部 4 个卡包系列中均有收录卡牌', stat: 'packsExplored', goal: 4, reward: { tickets: 2 } },
   { id: 'complete-1', group: '收藏', tier: 'aurora', title: '集齐一套', desc: '任意一个卡包系列收集率达到 100%', stat: 'completedSets', goal: 1, reward: { buff: 'boxExpand', amount: 1 } },
 
   // ---- 星尘工坊、保底、心愿与道具 (7) ----
-  { id: 'dust-100', visible: true, group: '工坊', tier: 'bronze', title: '星尘炼金', desc: '累计凝结获得 100 点星尘', stat: 'stardustEarned', goal: 100, reward: { buff: 'luck', amount: 1 } },
-  { id: 'dust-500', visible: true, group: '工坊', tier: 'silver', title: '银河铸币厂', desc: '累计凝结获得 500 点星尘', stat: 'stardustEarned', goal: 500, reward: { tickets: 3 } },
-  { id: 'shop-1', group: '工坊', tier: 'bronze', title: '初次交易', desc: '在星尘工坊完成首次兑换', stat: 'shopPurchases', goal: 1, reward: { stardust: 15 } },
-  { id: 'shop-10', visible: true, group: '工坊', tier: 'silver', title: '工坊贵宾', desc: '在星尘工坊累计兑换 10 次物品', stat: 'shopPurchases', goal: 10, reward: { buff: 'regret', amount: 1 } },
+  { id: 'dust-100', visible: true, group: '工坊', tier: 'bronze', title: '星尘炼金', desc: '累计凝结获得 150 点星尘', stat: 'stardustEarned', goal: 150, reward: { buff: 'luck', amount: 1 } },
+  { id: 'dust-500', visible: true, group: '工坊', tier: 'silver', title: '银河铸币厂', desc: '累计凝结获得 680 点星尘', stat: 'stardustEarned', goal: 680, reward: { tickets: 3 } },
+  { id: 'shop-1', group: '工坊', tier: 'bronze', title: '工坊常客', desc: '在星尘工坊累计兑换 2 次物品', stat: 'shopPurchases', goal: 2, reward: { stardust: 20 } },
+  { id: 'shop-10', visible: true, group: '工坊', tier: 'silver', title: '工坊贵宾', desc: '在星尘工坊累计兑换 15 次物品', stat: 'shopPurchases', goal: 15, reward: { buff: 'regret', amount: 1 } },
   { id: 'wish-1', group: '心愿', tier: 'silver', title: '心愿回响', desc: '首次抽中自己在典藏册定轨的心愿卡', stat: 'wishesFulfilled', goal: 1, reward: { stardust: 45 } },
   { id: 'soft-3', group: '保底', tier: 'silver', title: '保底也是缘', desc: '累计触发 3 次小保底', stat: 'softPityCount', goal: 3, reward: { tickets: 1 } },
   { id: 'hard-1', group: '保底', tier: 'gold', title: '终于等到你', desc: '触发 1 次大保底', stat: 'hardPityCount', goal: 1, reward: { buff: 'selector', amount: 1 } },
@@ -424,12 +424,12 @@ export const ACHIEVEMENTS = [
 
   // ---- 隐藏奇遇与互动彩蛋 (6) ----
   { id: 'fav-1', group: '羁绊', tier: 'bronze', title: '本命缔结', desc: '在 3D 赏卡展台选定 1 张本命守护卡', stat: 'hasFavorite', goal: 1, reward: { stardust: 25 } },
-  { id: 'shake-10', visible: true, group: '奇遇', tier: 'bronze', title: '玄学摇包手', desc: '在拆包前累计摇包听声验包 10 次，永久解锁摇包粒子光效提示', stat: 'shakeCount', goal: 10, reward: { stardust: 20, unlock: 'shakeParticles' } },
-  { id: 'sound-quiz-1', group: '奇遇', tier: 'bronze', title: '初识声纹', desc: '在「听声鉴卡」声纹试音室完成首次盲听鉴卡', stat: 'soundQuizPlayed', goal: 1, reward: { stardust: 20 } },
+  { id: 'shake-10', visible: true, group: '奇遇', tier: 'bronze', title: '玄学摇包手', desc: '在拆包前累计摇包听声验包 12 次，永久解锁摇包粒子光效提示', stat: 'shakeCount', goal: 12, reward: { stardust: 20, unlock: 'shakeParticles' } },
+  { id: 'sound-quiz-1', group: '奇遇', tier: 'bronze', title: '初识声纹', desc: '在「听声鉴卡」声纹试音室累计完成 2 次盲听鉴卡', stat: 'soundQuizPlayed', goal: 2, reward: { stardust: 25 } },
   { id: 'sound-quiz-3', visible: true, group: '奇遇', tier: 'silver', title: '金耳鉴卡师', desc: '在「听声鉴卡」累计精准命中 3 次最高稀有度，永久解锁摇包粒子光效提示', stat: 'soundQuizCorrect', goal: 3, reward: { stardust: 40, unlock: 'shakeParticles' } },
   { id: 'sound-quiz-10', group: '奇遇', tier: 'gold', title: '绝对音感宗师', desc: '在「听声鉴卡」累计精准命中 10 次最高稀有度', stat: 'soundQuizCorrect', goal: 10, reward: { buff: 'god', amount: 1 } },
-  { id: 'gallery-flip-5', group: '奇遇', tier: 'bronze', title: '星盘鉴背师', desc: '在 3D 赏卡展台翻转查看卡背 5 次', stat: 'galleryFlips', goal: 5, reward: { stardust: 20 } },
-  { id: 'theme-switch-1', group: '奇遇', tier: 'bronze', title: '光影摄影师', desc: '切换暗房聚光与白昼展台灯光，感受不同折射质感', stat: 'themeSwitches', goal: 1, reward: { stardust: 15 } },
+  { id: 'gallery-flip-5', group: '奇遇', tier: 'bronze', title: '星盘鉴背师', desc: '在 3D 赏卡展台翻转查看卡背 8 次', stat: 'galleryFlips', goal: 8, reward: { stardust: 20 } },
+  { id: 'theme-switch-1', group: '奇遇', tier: 'bronze', title: '光影摄影师', desc: '切换 3 次暗房聚光与白昼展台灯光，感受不同折射质感', stat: 'themeSwitches', goal: 3, reward: { stardust: 15 } },
   { id: 'night-owl-1', group: '奇遇', tier: 'silver', title: '午夜拆包人', desc: '在凌晨 00:00 ~ 04:59 的静谧深夜拆开一包卡', stat: 'nightPulls', goal: 1, reward: { buff: 'luck', amount: 1 } },
   { id: 'early-bird-1', group: '奇遇', tier: 'silver', title: '破晓第一束光', desc: '在清晨 05:00 ~ 08:59 拆开清晨第一包卡', stat: 'morningPulls', goal: 1, reward: { tickets: 1 } },
 
@@ -450,9 +450,9 @@ export const ACHIEVEMENTS = [
   { id: 'grade-sss-1', featureFlag: 'gradingAndAlchemy', visible: true, group: '鉴定', tier: 'gold', title: '满评金标', desc: '获得首张 10 金标或 10★ 黑金无瑕评级卡牌', stat: 'sssCards', goal: 1, reward: { tickets: 2 } },
   { id: 'grade-blackgold-1', featureFlag: 'gradingAndAlchemy', group: '鉴定', tier: 'aurora', title: '黑金典范', desc: '获得一张磨损度 ≤0.10% 的「10★ 黑金无瑕」评级卡牌', stat: 'blackGoldCards', goal: 1, reward: { buff: 'god', amount: 1 } },
   { id: 'wear-relic-1', featureFlag: 'gradingAndAlchemy', group: '鉴定', tier: 'silver', title: '千年旧日遗物', desc: '获得一张「R10 千年遗物」或吉祥靓号磨损卡', stat: 'relicOrLuckyCards', goal: 1, reward: { stardust: 45 } },
-  { id: 'polish-1', featureFlag: 'gradingAndAlchemy', visible: true, group: '鉴定', tier: 'bronze', title: '匠心养护师', desc: '在 3D 展台完成首次「品相养护」，改善心仪卡牌的品相等级', stat: 'cardPolishes', goal: 1, reward: { stardust: 25 } },
-  { id: 'polish-5', featureFlag: 'gradingAndAlchemy', group: '鉴定', tier: 'silver', title: '光影修护大师', desc: '累计完成 5 次卡牌品相养护或大师精修', stat: 'cardPolishes', goal: 5, reward: { tickets: 2 } },
-  { id: 'social-showcase-1', featureFlag: 'socialHub', visible: true, group: '社交', tier: 'bronze', title: '镇馆开张', desc: '在「藏友展馆」陈列至少 1 张镇馆展品或给好友展柜沾欧气', stat: 'socialInteractions', goal: 1, reward: { stardust: 30 } },
+  { id: 'polish-1', featureFlag: 'gradingAndAlchemy', visible: true, group: '鉴定', tier: 'bronze', title: '匠心养护师', desc: '在 3D 展台累计完成 2 次「品相养护」，改善心仪卡牌的品相等级', stat: 'cardPolishes', goal: 2, reward: { stardust: 25 } },
+  { id: 'polish-5', featureFlag: 'gradingAndAlchemy', group: '鉴定', tier: 'silver', title: '光影修护大师', desc: '累计完成 10 次卡牌品相养护或大师精修', stat: 'cardPolishes', goal: 10, reward: { tickets: 2 } },
+  { id: 'social-showcase-1', featureFlag: 'socialHub', visible: true, group: '社交', tier: 'bronze', title: '镇馆开张', desc: '在「藏友展馆」陈列镇馆展品或给好友展柜沾欧气累计 2 次', stat: 'socialInteractions', goal: 2, reward: { stardust: 30 } },
 ];
 
 const _gradingRuntimeState = {

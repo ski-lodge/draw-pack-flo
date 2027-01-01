@@ -38,9 +38,11 @@ import {
   getCardFloatingTextTexture,
   getCardPlaceholderTexture,
   getCraftIconBadgeTexture,
+  getOrBakeCardFrameOverlayTexture,
   getOrBakeCardFrontTexture,
   getRarityCrestBadgeTexture,
 } from '../textures.js';
+import { cardHasBakedNameplate, resolveCardFrameSpec } from './card-frame-composer.js';
 import { getCachedLiveMedia, getOrLoadLiveMedia } from './live-media.js';
 import { deriveCopySubMetrics } from '../game/card-grading.js';
 import { sampleEscalationCurve, sampleReleaseTail } from '../game/reveal-choreography.js';
@@ -241,11 +243,40 @@ export class Card3DView {
     this.newMesh.visible = false;
     this.container.addChild(this.newMesh);
 
-    // 非预装框原画卡（Common / Rare / Holo / Ultra）：纯透明底 3D 悬浮卡名（展馆模式通过 showFloatingText: false 隐藏）
+    // LIVE 动卡专用透明精雕边框叠层（动态画面播放于底层，透明精雕金属框与立体铭牌浮于上层）
+    this.liveFrameMesh = null;
+    this.liveFrameGeom = null;
+    this.liveFrameShader = null;
+    this._liveFrameReady = false;
+    if (def.liveMedia && resolveCardFrameSpec(def).enabled) {
+      getOrBakeCardFrameOverlayTexture(def)
+        .then((overlayTex) => {
+          if (this.destroyed || !overlayTex) return;
+          this.liveFrameGeom = createCardQuad(this.cardW, this.cardH);
+          this.liveFrameShader = createBadge3DShader(overlayTex);
+          this.liveFrameShader.resources.badgeUniforms.uniforms.uGlowColor.set(this._glowRgb);
+          const pu = this.liveFrameShader.resources.poseUniforms.uniforms;
+          pu.uViewport[0] = this.vw;
+          pu.uViewport[1] = this.vh;
+          this.liveFrameMesh = new Mesh({
+            geometry: this.liveFrameGeom,
+            shader: this.liveFrameShader,
+            texture: overlayTex,
+          });
+          this.liveFrameMesh.cullable = false;
+          this.liveFrameMesh.visible = false;
+          const insertIdx = Math.min(this.container.children.length, this.container.getChildIndex(this.frontMesh) + 1);
+          this.container.addChildAt(this.liveFrameMesh, insertIdx);
+          this._liveFrameReady = true;
+        })
+        .catch(() => {});
+    }
+
+    // 非预装框且无精雕铭牌卡才使用旧版纯文字 3D 悬浮层（已烘焙精雕金属铭牌的卡绝不出现双份重复文字）
     this.textMesh = null;
     this.textGeom = null;
     this.textShader = null;
-    if (!def.fullArt && this.showFloatingText) {
+    if (!def.fullArt && this.showFloatingText && !cardHasBakedNameplate(def)) {
       const textTex = getCardFloatingTextTexture(def);
       this.textGeom = createBadgeQuad(0, 0, 1, 1);
       this.textShader = createBadge3DShader(textTex);
@@ -508,6 +539,7 @@ export class Card3DView {
     for (const e of this.edges) this._updateRect(e.geom, hw, hh);
     this._updateRect(this.backGeom, hw, hh);
     this._updateRect(this.frontGeom, hw, hh);
+    if (this.liveFrameGeom) this._updateRect(this.liveFrameGeom, hw, hh);
     this._layoutBadges();
 
     const shaders = [
@@ -517,6 +549,7 @@ export class Card3DView {
       ...this.edges.map((e) => e.shader),
       this.backShader,
       this.frontShader,
+      ...(this.liveFrameShader ? [this.liveFrameShader] : []),
       this.newShader,
       ...(this.textShader ? [this.textShader] : []),
       ...(this.crestShader ? [this.crestShader] : []),
@@ -744,6 +777,7 @@ export class Card3DView {
 
     if (!frontFacing) {
       this.newMesh.visible = false;
+      if (this.liveFrameMesh) this.liveFrameMesh.visible = false;
       if (this.textMesh) this.textMesh.visible = false;
       if (this.crestMesh) this.crestMesh.visible = false;
       if (this.stampMesh) this.stampMesh.visible = false;
@@ -763,6 +797,15 @@ export class Card3DView {
       }
 
       this._writePose(this.frontShader, M, 0.6);
+      if (this.liveFrameMesh && this.liveFrameShader) {
+        this.liveFrameMesh.visible = true;
+        const lfu = this.liveFrameShader.resources.badgeUniforms.uniforms;
+        lfu.uAlpha = 1;
+        lfu.uFlash = 0;
+        lfu.uSweep = -1;
+        lfu.uRing = 0;
+        this._writePose(this.liveFrameShader, M, 1.45);
+      }
       // 兼容 360° 连续旋转的视角采样（sin 映射平滑无跳变，侧视斜角下 Color Flop 与 3D 浮雕高光达到峰值）
       const nx = clamp(Math.sin(radY) * 1.35, -1, 1);
       const ny = clamp(Math.sin((rx * Math.PI) / 180) * 1.45, -1, 1);
@@ -984,6 +1027,7 @@ export class Card3DView {
       ...this.edges.map((e) => e.shader),
       this.backShader,
       this.frontShader,
+      ...(this.liveFrameShader ? [this.liveFrameShader] : []),
       this.newShader,
       ...(this.textShader ? [this.textShader] : []),
       ...(this.crestShader ? [this.crestShader] : []),
@@ -996,6 +1040,7 @@ export class Card3DView {
       ...this.edges.map((e) => e.geom),
       this.backGeom,
       this.frontGeom,
+      ...(this.liveFrameGeom ? [this.liveFrameGeom] : []),
       this.newGeom,
       ...(this.textGeom ? [this.textGeom] : []),
       ...(this.crestGeom ? [this.crestGeom] : []),

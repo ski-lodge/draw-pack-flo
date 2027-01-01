@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1280" width="720" height="1280">
+  
+  <defs>
+    <linearGradient id="layer-f-aurora_prism-mV" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8de"/>
+      <stop offset="22%" stop-color="#dfb256"/>
+      <stop offset="48%" stop-color="#8c611e"/>
+      <stop offset="72%" stop-color="#f7dc94"/>
+      <stop offset="90%" stop-color="#dfb256"/>
+      <stop offset="100%" stop-color="#8c611e"/>
+    </linearGradient>
+    <linearGradient id="layer-f-aurora_prism-mH" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#8c611e"/>
+      <stop offset="18%" stop-color="#fff8de"/>
+      <stop offset="50%" stop-color="#dfb256"/>
+      <stop offset="82%" stop-color="#fff8de"/>
+      <stop offset="100%" stop-color="#8c611e"/>
+    </linearGradient>
+    <linearGradient id="layer-f-aurora_prism-mEdge" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fff8de"/>
+      <stop offset="30%" stop-color="#dfb256"/>
+      <stop offset="55%" stop-color="#8c611e"/>
+      <stop offset="80%" stop-color="#f7dc94"/>
+      <stop offset="100%" stop-color="#3d270a"/>
+    </linearGradient>
+    <linearGradient id="layer-f-aurora_prism-enamel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#261d34" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#14101f" stop-opacity="0.9500000000000001"/>
+    </linearGradient>
+    <linearGradient id="layer-f-aurora_prism-gem" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff9e6"/>
+      <stop offset="48%" stop-color="#ffd166"/>
+      <stop offset="100%" stop-color="#f472b6"/>
+    </linearGradient>
+    <linearGradient id="layer-f-aurora_prism-prism" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8d6" stop-opacity="0"/>
+      <stop offset="18%" stop-color="#7bfce6" stop-opacity="0.72"/>
+      <stop offset="36%" stop-color="#ffd97d" stop-opacity="0.82"/>
+      <stop offset="54%" stop-color="#f472b6" stop-opacity="0.72"/>
+      <stop offset="72%" stop-color="#93c5fd" stop-opacity="0.78"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="layer-f-aurora_prism-prismR" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="26%" stop-color="#f472b6" stop-opacity="0.68"/>
+      <stop offset="52%" stop-color="#67e8f9" stop-opacity="0.82"/>
+      <stop offset="78%" stop-color="#fde047" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="layer-f-aurora_prism-sh" x="-12%" y="-12%" width="124%" height="124%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000000" flood-opacity="0.72"/>
+    </filter>
+    <filter id="layer-f-aurora_prism-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  
+    <g filter="url(#layer-f-aurora_prism-sh)">
+      <path fill-rule="evenodd" fill="url(#layer-f-aurora_prism-enamel)"
+        d="M36,10 H684 L710,36 V1244 L684,1270 H36 L10,1244 V36 Z
+           M48,30 H672 L690,48 V1232 L672,1250 H48 L30,1232 V48 Z"/>
+      <path d="M36,10 H684 L710,36 V1244 L684,1270 H36 L10,1244 V36 Z" fill="none" stroke="url(#layer-f-aurora_prism-mV)" stroke-width="4.5"/>
+      <path d="M48,30 H672 L690,48 V1232 L672,1250 H48 L30,1232 V48 Z" fill="none" stroke="url(#layer-f-aurora_prism-prism)" stroke-width="2.8"/>
+      <!-- 顶部棱镜星环 -->
+      <path d="M270,10 L360,46 L450,10" fill="none" stroke="url(#layer-f-aurora_prism-mH)" stroke-width="2.8"/>
+      <path d="M312,10 L360,34 L408,10" fill="url(#layer-f-aurora_prism-enamel)" stroke="#fff8de" stroke-width="1.8"/>
+      <path d="M360,12 L363.8,22.2 L374,26 L363.8,29.8 L360,40 L356.2,29.8 L346,26 L356.2,22.2 Z" fill="url(#layer-f-aurora_prism-gem)" filter="url(#layer-f-aurora_prism-glow)"/>
+      <!-- 侧边棱面光标 -->
+      <path d="M10,602 L34,640 L10,678" fill="url(#layer-f-aurora_prism-enamel)" stroke="url(#layer-f-aurora_prism-mV)" stroke-width="2.6"/>
+      <path d="M710,602 L686,640 L710,678" fill="url(#layer-f-aurora_prism-enamel)" stroke="url(#layer-f-aurora_prism-mV)" stroke-width="2.6"/>
+      <path d="M22,631 L24.8,637.2 L31,640 L24.8,642.8 L22,649 L19.2,642.8 L13,640 L19.2,637.2 Z" fill="url(#layer-f-aurora_prism-gem)"/>
+      <path d="M698,631 L700.8,637.2 L707,640 L700.8,642.8 L698,649 L695.2,642.8 L689,640 L695.2,637.2 Z" fill="url(#layer-f-aurora_prism-gem)"/>
+    </g>
+  
+  
+  
+  
+</svg>
